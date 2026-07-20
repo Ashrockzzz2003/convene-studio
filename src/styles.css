@@ -1,17 +1,120 @@
+@layer reset, astryx-base, theme, convene, utilities;
 
-@import "tailwindcss";
+@import '@astryxdesign/core/reset.css' layer(reset);
+@import '@astryxdesign/core/astryx.css' layer(astryx-base);
+@import '@astryxdesign/theme-neutral/theme.css' layer(theme);
+@import 'tailwindcss' layer(utilities);
 
-* {
-  box-sizing: border-box;
+/**
+ * Convene brand + thin bridges for pages still migrating off legacy class names.
+ * Prefer Astryx VStack / Card / Text / Button in new code.
+ */
+@layer convene {
+  :root {
+    --convene-blue: #1a73e8;
+  }
+
+  html,
+  body,
+  #app {
+    min-height: 100%;
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  #app {
+    height: 100%;
+  }
+
+  .astryx-button[data-variant='primary'],
+  .astryx-button.primary {
+    background-color: var(--convene-blue) !important;
+    color: #fff !important;
+  }
+
+  /* Keep primary button label centered when full-width */
+  .astryx-button.primary {
+    justify-content: center !important;
+  }
+
+  .astryx-button.primary > span:first-child {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+  }
+
+  /* ClickableCard/Card: ensure gallery cards read as surfaces on elevated shell */
+  .astryx-clickable-card,
+  .astryx-card.astryx-clickable-card {
+    padding: 16px !important;
+    border: 1px solid color-mix(in srgb, var(--convene-blue) 12%, #e5e7eb) !important;
+    background: #fff !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  }
+
+  .astryx-list {
+    background: #fff;
+    border: 1px solid #e8ecf1;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  /* Legacy bridges — map old convene-* layout helpers to Astryx-like spacing */
+  .convene-page,
+  .convene-page-pad,
+  .convene-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+    max-width: 720px;
+  }
+
+  .convene-page-pad {
+    padding-block: 4px;
+  }
+
+  .convene-block {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .convene-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .convene-muted {
+    color: var(--color-text-secondary, #64748b);
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .convene-link {
+    color: var(--convene-blue);
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  .convene-card {
+    background: var(--color-background-elevated, #fff);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: var(--radius-container, 16px);
+    padding: 16px;
+  }
+
+  .convene-card--elevated {
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
 }
-
-html,
-body,
-#app {
-  min-height: 100%;
-}
-
-body {
-  margin: 0;
-}
-

@@ -1,6 +1,9 @@
 import { Outlet, createRootRoute } from '@tanstack/react-router'
-import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
-import { TanStackDevtools } from '@tanstack/react-devtools'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { Theme } from '@astryxdesign/core/theme'
+
+import { queryClient } from '#/lib/query/client'
+import { conveneTheme } from '#/lib/theme/convene'
 
 import '../styles.css'
 
@@ -10,19 +13,10 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   return (
-    <>
-      <Outlet />
-      <TanStackDevtools
-        config={{
-          position: 'bottom-right',
-        }}
-        plugins={[
-          {
-            name: 'TanStack Router',
-            render: <TanStackRouterDevtoolsPanel />,
-          },
-        ]}
-      />
-    </>
+    <QueryClientProvider client={queryClient}>
+      <Theme theme={conveneTheme} mode="light">
+        <Outlet />
+      </Theme>
+    </QueryClientProvider>
   )
 }
