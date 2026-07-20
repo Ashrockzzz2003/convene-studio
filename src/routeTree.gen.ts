@@ -9,38 +9,417 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as OtpRouteImport } from './routes/otp'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
+import { Route as AuthenticatedTransportIndexRouteImport } from './routes/_authenticated/transport/index'
+import { Route as AuthenticatedStayIndexRouteImport } from './routes/_authenticated/stay/index'
+import { Route as AuthenticatedPrIndexRouteImport } from './routes/_authenticated/pr/index'
+import { Route as AuthenticatedHubIndexRouteImport } from './routes/_authenticated/hub/index'
+import { Route as AuthenticatedFinanceIndexRouteImport } from './routes/_authenticated/finance/index'
+import { Route as AuthenticatedTransportTaskIdRouteImport } from './routes/_authenticated/transport/$taskId'
+import { Route as AuthenticatedPrPosterIdRouteImport } from './routes/_authenticated/pr/$posterId'
+import { Route as AuthenticatedHubStaffRouteImport } from './routes/_authenticated/hub/staff'
+import { Route as AuthenticatedHubVenuesIndexRouteImport } from './routes/_authenticated/hub/venues/index'
+import { Route as AuthenticatedHubEventsIndexRouteImport } from './routes/_authenticated/hub/events/index'
+import { Route as AuthenticatedStayRoomsRoomIdRouteImport } from './routes/_authenticated/stay/rooms/$roomId'
+import { Route as AuthenticatedStayPoolsPoolIdRouteImport } from './routes/_authenticated/stay/pools/$poolId'
+import { Route as AuthenticatedStatusTargetTypeTargetIdRouteImport } from './routes/_authenticated/status/$targetType/$targetId'
+import { Route as AuthenticatedNotifyScopeTargetIdRouteImport } from './routes/_authenticated/notify/$scope/$targetId'
+import { Route as AuthenticatedFinanceProcurementsIdRouteImport } from './routes/_authenticated/finance/procurements/$id'
+import { Route as AuthenticatedFinanceBillsIdRouteImport } from './routes/_authenticated/finance/bills/$id'
+import { Route as AuthenticatedHubVenuesVenueIdIndexRouteImport } from './routes/_authenticated/hub/venues/$venueId/index'
+import { Route as AuthenticatedHubEventsEventIdIndexRouteImport } from './routes/_authenticated/hub/events/$eventId/index'
+import { Route as AuthenticatedHubVenuesVenueIdStaffAssignmentsRouteImport } from './routes/_authenticated/hub/venues/$venueId/staff-assignments'
+import { Route as AuthenticatedHubEventsEventIdStaffAssignmentsRouteImport } from './routes/_authenticated/hub/events/$eventId/staff-assignments'
+import { Route as AuthenticatedHubEventsEventIdEntriesRouteImport } from './routes/_authenticated/hub/events/$eventId/entries'
 
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OtpRoute = OtpRouteImport.update({
+  id: '/otp',
+  path: '/otp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedRoute = AuthenticatedRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAccountRoute = AuthenticatedAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedTransportIndexRoute =
+  AuthenticatedTransportIndexRouteImport.update({
+    id: '/transport/',
+    path: '/transport/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedStayIndexRoute = AuthenticatedStayIndexRouteImport.update({
+  id: '/stay/',
+  path: '/stay/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedPrIndexRoute = AuthenticatedPrIndexRouteImport.update({
+  id: '/pr/',
+  path: '/pr/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedHubIndexRoute = AuthenticatedHubIndexRouteImport.update({
+  id: '/hub/',
+  path: '/hub/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedFinanceIndexRoute =
+  AuthenticatedFinanceIndexRouteImport.update({
+    id: '/finance/',
+    path: '/finance/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedTransportTaskIdRoute =
+  AuthenticatedTransportTaskIdRouteImport.update({
+    id: '/transport/$taskId',
+    path: '/transport/$taskId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedPrPosterIdRoute = AuthenticatedPrPosterIdRouteImport.update({
+  id: '/pr/$posterId',
+  path: '/pr/$posterId',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedHubStaffRoute = AuthenticatedHubStaffRouteImport.update({
+  id: '/hub/staff',
+  path: '/hub/staff',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedHubVenuesIndexRoute =
+  AuthenticatedHubVenuesIndexRouteImport.update({
+    id: '/hub/venues/',
+    path: '/hub/venues/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHubEventsIndexRoute =
+  AuthenticatedHubEventsIndexRouteImport.update({
+    id: '/hub/events/',
+    path: '/hub/events/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedStayRoomsRoomIdRoute =
+  AuthenticatedStayRoomsRoomIdRouteImport.update({
+    id: '/stay/rooms/$roomId',
+    path: '/stay/rooms/$roomId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedStayPoolsPoolIdRoute =
+  AuthenticatedStayPoolsPoolIdRouteImport.update({
+    id: '/stay/pools/$poolId',
+    path: '/stay/pools/$poolId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedStatusTargetTypeTargetIdRoute =
+  AuthenticatedStatusTargetTypeTargetIdRouteImport.update({
+    id: '/status/$targetType/$targetId',
+    path: '/status/$targetType/$targetId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedNotifyScopeTargetIdRoute =
+  AuthenticatedNotifyScopeTargetIdRouteImport.update({
+    id: '/notify/$scope/$targetId',
+    path: '/notify/$scope/$targetId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedFinanceProcurementsIdRoute =
+  AuthenticatedFinanceProcurementsIdRouteImport.update({
+    id: '/finance/procurements/$id',
+    path: '/finance/procurements/$id',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedFinanceBillsIdRoute =
+  AuthenticatedFinanceBillsIdRouteImport.update({
+    id: '/finance/bills/$id',
+    path: '/finance/bills/$id',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHubVenuesVenueIdIndexRoute =
+  AuthenticatedHubVenuesVenueIdIndexRouteImport.update({
+    id: '/hub/venues/$venueId/',
+    path: '/hub/venues/$venueId/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHubEventsEventIdIndexRoute =
+  AuthenticatedHubEventsEventIdIndexRouteImport.update({
+    id: '/hub/events/$eventId/',
+    path: '/hub/events/$eventId/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHubVenuesVenueIdStaffAssignmentsRoute =
+  AuthenticatedHubVenuesVenueIdStaffAssignmentsRouteImport.update({
+    id: '/hub/venues/$venueId/staff-assignments',
+    path: '/hub/venues/$venueId/staff-assignments',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHubEventsEventIdStaffAssignmentsRoute =
+  AuthenticatedHubEventsEventIdStaffAssignmentsRouteImport.update({
+    id: '/hub/events/$eventId/staff-assignments',
+    path: '/hub/events/$eventId/staff-assignments',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHubEventsEventIdEntriesRoute =
+  AuthenticatedHubEventsEventIdEntriesRouteImport.update({
+    id: '/hub/events/$eventId/entries',
+    path: '/hub/events/$eventId/entries',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/forgot-password': typeof ForgotPasswordRoute
+  '/otp': typeof OtpRoute
+  '/sign-in': typeof SignInRoute
+  '/welcome': typeof WelcomeRoute
+  '/account': typeof AuthenticatedAccountRoute
+  '/hub/staff': typeof AuthenticatedHubStaffRoute
+  '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
+  '/transport/$taskId': typeof AuthenticatedTransportTaskIdRoute
+  '/finance/': typeof AuthenticatedFinanceIndexRoute
+  '/hub/': typeof AuthenticatedHubIndexRoute
+  '/pr/': typeof AuthenticatedPrIndexRoute
+  '/stay/': typeof AuthenticatedStayIndexRoute
+  '/transport/': typeof AuthenticatedTransportIndexRoute
+  '/finance/bills/$id': typeof AuthenticatedFinanceBillsIdRoute
+  '/finance/procurements/$id': typeof AuthenticatedFinanceProcurementsIdRoute
+  '/notify/$scope/$targetId': typeof AuthenticatedNotifyScopeTargetIdRoute
+  '/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
+  '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
+  '/stay/rooms/$roomId': typeof AuthenticatedStayRoomsRoomIdRoute
+  '/hub/events/': typeof AuthenticatedHubEventsIndexRoute
+  '/hub/venues/': typeof AuthenticatedHubVenuesIndexRoute
+  '/hub/events/$eventId/entries': typeof AuthenticatedHubEventsEventIdEntriesRoute
+  '/hub/events/$eventId/staff-assignments': typeof AuthenticatedHubEventsEventIdStaffAssignmentsRoute
+  '/hub/venues/$venueId/staff-assignments': typeof AuthenticatedHubVenuesVenueIdStaffAssignmentsRoute
+  '/hub/events/$eventId/': typeof AuthenticatedHubEventsEventIdIndexRoute
+  '/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/forgot-password': typeof ForgotPasswordRoute
+  '/otp': typeof OtpRoute
+  '/sign-in': typeof SignInRoute
+  '/welcome': typeof WelcomeRoute
+  '/account': typeof AuthenticatedAccountRoute
+  '/hub/staff': typeof AuthenticatedHubStaffRoute
+  '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
+  '/transport/$taskId': typeof AuthenticatedTransportTaskIdRoute
+  '/finance': typeof AuthenticatedFinanceIndexRoute
+  '/hub': typeof AuthenticatedHubIndexRoute
+  '/pr': typeof AuthenticatedPrIndexRoute
+  '/stay': typeof AuthenticatedStayIndexRoute
+  '/transport': typeof AuthenticatedTransportIndexRoute
+  '/finance/bills/$id': typeof AuthenticatedFinanceBillsIdRoute
+  '/finance/procurements/$id': typeof AuthenticatedFinanceProcurementsIdRoute
+  '/notify/$scope/$targetId': typeof AuthenticatedNotifyScopeTargetIdRoute
+  '/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
+  '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
+  '/stay/rooms/$roomId': typeof AuthenticatedStayRoomsRoomIdRoute
+  '/hub/events': typeof AuthenticatedHubEventsIndexRoute
+  '/hub/venues': typeof AuthenticatedHubVenuesIndexRoute
+  '/hub/events/$eventId/entries': typeof AuthenticatedHubEventsEventIdEntriesRoute
+  '/hub/events/$eventId/staff-assignments': typeof AuthenticatedHubEventsEventIdStaffAssignmentsRoute
+  '/hub/venues/$venueId/staff-assignments': typeof AuthenticatedHubVenuesVenueIdStaffAssignmentsRoute
+  '/hub/events/$eventId': typeof AuthenticatedHubEventsEventIdIndexRoute
+  '/hub/venues/$venueId': typeof AuthenticatedHubVenuesVenueIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/forgot-password': typeof ForgotPasswordRoute
+  '/otp': typeof OtpRoute
+  '/sign-in': typeof SignInRoute
+  '/welcome': typeof WelcomeRoute
+  '/_authenticated/account': typeof AuthenticatedAccountRoute
+  '/_authenticated/hub/staff': typeof AuthenticatedHubStaffRoute
+  '/_authenticated/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
+  '/_authenticated/transport/$taskId': typeof AuthenticatedTransportTaskIdRoute
+  '/_authenticated/finance/': typeof AuthenticatedFinanceIndexRoute
+  '/_authenticated/hub/': typeof AuthenticatedHubIndexRoute
+  '/_authenticated/pr/': typeof AuthenticatedPrIndexRoute
+  '/_authenticated/stay/': typeof AuthenticatedStayIndexRoute
+  '/_authenticated/transport/': typeof AuthenticatedTransportIndexRoute
+  '/_authenticated/finance/bills/$id': typeof AuthenticatedFinanceBillsIdRoute
+  '/_authenticated/finance/procurements/$id': typeof AuthenticatedFinanceProcurementsIdRoute
+  '/_authenticated/notify/$scope/$targetId': typeof AuthenticatedNotifyScopeTargetIdRoute
+  '/_authenticated/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
+  '/_authenticated/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
+  '/_authenticated/stay/rooms/$roomId': typeof AuthenticatedStayRoomsRoomIdRoute
+  '/_authenticated/hub/events/': typeof AuthenticatedHubEventsIndexRoute
+  '/_authenticated/hub/venues/': typeof AuthenticatedHubVenuesIndexRoute
+  '/_authenticated/hub/events/$eventId/entries': typeof AuthenticatedHubEventsEventIdEntriesRoute
+  '/_authenticated/hub/events/$eventId/staff-assignments': typeof AuthenticatedHubEventsEventIdStaffAssignmentsRoute
+  '/_authenticated/hub/venues/$venueId/staff-assignments': typeof AuthenticatedHubVenuesVenueIdStaffAssignmentsRoute
+  '/_authenticated/hub/events/$eventId/': typeof AuthenticatedHubEventsEventIdIndexRoute
+  '/_authenticated/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/forgot-password'
+    | '/otp'
+    | '/sign-in'
+    | '/welcome'
+    | '/account'
+    | '/hub/staff'
+    | '/pr/$posterId'
+    | '/transport/$taskId'
+    | '/finance/'
+    | '/hub/'
+    | '/pr/'
+    | '/stay/'
+    | '/transport/'
+    | '/finance/bills/$id'
+    | '/finance/procurements/$id'
+    | '/notify/$scope/$targetId'
+    | '/status/$targetType/$targetId'
+    | '/stay/pools/$poolId'
+    | '/stay/rooms/$roomId'
+    | '/hub/events/'
+    | '/hub/venues/'
+    | '/hub/events/$eventId/entries'
+    | '/hub/events/$eventId/staff-assignments'
+    | '/hub/venues/$venueId/staff-assignments'
+    | '/hub/events/$eventId/'
+    | '/hub/venues/$venueId/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/forgot-password'
+    | '/otp'
+    | '/sign-in'
+    | '/welcome'
+    | '/account'
+    | '/hub/staff'
+    | '/pr/$posterId'
+    | '/transport/$taskId'
+    | '/finance'
+    | '/hub'
+    | '/pr'
+    | '/stay'
+    | '/transport'
+    | '/finance/bills/$id'
+    | '/finance/procurements/$id'
+    | '/notify/$scope/$targetId'
+    | '/status/$targetType/$targetId'
+    | '/stay/pools/$poolId'
+    | '/stay/rooms/$roomId'
+    | '/hub/events'
+    | '/hub/venues'
+    | '/hub/events/$eventId/entries'
+    | '/hub/events/$eventId/staff-assignments'
+    | '/hub/venues/$venueId/staff-assignments'
+    | '/hub/events/$eventId'
+    | '/hub/venues/$venueId'
+  id:
+    | '__root__'
+    | '/'
+    | '/_authenticated'
+    | '/forgot-password'
+    | '/otp'
+    | '/sign-in'
+    | '/welcome'
+    | '/_authenticated/account'
+    | '/_authenticated/hub/staff'
+    | '/_authenticated/pr/$posterId'
+    | '/_authenticated/transport/$taskId'
+    | '/_authenticated/finance/'
+    | '/_authenticated/hub/'
+    | '/_authenticated/pr/'
+    | '/_authenticated/stay/'
+    | '/_authenticated/transport/'
+    | '/_authenticated/finance/bills/$id'
+    | '/_authenticated/finance/procurements/$id'
+    | '/_authenticated/notify/$scope/$targetId'
+    | '/_authenticated/status/$targetType/$targetId'
+    | '/_authenticated/stay/pools/$poolId'
+    | '/_authenticated/stay/rooms/$roomId'
+    | '/_authenticated/hub/events/'
+    | '/_authenticated/hub/venues/'
+    | '/_authenticated/hub/events/$eventId/entries'
+    | '/_authenticated/hub/events/$eventId/staff-assignments'
+    | '/_authenticated/hub/venues/$venueId/staff-assignments'
+    | '/_authenticated/hub/events/$eventId/'
+    | '/_authenticated/hub/venues/$venueId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
+  OtpRoute: typeof OtpRoute
+  SignInRoute: typeof SignInRoute
+  WelcomeRoute: typeof WelcomeRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/otp': {
+      id: '/otp'
+      path: '/otp'
+      fullPath: '/otp'
+      preLoaderRoute: typeof OtpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -48,11 +427,231 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/account': {
+      id: '/_authenticated/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AuthenticatedAccountRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/transport/': {
+      id: '/_authenticated/transport/'
+      path: '/transport'
+      fullPath: '/transport/'
+      preLoaderRoute: typeof AuthenticatedTransportIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/stay/': {
+      id: '/_authenticated/stay/'
+      path: '/stay'
+      fullPath: '/stay/'
+      preLoaderRoute: typeof AuthenticatedStayIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/pr/': {
+      id: '/_authenticated/pr/'
+      path: '/pr'
+      fullPath: '/pr/'
+      preLoaderRoute: typeof AuthenticatedPrIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/': {
+      id: '/_authenticated/hub/'
+      path: '/hub'
+      fullPath: '/hub/'
+      preLoaderRoute: typeof AuthenticatedHubIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/finance/': {
+      id: '/_authenticated/finance/'
+      path: '/finance'
+      fullPath: '/finance/'
+      preLoaderRoute: typeof AuthenticatedFinanceIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/transport/$taskId': {
+      id: '/_authenticated/transport/$taskId'
+      path: '/transport/$taskId'
+      fullPath: '/transport/$taskId'
+      preLoaderRoute: typeof AuthenticatedTransportTaskIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/pr/$posterId': {
+      id: '/_authenticated/pr/$posterId'
+      path: '/pr/$posterId'
+      fullPath: '/pr/$posterId'
+      preLoaderRoute: typeof AuthenticatedPrPosterIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/staff': {
+      id: '/_authenticated/hub/staff'
+      path: '/hub/staff'
+      fullPath: '/hub/staff'
+      preLoaderRoute: typeof AuthenticatedHubStaffRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/venues/': {
+      id: '/_authenticated/hub/venues/'
+      path: '/hub/venues'
+      fullPath: '/hub/venues/'
+      preLoaderRoute: typeof AuthenticatedHubVenuesIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/events/': {
+      id: '/_authenticated/hub/events/'
+      path: '/hub/events'
+      fullPath: '/hub/events/'
+      preLoaderRoute: typeof AuthenticatedHubEventsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/stay/rooms/$roomId': {
+      id: '/_authenticated/stay/rooms/$roomId'
+      path: '/stay/rooms/$roomId'
+      fullPath: '/stay/rooms/$roomId'
+      preLoaderRoute: typeof AuthenticatedStayRoomsRoomIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/stay/pools/$poolId': {
+      id: '/_authenticated/stay/pools/$poolId'
+      path: '/stay/pools/$poolId'
+      fullPath: '/stay/pools/$poolId'
+      preLoaderRoute: typeof AuthenticatedStayPoolsPoolIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/status/$targetType/$targetId': {
+      id: '/_authenticated/status/$targetType/$targetId'
+      path: '/status/$targetType/$targetId'
+      fullPath: '/status/$targetType/$targetId'
+      preLoaderRoute: typeof AuthenticatedStatusTargetTypeTargetIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/notify/$scope/$targetId': {
+      id: '/_authenticated/notify/$scope/$targetId'
+      path: '/notify/$scope/$targetId'
+      fullPath: '/notify/$scope/$targetId'
+      preLoaderRoute: typeof AuthenticatedNotifyScopeTargetIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/finance/procurements/$id': {
+      id: '/_authenticated/finance/procurements/$id'
+      path: '/finance/procurements/$id'
+      fullPath: '/finance/procurements/$id'
+      preLoaderRoute: typeof AuthenticatedFinanceProcurementsIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/finance/bills/$id': {
+      id: '/_authenticated/finance/bills/$id'
+      path: '/finance/bills/$id'
+      fullPath: '/finance/bills/$id'
+      preLoaderRoute: typeof AuthenticatedFinanceBillsIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/venues/$venueId/': {
+      id: '/_authenticated/hub/venues/$venueId/'
+      path: '/hub/venues/$venueId'
+      fullPath: '/hub/venues/$venueId/'
+      preLoaderRoute: typeof AuthenticatedHubVenuesVenueIdIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/events/$eventId/': {
+      id: '/_authenticated/hub/events/$eventId/'
+      path: '/hub/events/$eventId'
+      fullPath: '/hub/events/$eventId/'
+      preLoaderRoute: typeof AuthenticatedHubEventsEventIdIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/venues/$venueId/staff-assignments': {
+      id: '/_authenticated/hub/venues/$venueId/staff-assignments'
+      path: '/hub/venues/$venueId/staff-assignments'
+      fullPath: '/hub/venues/$venueId/staff-assignments'
+      preLoaderRoute: typeof AuthenticatedHubVenuesVenueIdStaffAssignmentsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/events/$eventId/staff-assignments': {
+      id: '/_authenticated/hub/events/$eventId/staff-assignments'
+      path: '/hub/events/$eventId/staff-assignments'
+      fullPath: '/hub/events/$eventId/staff-assignments'
+      preLoaderRoute: typeof AuthenticatedHubEventsEventIdStaffAssignmentsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/events/$eventId/entries': {
+      id: '/_authenticated/hub/events/$eventId/entries'
+      path: '/hub/events/$eventId/entries'
+      fullPath: '/hub/events/$eventId/entries'
+      preLoaderRoute: typeof AuthenticatedHubEventsEventIdEntriesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
+interface AuthenticatedRouteChildren {
+  AuthenticatedAccountRoute: typeof AuthenticatedAccountRoute
+  AuthenticatedHubStaffRoute: typeof AuthenticatedHubStaffRoute
+  AuthenticatedPrPosterIdRoute: typeof AuthenticatedPrPosterIdRoute
+  AuthenticatedTransportTaskIdRoute: typeof AuthenticatedTransportTaskIdRoute
+  AuthenticatedFinanceIndexRoute: typeof AuthenticatedFinanceIndexRoute
+  AuthenticatedHubIndexRoute: typeof AuthenticatedHubIndexRoute
+  AuthenticatedPrIndexRoute: typeof AuthenticatedPrIndexRoute
+  AuthenticatedStayIndexRoute: typeof AuthenticatedStayIndexRoute
+  AuthenticatedTransportIndexRoute: typeof AuthenticatedTransportIndexRoute
+  AuthenticatedFinanceBillsIdRoute: typeof AuthenticatedFinanceBillsIdRoute
+  AuthenticatedFinanceProcurementsIdRoute: typeof AuthenticatedFinanceProcurementsIdRoute
+  AuthenticatedNotifyScopeTargetIdRoute: typeof AuthenticatedNotifyScopeTargetIdRoute
+  AuthenticatedStatusTargetTypeTargetIdRoute: typeof AuthenticatedStatusTargetTypeTargetIdRoute
+  AuthenticatedStayPoolsPoolIdRoute: typeof AuthenticatedStayPoolsPoolIdRoute
+  AuthenticatedStayRoomsRoomIdRoute: typeof AuthenticatedStayRoomsRoomIdRoute
+  AuthenticatedHubEventsIndexRoute: typeof AuthenticatedHubEventsIndexRoute
+  AuthenticatedHubVenuesIndexRoute: typeof AuthenticatedHubVenuesIndexRoute
+  AuthenticatedHubEventsEventIdEntriesRoute: typeof AuthenticatedHubEventsEventIdEntriesRoute
+  AuthenticatedHubEventsEventIdStaffAssignmentsRoute: typeof AuthenticatedHubEventsEventIdStaffAssignmentsRoute
+  AuthenticatedHubVenuesVenueIdStaffAssignmentsRoute: typeof AuthenticatedHubVenuesVenueIdStaffAssignmentsRoute
+  AuthenticatedHubEventsEventIdIndexRoute: typeof AuthenticatedHubEventsEventIdIndexRoute
+  AuthenticatedHubVenuesVenueIdIndexRoute: typeof AuthenticatedHubVenuesVenueIdIndexRoute
+}
+
+const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedAccountRoute: AuthenticatedAccountRoute,
+  AuthenticatedHubStaffRoute: AuthenticatedHubStaffRoute,
+  AuthenticatedPrPosterIdRoute: AuthenticatedPrPosterIdRoute,
+  AuthenticatedTransportTaskIdRoute: AuthenticatedTransportTaskIdRoute,
+  AuthenticatedFinanceIndexRoute: AuthenticatedFinanceIndexRoute,
+  AuthenticatedHubIndexRoute: AuthenticatedHubIndexRoute,
+  AuthenticatedPrIndexRoute: AuthenticatedPrIndexRoute,
+  AuthenticatedStayIndexRoute: AuthenticatedStayIndexRoute,
+  AuthenticatedTransportIndexRoute: AuthenticatedTransportIndexRoute,
+  AuthenticatedFinanceBillsIdRoute: AuthenticatedFinanceBillsIdRoute,
+  AuthenticatedFinanceProcurementsIdRoute:
+    AuthenticatedFinanceProcurementsIdRoute,
+  AuthenticatedNotifyScopeTargetIdRoute: AuthenticatedNotifyScopeTargetIdRoute,
+  AuthenticatedStatusTargetTypeTargetIdRoute:
+    AuthenticatedStatusTargetTypeTargetIdRoute,
+  AuthenticatedStayPoolsPoolIdRoute: AuthenticatedStayPoolsPoolIdRoute,
+  AuthenticatedStayRoomsRoomIdRoute: AuthenticatedStayRoomsRoomIdRoute,
+  AuthenticatedHubEventsIndexRoute: AuthenticatedHubEventsIndexRoute,
+  AuthenticatedHubVenuesIndexRoute: AuthenticatedHubVenuesIndexRoute,
+  AuthenticatedHubEventsEventIdEntriesRoute:
+    AuthenticatedHubEventsEventIdEntriesRoute,
+  AuthenticatedHubEventsEventIdStaffAssignmentsRoute:
+    AuthenticatedHubEventsEventIdStaffAssignmentsRoute,
+  AuthenticatedHubVenuesVenueIdStaffAssignmentsRoute:
+    AuthenticatedHubVenuesVenueIdStaffAssignmentsRoute,
+  AuthenticatedHubEventsEventIdIndexRoute:
+    AuthenticatedHubEventsEventIdIndexRoute,
+  AuthenticatedHubVenuesVenueIdIndexRoute:
+    AuthenticatedHubVenuesVenueIdIndexRoute,
+}
+
+const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
+  AuthenticatedRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  ForgotPasswordRoute: ForgotPasswordRoute,
+  OtpRoute: OtpRoute,
+  SignInRoute: SignInRoute,
+  WelcomeRoute: WelcomeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
