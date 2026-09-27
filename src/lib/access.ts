@@ -164,6 +164,30 @@ export const canTransportAllot = (user: User) => can(user, "transport.allot", OR
 
 export const needsFinance = (user: User) => hasVertical(user, "finance");
 
+/** Directory read: platform/general, or any membership with staff.read. */
+export const canStaffReadAnywhere = (user: User) =>
+  isSuper(user) ||
+  isGeneral(user) ||
+  user.memberships.some((m) => can(user, "staff.read", m.org_id));
+
+/** Directory write: platform/general, or any membership with staff.write (org admins). */
+export const canStaffWriteAnywhere = (user: User) =>
+  isSuper(user) ||
+  isGeneral(user) ||
+  user.memberships.some((m) => can(user, "staff.write", m.org_id));
+
+/** Verticals the signed-in user may attach/detach on staff create/update. */
+export function staffWritableOrgSlugs(user: User): OrgSlug[] {
+  if (isSuper(user) || isGeneral(user)) return [...ORG_SLUGS];
+  return ORG_SLUGS.filter((slug) => can(user, "staff.write", ORG_IDS[slug]));
+}
+
+/** Only platform admins may create a general-admin account. */
+export const canCreateGeneralAdmin = (user: User) => isSuper(user);
+
+/** Platform or general admin may assign the org admin role. */
+export const canAssignOrgAdmin = (user: User) => isSuper(user) || isGeneral(user);
+
 /** Any signed-in desk member can propose (backend `anyMembership`); guests cannot. */
 export const canProcurementWrite = (user: User) =>
   isSuper(user) ||

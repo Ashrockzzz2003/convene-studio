@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   can,
+  canStaffReadAnywhere,
+  canStaffWriteAnywhere,
   canTransportAllot,
   canTransportRequest,
   canVenueWrite,
@@ -8,6 +10,7 @@ import {
   needsTransport,
   ORG_IDS,
   readableVenueOrgs,
+  staffWritableOrgSlugs,
   visibleDesks,
 } from "@/lib/access";
 import type { User } from "@/lib/auth/types";
@@ -81,5 +84,19 @@ describe("access rules", () => {
   it("guests see no desks", () => {
     expect(visibleDesks(user())).toEqual([]);
     expect(can(user(), "venue.read", ORG_IDS.hall)).toBe(false);
+  });
+
+  it("staff directory follows staff.read / staff.write", () => {
+    const guest = user();
+    expect(canStaffReadAnywhere(guest)).toBe(false);
+
+    const hallMember = user({ memberships: [member("hall", "member")] });
+    expect(canStaffReadAnywhere(hallMember)).toBe(true);
+    expect(canStaffWriteAnywhere(hallMember)).toBe(false);
+    expect(staffWritableOrgSlugs(hallMember)).toEqual([]);
+
+    const financeAdmin = user({ memberships: [member("finance", "admin")] });
+    expect(canStaffWriteAnywhere(financeAdmin)).toBe(true);
+    expect(staffWritableOrgSlugs(financeAdmin)).toEqual(["finance"]);
   });
 });

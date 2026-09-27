@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
+import { Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { DottedLogo } from "@/components/brand/dotted-logo";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { DESK_META } from "@/components/shell/desks";
-import { visibleDesks } from "@/lib/access";
+import { canStaffReadAnywhere, visibleDesks } from "@/lib/access";
 import type { User } from "@/lib/auth/types";
 
 /**
@@ -13,6 +14,7 @@ import type { User } from "@/lib/auth/types";
  */
 export function AppShell({ user, children }: { user: User; children: ReactNode }) {
   const desks = visibleDesks(user);
+  const showPeople = canStaffReadAnywhere(user);
   const liveDesks = desks.flatMap((desk) => {
     const meta = DESK_META[desk];
     return meta.to ? [{ desk, ...meta, to: meta.to }] : [];
@@ -36,7 +38,16 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
           <div className="flex-1" />
         )}
 
-        <div className="border-t p-3">
+        <div className="flex flex-col gap-1 border-t p-3">
+          {showPeople ? (
+            <Link
+              to="/staff"
+              className="flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-muted hover:text-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-accent-foreground [&_svg]:size-[18px]"
+            >
+              <Users />
+              People
+            </Link>
+          ) : null}
           <AccountMenu user={user} variant="sidebar" />
         </div>
       </aside>
@@ -47,7 +58,18 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
             <DottedLogo size={26} />
             <span className="font-heading text-lg tracking-tight">Convene</span>
           </Link>
-          <AccountMenu user={user} variant="compact" />
+          <div className="flex items-center gap-1">
+            {showPeople ? (
+              <Link
+                to="/staff"
+                className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground data-[status=active]:text-primary"
+                aria-label="People"
+              >
+                <Users className="size-5" />
+              </Link>
+            ) : null}
+            <AccountMenu user={user} variant="compact" />
+          </div>
         </header>
 
         <main

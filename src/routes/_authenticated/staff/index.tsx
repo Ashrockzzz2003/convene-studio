@@ -1,0 +1,458 @@
+import { useDebouncedCallback } from "@tanstack/react-pacer";
+import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
+import { ArrowLeft, Plus, RotateCw, SearchX, ShieldAlert, Users } from "lucide-react";
+import { useMemo, useState } from "react";
+import { z } from "zod";
+import {
+  SearchField,
+  SectionLabel,
+  type StatTile,
+  StatTiles,
+  type Tone,
+} from "@/components/desk/kit";
+import { StaffMemberDialog } from "@/components/staff/member-dialog";
+import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  canStaffReadAnywhere,
+  canStaffWriteAnywhere,
+  type OrgSlug,
+} from "@/lib/access";
+import { ApiError } from "@/lib/api/client";
+import { useSession } from "@/lib/auth/session";
+import type { User } from "@/lib/auth/types";
+import { useStaffList } from "@/lib/staff/queries";
+import {
+  categoryLabel,
+  deskName,
+  groupStaffByOrg,
+  inferStaffCategory,
+  matchesStaff,
+  orgsPresent,
+  roleLabel,
+  type StaffCategory,
+} from "@/lib/staff/sections";
+import type { StaffUser } from "@/lib/staff/types";
+import { useDocumentTitle } from "@/lib/use-document-title";
+import { cn } from "cn";
+
+const searchSchema = z.object({
+  q: z.string().optional().catch(undefined),
+  type: z.enum(["college", "student", "other"]).optional().catch(undefined),
+  org: z.string().optional().catch(undefined),
+});
+
+export const Route = createFileRoute("/_authenticated/staff/")({
+  validateSearch: searchSchema,
+  beforeLoad: ({ context }) => {
+    if (!canStaffReadAnywhere(context.user)) throw redirect({ to: "/home", replace: true });
+  },
+  component: StaffPage,
+});
+
+function StaffPage() {
+  useDocumentTitle("People");
+  const user = useSession();
+  return user ? <StaffDirectory user={user} /> : null;
+}
+
+function StaffDirectory({ user }: { user: User }) {
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const router = useRouter();
+  const canWrite = canStaffWriteAnywhere(user);
+  const { data: people = [], isPending, isFetching, error, refetch } = useStaffList(
+    search.q,
+    true,
+  );
+
+  const [query, setQuery] = useState(search.q ?? "");
+  const [editing, setEditing] = useState<StaffUser | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [provision, setProvision] = useState<{ name: string; password: string } | null>(null);
+
+  const writeQuery = useDebouncedCallback(
+    (value: string) => {
+      if (!router.state.location.pathname.startsWith("/staff")) return;
+      navigate({ search: (s) => ({ ...s, q: value.trim() || undefined }), replace: true });
+    },
+    { wait: 300 },
+  );
+
+  const typeFilter = search.type as StaffCategory | undefined;
+  const orgFilter = (search.org as OrgSlug | undefined) || undefined;
+
+  const filtered = useMemo(() => {
+    let list = people.filter((p) => matchesStaff(p, search.q ?? ""));
+    if (typeFilter) list = list.filter((p) => inferStaffCategory(p.email) === typeFilter);
+    return list;
+  }, [people, search.q, typeFilter]);
+
+  const groups = useMemo(
+    () => groupStaffByOrg(filtered, orgFilter ?? null),
+    [filtered, orgFilter],
+  );
+  const visible = groups.reduce((n, g) => n + g.members.length, 0);
+  const orgOptions = orgsPresent(people);
+
+  const adminCount = people.filter(
+    (p) => p.is_general_admin || p.orgs.some((o) => o.role?.toLowerCase() === "admin"),
+  ).length;
+
+  const tiles: StatTile[] = [
+    {
+      id: "total",
+      label: "People",
+      value: people.length,
+      tone: "info",
+      sub: visible !== people.length ? `${visible} showing` : "In your directory",
+    },
+    {
+      id: "admins",
+      label: "Admins",
+      value: adminCount,
+      tone: "attention",
+      sub: "Org or general",
+    },
+    {
+      id: "orgs",
+      label: "Desks",
+      value: orgOptions.length,
+      tone: "success",
+      sub: orgOptions.length ? orgOptions.map(deskName).join(" · ") : "None yet",
+    },
+  ];
+
+  const forbidden = error instanceof ApiError && error.failure === "forbidden";
+
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
+      <nav className="flex items-center gap-1 text-sm text-muted-foreground">
+        <Link to="/home" className="inline-flex items-center gap-1.5 hover:text-foreground">
+          <ArrowLeft className="size-4" />
+          Back
+        </Link>
+      </nav>
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-heading text-3xl tracking-tight">People</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Staff accounts, org memberships, and one-time passwords.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            aria-label="Refresh"
+          >
+            {isFetching ? <Spinner /> : <RotateCw />}
+          </Button>
+          {canWrite ? (
+            <Button type="button" className="rounded-full" onClick={() => setCreating(true)}>
+              <Plus data-icon="inline-start" />
+              New
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {!isPending && !error ? <StatTiles tiles={tiles} /> : null}
+
+      <div className="flex flex-col gap-3">
+        <SearchField
+          value={query}
+          onChange={(value) => {
+            setQuery(value);
+            writeQuery(value);
+          }}
+          placeholder="Name, email, phone…"
+          label="Search people"
+        />
+
+        <FilterRow
+          label="Type"
+          options={[
+            { id: "college", label: "College" },
+            { id: "student", label: "Student" },
+            { id: "other", label: "Other" },
+          ]}
+          selected={typeFilter}
+          onSelect={(id) =>
+            navigate({
+              search: (s) => ({
+                ...s,
+                type: id === typeFilter ? undefined : (id as StaffCategory),
+              }),
+              replace: true,
+            })
+          }
+        />
+
+        {orgOptions.length > 0 ? (
+          <FilterRow
+            label="Desk"
+            options={orgOptions.map((slug) => ({ id: slug, label: deskName(slug) }))}
+            selected={orgFilter}
+            onSelect={(id) =>
+              navigate({
+                search: (s) => ({
+                  ...s,
+                  org: id === orgFilter ? undefined : id,
+                }),
+                replace: true,
+              })
+            }
+          />
+        ) : null}
+      </div>
+
+      {isPending ? (
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-16 rounded-2xl" />
+          <Skeleton className="h-16 rounded-2xl" />
+          <Skeleton className="h-16 rounded-2xl" />
+        </div>
+      ) : error && people.length === 0 ? (
+        <Empty className="rounded-3xl border bg-card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              {forbidden ? <ShieldAlert /> : <Users />}
+            </EmptyMedia>
+            <EmptyTitle>{forbidden ? "No access" : "Couldn't load people"}</EmptyTitle>
+            <EmptyDescription>
+              {forbidden
+                ? "You need staff.read on a desk to open this."
+                : error instanceof ApiError
+                  ? error.message
+                  : "Try again in a moment."}
+            </EmptyDescription>
+          </EmptyHeader>
+          {!forbidden ? (
+            <EmptyContent>
+              <Button type="button" className="rounded-full" onClick={() => refetch()}>
+                Try again
+              </Button>
+            </EmptyContent>
+          ) : null}
+        </Empty>
+      ) : visible === 0 ? (
+        <Empty className="rounded-3xl border bg-card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">{search.q || typeFilter || orgFilter ? <SearchX /> : <Users />}</EmptyMedia>
+            <EmptyTitle>
+              {search.q || typeFilter || orgFilter ? "No matches" : "No people yet"}
+            </EmptyTitle>
+            <EmptyDescription>
+              {search.q || typeFilter || orgFilter
+                ? "Try another search or clear filters."
+                : canWrite
+                  ? "Add someone when a desk needs a new account."
+                  : null}
+            </EmptyDescription>
+          </EmptyHeader>
+          {canWrite && !search.q && !typeFilter && !orgFilter ? (
+            <EmptyContent>
+              <Button type="button" className="rounded-full" onClick={() => setCreating(true)}>
+                New
+              </Button>
+            </EmptyContent>
+          ) : null}
+        </Empty>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {groups.map((group) => (
+            <section key={group.key} className="flex flex-col gap-2">
+              <SectionLabel
+                tone={group.kind === "general" ? "danger" : group.kind === "org" ? "info" : "muted"}
+                count={group.members.length}
+              >
+                {group.title}
+              </SectionLabel>
+              <div className="flex flex-col gap-2">
+                {group.members.map((person) => (
+                  <PersonCard
+                    key={`${group.key}-${person.id}`}
+                    person={person}
+                    canWrite={canWrite}
+                    highlightOrg={group.slug}
+                    onOpen={() => {
+                      setEditing(person);
+                      setCreating(true);
+                    }}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {canWrite ? (
+        <>
+          <StaffMemberDialog
+            open={creating}
+            onOpenChange={(open) => {
+              setCreating(open);
+              if (!open) setEditing(null);
+            }}
+            editing={editing}
+            onProvisioned={(name, password) => setProvision({ name, password })}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setCreating(true);
+            }}
+            className={cn(
+              "fixed right-4 bottom-[calc(var(--desk-nav-h,env(safe-area-inset-bottom))+1.25rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg lg:hidden",
+            )}
+            aria-label="New person"
+          >
+            <Plus className="size-6" />
+          </button>
+        </>
+      ) : null}
+
+      <ProvisionalPasswordDialog
+        open={!!provision}
+        onOpenChange={(open) => {
+          if (!open) setProvision(null);
+        }}
+        guestName={provision?.name ?? ""}
+        password={provision?.password ?? ""}
+      />
+    </div>
+  );
+}
+
+function FilterRow({
+  label,
+  options,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  options: Array<{ id: string; label: string }>;
+  selected?: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      <span className="mr-1 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+        {label}
+      </span>
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          onClick={() => onSelect(option.id)}
+          className={cn(
+            "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+            selected === option.id
+              ? "border-foreground bg-foreground text-background"
+              : "hover:bg-muted",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PersonCard({
+  person,
+  canWrite,
+  highlightOrg,
+  onOpen,
+}: {
+  person: StaffUser;
+  canWrite: boolean;
+  highlightOrg?: OrgSlug;
+  onOpen: () => void;
+}) {
+  const category = inferStaffCategory(person.email);
+  const memberships = person.orgs
+    .map((o) => {
+      const slug = o.org_slug.toLowerCase();
+      const role = roleLabel(o.role);
+      return `${deskName(slug)} · ${role}`;
+    })
+    .join("  ·  ");
+
+  const body = (
+    <>
+      <Initials name={person.name || person.email} tone={person.is_general_admin ? "danger" : "info"} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <p className="truncate font-medium">{person.name || "Unnamed"}</p>
+          <span className="text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+            {categoryLabel(category)}
+          </span>
+        </div>
+        <p className="truncate text-sm text-muted-foreground">{person.email}</p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground/80">
+          {person.is_general_admin
+            ? memberships
+              ? `General admin · ${memberships}`
+              : "General admin"
+            : memberships || (highlightOrg ? deskName(highlightOrg) : "No org")}
+        </p>
+      </div>
+    </>
+  );
+
+  if (!canWrite) {
+    return (
+      <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3.5">{body}</div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center gap-3 rounded-2xl border bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40"
+    >
+      {body}
+    </button>
+  );
+}
+
+function Initials({ name, tone }: { name: string; tone: Tone }) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+  return (
+    <span
+      className={cn(
+        "flex size-11 shrink-0 items-center justify-center rounded-2xl text-sm font-semibold",
+        tone === "danger" && "bg-destructive/10 text-destructive",
+        tone === "info" && "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+        tone === "muted" && "bg-muted text-muted-foreground",
+      )}
+    >
+      {initials || "?"}
+    </span>
+  );
+}
