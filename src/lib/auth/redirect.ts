@@ -5,9 +5,12 @@ export const authSearchSchema = z.object({
   email: z.string().optional().catch(undefined),
 });
 
-/** Only same-app paths; anything else (absolute URLs, protocol-relative) falls back to home. */
+/**
+ * Only same-app paths; anything else (absolute URLs, protocol-relative) falls back
+ * to `/`, which routes to the right landing for the user's role.
+ */
 export function safeRedirect(target: string | undefined): string {
-  if (!target?.startsWith("/") || target.startsWith("//")) return "/home";
-  if (target.startsWith("/sign-in") || target.startsWith("/welcome")) return "/home";
+  if (!target?.startsWith("/") || target.startsWith("//")) return "/";
+  if (target.startsWith("/sign-in") || target.startsWith("/welcome")) return "/";
   return target;
 }

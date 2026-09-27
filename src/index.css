@@ -14,6 +14,7 @@
   --color-brand-red: var(--brand-red);
   --color-brand-yellow: var(--brand-yellow);
   --color-brand-green: var(--brand-green);
+  --color-brand-purple: var(--brand-purple);
   --color-surface: var(--surface);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
@@ -111,6 +112,7 @@
   --brand-red: #ea4335;
   --brand-yellow: #fbbc04;
   --brand-green: #34a853;
+  --brand-purple: #a142f4;
   --dot-floor: 0.25;
 
   --background: #f8f9fa;
@@ -157,6 +159,7 @@
   --brand-red: #f28b82;
   --brand-yellow: #fdd663;
   --brand-green: #81c995;
+  --brand-purple: #d7aefb;
   --dot-floor: 0.55;
 
   --background: #202124;

@@ -48,6 +48,15 @@ function mockUser(email: string): User {
   switch (email) {
     case "guest@example.com":
       return { ...base, is_platform_administrator: false, is_general_admin: false };
+    case "hall.member@example.com":
+      return {
+        ...base,
+        is_platform_administrator: false,
+        is_general_admin: false,
+        memberships: [
+          { org_id: "0198c2d1-0000-7000-8000-000000000001", org_slug: "hall", role: "member" },
+        ],
+      };
     case "transport@example.com":
       return {
         ...base,

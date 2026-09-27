@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { sessionQuery } from "@/lib/auth/session";
+import { AppShell } from "@/components/shell/app-shell";
+import { sessionQuery, useSession } from "@/lib/auth/session";
 
 export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async ({ context, location }) => {
@@ -9,5 +10,16 @@ export const Route = createFileRoute("/_authenticated")({
     }
     return { user };
   },
-  component: Outlet,
+  component: AuthenticatedLayout,
 });
+
+function AuthenticatedLayout() {
+  const user = useSession();
+  // Signing out clears the session before the redirect lands.
+  if (!user) return null;
+  return (
+    <AppShell user={user}>
+      <Outlet />
+    </AppShell>
+  );
+}

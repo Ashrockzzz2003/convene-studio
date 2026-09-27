@@ -11,7 +11,7 @@ const DESKS = [
   { name: "Stay", detail: "Hostel pools, rooms and beds", color: "bg-brand-green" },
   { name: "Finance", detail: "Procurements, bills and approvals", color: "bg-brand-yellow" },
   { name: "PR", detail: "Posters and their review", color: "bg-brand-red" },
-  { name: "Hub", detail: "Venues, events and gate entries", color: "bg-muted-foreground" },
+  { name: "Hub", detail: "Venues, and the way into everything else", color: "bg-muted-foreground" },
 ];
 
 /**

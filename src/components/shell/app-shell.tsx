@@ -1,0 +1,120 @@
+import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
+import type { ReactNode } from "react";
+import { DottedLogo } from "@/components/brand/dotted-logo";
+import { AccountMenu } from "@/components/shell/account-menu";
+import { DESK_META } from "@/components/shell/desks";
+import { visibleDesks } from "@/lib/access";
+import type { User } from "@/lib/auth/types";
+
+/**
+ * Signed-in frame. Desktop: 248px sidebar with desks + account. Below `lg`: a slim
+ * top bar; desks move to a bottom bar only when there's more than one live desk.
+ */
+export function AppShell({ user, children }: { user: User; children: ReactNode }) {
+  const desks = visibleDesks(user);
+  const liveDesks = desks.flatMap((desk) => {
+    const meta = DESK_META[desk];
+    return meta.to ? [{ desk, ...meta, to: meta.to }] : [];
+  });
+
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+      <aside className="sticky top-0 hidden h-dvh flex-col border-r bg-sidebar lg:flex">
+        <Link to="/" className="mx-3 mt-4 mb-6 flex items-center gap-2.5 rounded-lg px-2 py-1.5">
+          <DottedLogo size={30} />
+          <span className="font-heading text-lg tracking-tight">Convene</span>
+        </Link>
+
+        {desks.length > 0 ? (
+          <nav aria-label="Desks" className="flex flex-1 flex-col gap-0.5 px-3">
+            {desks.map((desk) => (
+              <DeskLink key={desk} desk={desk} />
+            ))}
+          </nav>
+        ) : (
+          <div className="flex-1" />
+        )}
+
+        <div className="border-t p-3">
+          <AccountMenu user={user} variant="sidebar" />
+        </div>
+      </aside>
+
+      <div className="flex min-h-dvh min-w-0 flex-col">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-background/85 px-4 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 backdrop-blur-md lg:hidden">
+          <Link to="/" className="flex items-center gap-2 rounded-lg">
+            <DottedLogo size={26} />
+            <span className="font-heading text-lg tracking-tight">Convene</span>
+          </Link>
+          <AccountMenu user={user} variant="compact" />
+        </header>
+
+        <main
+          id="main"
+          className={cn(
+            "flex-1",
+            liveDesks.length > 1 && "pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0",
+          )}
+        >
+          {children}
+        </main>
+
+        {liveDesks.length > 1 ? (
+          <nav
+            aria-label="Desks"
+            className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+          >
+            {liveDesks.map(({ desk, label, icon: Icon, to }) => {
+              return (
+                <Link
+                  key={desk}
+                  to={to}
+                  className="flex flex-1 flex-col items-center gap-1 py-2 text-xs text-muted-foreground data-[status=active]:text-primary"
+                >
+                  <Icon className="size-5" />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function DeskLink({ desk }: { desk: keyof typeof DESK_META }) {
+  const { label, icon: Icon, to } = DESK_META[desk];
+  const base =
+    "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors [&_svg]:size-[18px]";
+
+  if (!to) {
+    return (
+      <span
+        className={cn(base, "cursor-default text-muted-foreground/70")}
+        aria-disabled="true"
+        title={`${label} isn't on the web yet`}
+      >
+        <Icon />
+        <span className="flex-1">{label}</span>
+        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase">
+          Soon
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <Link
+      to={to}
+      className={cn(
+        base,
+        "text-sidebar-foreground/80 hover:bg-muted hover:text-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-accent-foreground",
+      )}
+    >
+      <Icon />
+      {label}
+    </Link>
+  );
+}

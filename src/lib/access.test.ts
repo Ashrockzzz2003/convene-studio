@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import {
+  can,
+  canVenueWrite,
+  needsHub,
+  ORG_IDS,
+  readableVenueOrgs,
+  visibleDesks,
+} from "@/lib/access";
+import type { User } from "@/lib/auth/types";
+
+function user(overrides: Partial<User> = {}): User {
+  return {
+    id: "u1",
+    email: "u@example.com",
+    name: null,
+    is_platform_administrator: false,
+    is_general_admin: false,
+    memberships: [],
+    ...overrides,
+  };
+}
+
+const member = (slug: keyof typeof ORG_IDS, role: "admin" | "member") => ({
+  org_id: ORG_IDS[slug],
+  org_slug: slug,
+  role,
+});
+
+describe("access rules", () => {
+  it("platform admin can do anything and sees every desk", () => {
+    const admin = user({ is_platform_administrator: true });
+    expect(can(admin, "transport.allot", ORG_IDS.transport)).toBe(true);
+    expect(canVenueWrite(admin)).toBe(true);
+    expect(readableVenueOrgs(admin)).toBeNull();
+    expect(visibleDesks(admin)).toEqual(["hub", "transport", "stay", "finance", "pr"]);
+  });
+
+  it("general admin gets venue.write without memberships", () => {
+    const general = user({ is_general_admin: true });
+    expect(can(general, "venue.write")).toBe(true);
+    expect(can(general, "procurement.approve", ORG_IDS.finance)).toBe(true);
+  });
+
+  it("vertical permissions are scoped to the member's org", () => {
+    const transportAdmin = user({ memberships: [member("transport", "admin")] });
+    expect(can(transportAdmin, "transport.allot", ORG_IDS.transport)).toBe(true);
+    expect(can(transportAdmin, "procurement.approve", ORG_IDS.finance)).toBe(false);
+    expect(visibleDesks(transportAdmin)).toEqual(["transport"]);
+    expect(needsHub(transportAdmin)).toBe(false);
+  });
+
+  it("members get reduced permissions and never venue.write", () => {
+    const hallMember = user({ memberships: [member("hall", "member")] });
+    expect(can(hallMember, "venue.read", ORG_IDS.hall)).toBe(true);
+    expect(can(hallMember, "venue.staff.write", ORG_IDS.hall)).toBe(false);
+    expect(canVenueWrite(hallMember)).toBe(false);
+    expect(readableVenueOrgs(hallMember)).toEqual(["hall"]);
+  });
+
+  it("only venue-owning orgs put someone on the hub", () => {
+    const multi = user({ memberships: [member("food", "admin"), member("finance", "member")] });
+    expect(visibleDesks(multi)).toEqual(["hub", "finance"]);
+    expect(readableVenueOrgs(multi)).toEqual(["food"]);
+  });
+
+  it("guests see no desks", () => {
+    expect(visibleDesks(user())).toEqual([]);
+    expect(can(user(), "venue.read", ORG_IDS.hall)).toBe(false);
+  });
+});
