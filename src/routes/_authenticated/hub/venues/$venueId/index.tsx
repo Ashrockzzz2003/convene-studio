@@ -3,7 +3,6 @@ import { cn } from "cn";
 import {
   Activity,
   ArrowLeft,
-  CalendarDays,
   Check,
   Copy,
   Eye,
@@ -48,6 +47,7 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { VenueEvents } from "@/components/events/venue-events";
 import { VenueFormDialog } from "@/components/venues/venue-form-dialog";
 import { VENUE_KIND, VenueKindTile } from "@/components/venues/venue-kind";
 import { can, canVenueWrite, needsHub } from "@/lib/access";
@@ -59,7 +59,7 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 import { useSetVenueHidden, useVenue } from "@/lib/venues/queries";
 import { type Venue, venueKind } from "@/lib/venues/types";
 
-export const Route = createFileRoute("/_authenticated/hub/venues/$venueId")({
+export const Route = createFileRoute("/_authenticated/hub/venues/$venueId/")({
   beforeLoad: ({ context }) => {
     if (!needsHub(context.user)) throw redirect({ to: "/home", replace: true });
   },
@@ -216,8 +216,13 @@ function VenueView({ user, venue }: { user: User; venue: Venue }) {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-10">
-        <GoTo user={user} venue={venue} />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-10">
+        <div className="flex min-w-0 flex-col gap-8">
+          {kind === "hall" && can(user, "event.read", venue.org_id) ? (
+            <VenueEvents user={user} venue={venue} />
+          ) : null}
+          <GoTo user={user} venue={venue} />
+        </div>
         <Details venue={venue} />
       </div>
 
@@ -257,19 +262,8 @@ interface Door {
 
 /** Where a venue leads. Destinations aren't on the web yet, so each shows as coming soon. */
 function GoTo({ user, venue }: { user: User; venue: Venue }) {
-  const kind = venueKind(venue);
   const org = venue.org_id;
   const doors: Door[] = [
-    ...(kind === "hall" && can(user, "event.read", org)
-      ? [
-          {
-            key: "events",
-            label: "Events",
-            blurb: "Schedule, speakers, registrations and gate entries",
-            icon: CalendarDays,
-          },
-        ]
-      : []),
     ...(can(user, "staff.read", org)
       ? [
           {

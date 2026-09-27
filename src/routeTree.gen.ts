@@ -17,7 +17,8 @@ import { Route as GuestForgotPasswordRouteImport } from './routes/_guest/forgot-
 import { Route as GuestSignInRouteImport } from './routes/_guest/sign-in'
 import { Route as GuestWelcomeRouteImport } from './routes/_guest/welcome'
 import { Route as AuthenticatedHubIndexRouteImport } from './routes/_authenticated/hub/index'
-import { Route as AuthenticatedHubVenuesVenueIdRouteImport } from './routes/_authenticated/hub/venues/$venueId'
+import { Route as AuthenticatedHubVenuesVenueIdIndexRouteImport } from './routes/_authenticated/hub/venues/$venueId/index'
+import { Route as AuthenticatedHubVenuesVenueIdEventsEventIdRouteImport } from './routes/_authenticated/hub/venues/$venueId/events/$eventId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -57,10 +58,16 @@ const AuthenticatedHubIndexRoute = AuthenticatedHubIndexRouteImport.update({
   path: '/hub/',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedHubVenuesVenueIdRoute =
-  AuthenticatedHubVenuesVenueIdRouteImport.update({
-    id: '/hub/venues/$venueId',
-    path: '/hub/venues/$venueId',
+const AuthenticatedHubVenuesVenueIdIndexRoute =
+  AuthenticatedHubVenuesVenueIdIndexRouteImport.update({
+    id: '/hub/venues/$venueId/',
+    path: '/hub/venues/$venueId/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHubVenuesVenueIdEventsEventIdRoute =
+  AuthenticatedHubVenuesVenueIdEventsEventIdRouteImport.update({
+    id: '/hub/venues/$venueId/events/$eventId',
+    path: '/hub/venues/$venueId/events/$eventId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 
@@ -71,7 +78,8 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
   '/hub/': typeof AuthenticatedHubIndexRoute
-  '/hub/venues/$venueId': typeof AuthenticatedHubVenuesVenueIdRoute
+  '/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
+  '/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -80,7 +88,8 @@ export interface FileRoutesByTo {
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
   '/hub': typeof AuthenticatedHubIndexRoute
-  '/hub/venues/$venueId': typeof AuthenticatedHubVenuesVenueIdRoute
+  '/hub/venues/$venueId': typeof AuthenticatedHubVenuesVenueIdIndexRoute
+  '/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -92,7 +101,8 @@ export interface FileRoutesById {
   '/_guest/sign-in': typeof GuestSignInRoute
   '/_guest/welcome': typeof GuestWelcomeRoute
   '/_authenticated/hub/': typeof AuthenticatedHubIndexRoute
-  '/_authenticated/hub/venues/$venueId': typeof AuthenticatedHubVenuesVenueIdRoute
+  '/_authenticated/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
+  '/_authenticated/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -103,7 +113,8 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/welcome'
     | '/hub/'
-    | '/hub/venues/$venueId'
+    | '/hub/venues/$venueId/'
+    | '/hub/venues/$venueId/events/$eventId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -113,6 +124,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/hub'
     | '/hub/venues/$venueId'
+    | '/hub/venues/$venueId/events/$eventId'
   id:
     | '__root__'
     | '/'
@@ -123,7 +135,8 @@ export interface FileRouteTypes {
     | '/_guest/sign-in'
     | '/_guest/welcome'
     | '/_authenticated/hub/'
-    | '/_authenticated/hub/venues/$venueId'
+    | '/_authenticated/hub/venues/$venueId/'
+    | '/_authenticated/hub/venues/$venueId/events/$eventId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -190,11 +203,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHubIndexRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/hub/venues/$venueId': {
-      id: '/_authenticated/hub/venues/$venueId'
+    '/_authenticated/hub/venues/$venueId/': {
+      id: '/_authenticated/hub/venues/$venueId/'
       path: '/hub/venues/$venueId'
-      fullPath: '/hub/venues/$venueId'
-      preLoaderRoute: typeof AuthenticatedHubVenuesVenueIdRouteImport
+      fullPath: '/hub/venues/$venueId/'
+      preLoaderRoute: typeof AuthenticatedHubVenuesVenueIdIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/hub/venues/$venueId/events/$eventId': {
+      id: '/_authenticated/hub/venues/$venueId/events/$eventId'
+      path: '/hub/venues/$venueId/events/$eventId'
+      fullPath: '/hub/venues/$venueId/events/$eventId'
+      preLoaderRoute: typeof AuthenticatedHubVenuesVenueIdEventsEventIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
   }
@@ -203,13 +223,17 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedHubIndexRoute: typeof AuthenticatedHubIndexRoute
-  AuthenticatedHubVenuesVenueIdRoute: typeof AuthenticatedHubVenuesVenueIdRoute
+  AuthenticatedHubVenuesVenueIdIndexRoute: typeof AuthenticatedHubVenuesVenueIdIndexRoute
+  AuthenticatedHubVenuesVenueIdEventsEventIdRoute: typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedHubIndexRoute: AuthenticatedHubIndexRoute,
-  AuthenticatedHubVenuesVenueIdRoute: AuthenticatedHubVenuesVenueIdRoute,
+  AuthenticatedHubVenuesVenueIdIndexRoute:
+    AuthenticatedHubVenuesVenueIdIndexRoute,
+  AuthenticatedHubVenuesVenueIdEventsEventIdRoute:
+    AuthenticatedHubVenuesVenueIdEventsEventIdRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

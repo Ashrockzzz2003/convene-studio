@@ -146,6 +146,12 @@ export function readableVenueOrgs(user: User): VenueOrg[] | null {
   return VENUE_ORGS.filter((slug) => membershipsFor(user, slug).length > 0);
 }
 
+/** Hall admins + general/super: create/edit events, speakers and registrations. */
+export const canEventWrite = (user: User, orgId: string) => can(user, "event.write", orgId);
+
+/** Hall members too: run the gate (check-ins, walk-ins, gate notes). */
+export const canRunGate = (user: User, orgId: string) => can(user, "event.entry.write", orgId);
+
 export const needsHub = (user: User) =>
   isSuper(user) || isGeneral(user) || VENUE_ORGS.some((slug) => hasVertical(user, slug));
 

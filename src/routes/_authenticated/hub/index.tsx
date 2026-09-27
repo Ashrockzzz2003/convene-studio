@@ -1,5 +1,5 @@
 import { useDebouncedCallback } from "@tanstack/react-pacer";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Building, Plus, RotateCw, Search, SearchX, ShieldAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -72,9 +72,13 @@ function HubView({ user }: { user: User }) {
   const [creating, setCreating] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
+  const router = useRouter();
   const writeQuery = useDebouncedCallback(
-    (value: string) =>
-      navigate({ search: (s) => ({ ...s, q: value.trim() || undefined }), replace: true }),
+    (value: string) => {
+      // A trailing write after opening a venue would otherwise navigate back to the Hub.
+      if (router.state.location.pathname !== "/hub") return;
+      navigate({ search: (s) => ({ ...s, q: value.trim() || undefined }), replace: true });
+    },
     { wait: 300 },
   );
 
