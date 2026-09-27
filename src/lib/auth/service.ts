@@ -47,7 +47,13 @@ function mockUser(email: string): User {
   const base = { id: crypto.randomUUID(), email, name: null, memberships: [] };
   switch (email) {
     case "guest@example.com":
-      return { ...base, is_platform_administrator: false, is_general_admin: false };
+    case "guest1@gmail.com":
+      return {
+        ...base,
+        name: email === "guest1@gmail.com" ? "Ananya Iyer" : null,
+        is_platform_administrator: false,
+        is_general_admin: false,
+      };
     case "hall.member@example.com":
       return {
         ...base,
@@ -58,12 +64,45 @@ function mockUser(email: string): User {
         ],
       };
     case "transport@example.com":
+    case "transport.admin@example.com":
       return {
         ...base,
+        name: "Transport Admin",
         is_platform_administrator: false,
         is_general_admin: false,
         memberships: [
           { org_id: "0198c2d1-0000-7000-8000-000000000002", org_slug: "transport", role: "admin" },
+        ],
+      };
+    case "transport.member@example.com":
+      return {
+        ...base,
+        name: "Transport Member",
+        is_platform_administrator: false,
+        is_general_admin: false,
+        memberships: [
+          { org_id: "0198c2d1-0000-7000-8000-000000000002", org_slug: "transport", role: "member" },
+        ],
+      };
+    case "finance@example.com":
+    case "finance.admin@example.com":
+      return {
+        ...base,
+        name: "Finance Admin",
+        is_platform_administrator: false,
+        is_general_admin: false,
+        memberships: [
+          { org_id: "0198c2d1-0000-7000-8000-000000000006", org_slug: "finance", role: "admin" },
+        ],
+      };
+    case "finance.member@example.com":
+      return {
+        ...base,
+        name: "Finance Member",
+        is_platform_administrator: false,
+        is_general_admin: false,
+        memberships: [
+          { org_id: "0198c2d1-0000-7000-8000-000000000006", org_slug: "finance", role: "member" },
         ],
       };
     default:

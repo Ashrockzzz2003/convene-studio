@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { CarFront, Construction } from "lucide-react";
+import { Construction } from "lucide-react";
+import { GuestHome } from "@/components/transport/guest-home";
 import { DESK_META } from "@/components/shell/desks";
 import {
   Empty,
@@ -8,15 +9,22 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { needsHub, visibleDesks } from "@/lib/access";
+import { needsFinance, needsHub, needsTransport, visibleDesks } from "@/lib/access";
 import { useSession } from "@/lib/auth/session";
 import { displayName, isGuest } from "@/lib/auth/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
-/** Landing for people with no web desk yet: guests and Transport/Stay/Finance/PR-only staff. */
+/** Landing for guests (cab self-serve) and staff whose desks aren't on the web yet. */
 export const Route = createFileRoute("/_authenticated/home")({
   beforeLoad: ({ context }) => {
-    if (needsHub(context.user)) throw redirect({ to: "/hub", replace: true });
+    const { user } = context;
+    if (needsHub(user)) throw redirect({ to: "/hub", replace: true });
+    if (!isGuest(user) && needsTransport(user)) {
+      throw redirect({ to: "/transport", replace: true });
+    }
+    if (!isGuest(user) && needsFinance(user)) {
+      throw redirect({ to: "/finance", replace: true });
+    }
   },
   component: HomePage,
 });
@@ -26,7 +34,8 @@ function HomePage() {
   const user = useSession();
   if (!user) return null;
 
-  const guest = isGuest(user);
+  if (isGuest(user)) return <GuestHome user={user} />;
+
   const desks = visibleDesks(user).map((desk) => DESK_META[desk].label);
 
   return (
@@ -37,14 +46,14 @@ function HomePage() {
       </div>
       <Empty className="rounded-3xl border bg-card">
         <EmptyHeader>
-          <EmptyMedia variant="icon">{guest ? <CarFront /> : <Construction />}</EmptyMedia>
-          <EmptyTitle>
-            {guest ? "Cab bookings are on their way" : "Your desk is coming to the web"}
-          </EmptyTitle>
+          <EmptyMedia variant="icon">
+            <Construction />
+          </EmptyMedia>
+          <EmptyTitle>Your desk is coming to the web</EmptyTitle>
           <EmptyDescription>
-            {guest
-              ? "Booking and tracking your cab from the browser is next on our list. Until then, use the Convene app or reply to the event team's email."
-              : `${desks.join(", ")} ${desks.length > 1 ? "are" : "is"} still app-only. Keep using the Convene app for now — this page will open your desk as soon as it's ready.`}
+            {desks.length
+              ? `${desks.join(", ")} ${desks.length > 1 ? "are" : "is"} still app-only. Keep using the Convene app for now — this page will open your desk as soon as it's ready.`
+              : "Keep using the Convene app for now."}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

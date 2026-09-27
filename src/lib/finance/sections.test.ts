@@ -1,0 +1,299 @@
+import { describe, expect, it } from "vitest";
+import {
+  canActOnFinanceReview,
+  canProcurementWrite,
+  needsFinance,
+  ORG_IDS,
+  skipsVerticalReview,
+} from "@/lib/access";
+import {
+  approvalSteps,
+  buildActivityFeed,
+  currentStep,
+  formatAmount,
+  formatAmountCompact,
+  groupByStatus,
+  parseRupees,
+  personLabel,
+  stageName,
+  statusLabel,
+  sumCents,
+  verticalSkipped,
+} from "@/lib/finance/sections";
+import type { Reviewer } from "@/lib/finance/types";
+import type { User } from "@/lib/auth/types";
+
+function user(overrides: Partial<User> = {}): User {
+  return {
+    id: "u1",
+    email: "u@example.com",
+    name: null,
+    is_platform_administrator: false,
+    is_general_admin: false,
+    memberships: [],
+    ...overrides,
+  };
+}
+
+describe("finance sections", () => {
+  it("sums and compacts amounts for tiles", () => {
+    expect(sumCents([{ amount_cents: 4_850_000 }, { amount_cents: null }, { amount_cents: 1_200_000 }])).toBe(
+      6_050_000,
+    );
+    expect(formatAmountCompact(null)).toBe("—");
+    expect(formatAmountCompact(6_050_000)).toMatch(/60\.5/);
+  });
+
+  it("formats and parses INR amounts", () => {
+    expect(formatAmount(12_500_00)).toMatch(/12,500/);
+    expect(parseRupees("1,250.50")).toBe(125_050);
+    expect(parseRupees("")).toBeNull();
+  });
+
+  it("groups by status with review first", () => {
+    const groups = groupByStatus([
+      { status: "DRAFT" as const, id: "d" },
+      { status: "IN_REVIEW" as const, id: "r" },
+      { status: "APPROVED" as const, id: "a" },
+    ]);
+    expect(groups.map((g) => g.status)).toEqual(["IN_REVIEW", "DRAFT", "APPROVED"]);
+    expect(statusLabel("IN_REVIEW")).toBe("In review");
+  });
+
+});
+
+const reviewer = (org: string, stage: number, status: Reviewer["status"]): Reviewer => ({
+  user_id: null,
+  name: "",
+  kind: "MANDATORY",
+  org_slug: org,
+  stage,
+  status,
+});
+
+describe("approval path", () => {
+  it("runs the vertical desk first, then finance", () => {
+    const steps = approvalSteps({
+      status: "IN_REVIEW",
+      vertical_org_id: ORG_IDS.hall,
+      reviewers: [reviewer("finance", 1, "PENDING"), reviewer("hall", 0, "PENDING")],
+    });
+    expect(steps.map((s) => [s.label, s.state])).toEqual([
+      ["Hall", "current"],
+      ["Finance", "upcoming"],
+    ]);
+    expect(currentStep(steps)?.label).toBe("Hall");
+  });
+
+  it("moves to finance once the vertical approves", () => {
+    const steps = approvalSteps({
+      status: "IN_REVIEW",
+      reviewers: [reviewer("hall", 0, "APPROVED"), reviewer("finance", 1, "PENDING")],
+    });
+    expect(steps.map((s) => s.state)).toEqual(["done", "current"]);
+  });
+
+  it("marks the vertical skipped when an admin submitted", () => {
+    const steps = approvalSteps({
+      status: "IN_REVIEW",
+      reviewers: [reviewer("pr", 0, "SKIPPED"), reviewer("finance", 1, "PENDING")],
+      review_summary: {
+        current_stage: 1,
+        mandatory_done: false,
+        finance_approved: false,
+        vertical_skipped: true,
+      },
+    });
+    expect(steps.map((s) => [s.label, s.state])).toEqual([
+      ["PR", "skipped"],
+      ["Finance", "current"],
+    ]);
+    expect(verticalSkipped(steps)).toBe(true);
+  });
+
+  it("synthesizes a skipped vertical step when the backend omits it", () => {
+    const steps = approvalSteps({
+      status: "IN_REVIEW",
+      vertical_org_id: ORG_IDS.hall,
+      reviewers: [reviewer("finance", 1, "PENDING")],
+      review_summary: {
+        current_stage: 1,
+        mandatory_done: false,
+        finance_approved: false,
+        vertical_skipped: true,
+      },
+    });
+    expect(steps.map((s) => [s.label, s.state])).toEqual([
+      ["Hall", "skipped"],
+      ["Finance", "current"],
+    ]);
+  });
+
+  it("previews the path for drafts", () => {
+    const draft = { status: "DRAFT" as const, reviewers: [], vertical_org_id: ORG_IDS.hall };
+    expect(approvalSteps(draft)).toEqual([]);
+    expect(approvalSteps(draft, { verticalAdmin: false }).map((s) => s.state)).toEqual([
+      "upcoming",
+      "upcoming",
+    ]);
+    expect(approvalSteps(draft, { verticalAdmin: true }).map((s) => s.state)).toEqual([
+      "skipped",
+      "upcoming",
+    ]);
+  });
+
+  it("blames the stage that was pending when rejected", () => {
+    const steps = approvalSteps({
+      status: "REJECTED",
+      reviewers: [reviewer("hall", 0, "APPROVED"), reviewer("finance", 1, "PENDING")],
+    });
+    expect(steps.map((s) => s.state)).toEqual(["done", "failed"]);
+  });
+
+  it("names backend stages by desk", () => {
+    const reviewers = [reviewer("hall", 0, "APPROVED"), reviewer("finance", 1, "PENDING")];
+    expect(stageName(reviewers, 0)).toBe("Hall");
+    expect(stageName(reviewers, 1)).toBe("Finance");
+    expect(stageName(reviewers, 5)).toBeNull();
+  });
+
+  it("shows the approver email on decided steps", () => {
+    const steps = approvalSteps({
+      status: "APPROVED",
+      reviewers: [
+        {
+          ...reviewer("hall", 0, "APPROVED"),
+          name: "Hall Ops",
+          email: "hall.admin@example.com",
+          decided_at: "2026-09-27T12:00:00Z",
+        },
+        {
+          ...reviewer("finance", 1, "APPROVED"),
+          name: "admin",
+          email: "admin@gmail.com",
+          decided_at: "2026-09-27T12:05:00Z",
+        },
+      ],
+    });
+    expect(steps.map((s) => s.actor)).toEqual([
+      "hall.admin@example.com",
+      "admin@gmail.com",
+    ]);
+  });
+});
+
+describe("activity identity", () => {
+  it("prefers email over name", () => {
+    expect(personLabel({ email: "a@x.com", name: "A" })).toBe("a@x.com");
+    expect(personLabel({ email: null, name: "A" })).toBe("A");
+  });
+
+  it("surfaces approvals like comments with author email", () => {
+    const feed = buildActivityFeed({
+      comments: [
+        {
+          id: "c1",
+          author_user_id: "u1",
+          author_name: "admin",
+          author_email: "admin@gmail.com",
+          body: "Looks good",
+          created_at: "2026-09-27T12:10:00Z",
+        },
+      ],
+      reviewers: [
+        {
+          ...reviewer("finance", 0, "APPROVED"),
+          user_id: "u1",
+          name: "admin",
+          email: "admin@gmail.com",
+          decided_at: "2026-09-27T12:05:00Z",
+        },
+      ],
+      timeline: [
+        {
+          id: "t1",
+          kind: "STATUS_CHANGED",
+          message: "Status changed",
+          detail: "IN_REVIEW → APPROVED",
+          actor_user_id: "u1",
+          actor_name: "admin",
+          actor_email: "admin@gmail.com",
+          occurred_at: "2026-09-27T12:05:00Z",
+        },
+        {
+          id: "t2",
+          kind: "REVIEW_RECORDED",
+          message: "Review recorded",
+          actor_user_id: "u1",
+          actor_name: "admin",
+          actor_email: "admin@gmail.com",
+          occurred_at: "2026-09-27T12:05:00Z",
+        },
+      ],
+    });
+    const approval = feed.find((e) => e.body === "Approved");
+    expect(approval).toMatchObject({
+      kind: "note",
+      author: "admin@gmail.com",
+      detail: "Finance",
+    });
+    expect(feed.find((e) => e.body === "Looks good")?.author).toBe("admin@gmail.com");
+    expect(feed.some((e) => e.id.startsWith("e-t2"))).toBe(false);
+    expect(feed.find((e) => e.id === "e-t1")?.author).toBe("admin@gmail.com");
+  });
+});
+
+describe("finance access", () => {
+  it("shows finance desk to finance members", () => {
+    const financeAdmin = user({
+      memberships: [{ org_id: ORG_IDS.finance, org_slug: "finance", role: "admin" }],
+    });
+    expect(needsFinance(financeAdmin)).toBe(true);
+    expect(canProcurementWrite(financeAdmin)).toBe(true);
+  });
+
+  it("lets any desk member propose, guests cannot", () => {
+    expect(canProcurementWrite(user())).toBe(false);
+    expect(
+      canProcurementWrite(
+        user({
+          memberships: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "member" }],
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("vertical admin acts first; finance only after the vertical is done or skipped", () => {
+    const financeAdmin = user({
+      id: "fa",
+      memberships: [{ org_id: ORG_IDS.finance, org_slug: "finance", role: "admin" }],
+    });
+    const hallAdmin = user({
+      id: "ha",
+      memberships: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "admin" }],
+    });
+    const pending = [reviewer("hall", 0, "PENDING"), reviewer("finance", 1, "PENDING")];
+    expect(canActOnFinanceReview(hallAdmin, pending)).toBe(true);
+    expect(canActOnFinanceReview(financeAdmin, pending)).toBe(false);
+
+    const skipped = [reviewer("hall", 0, "SKIPPED"), reviewer("finance", 1, "PENDING")];
+    expect(canActOnFinanceReview(financeAdmin, skipped)).toBe(true);
+    expect(canActOnFinanceReview(hallAdmin, skipped)).toBe(false);
+  });
+
+  it("only vertical admins skip their desk's review", () => {
+    const hallAdmin = user({
+      memberships: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "admin" }],
+    });
+    const hallMember = user({
+      memberships: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "member" }],
+    });
+    const financeAdmin = user({
+      memberships: [{ org_id: ORG_IDS.finance, org_slug: "finance", role: "admin" }],
+    });
+    expect(skipsVerticalReview(hallAdmin, ORG_IDS.hall)).toBe(true);
+    expect(skipsVerticalReview(hallAdmin, ORG_IDS.food)).toBe(false);
+    expect(skipsVerticalReview(hallMember, ORG_IDS.hall)).toBe(false);
+    expect(skipsVerticalReview(financeAdmin, ORG_IDS.hall)).toBe(false);
+  });
+});

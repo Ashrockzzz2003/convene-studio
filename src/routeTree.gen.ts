@@ -16,7 +16,12 @@ import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/h
 import { Route as GuestForgotPasswordRouteImport } from './routes/_guest/forgot-password'
 import { Route as GuestSignInRouteImport } from './routes/_guest/sign-in'
 import { Route as GuestWelcomeRouteImport } from './routes/_guest/welcome'
+import { Route as AuthenticatedFinanceIndexRouteImport } from './routes/_authenticated/finance/index'
 import { Route as AuthenticatedHubIndexRouteImport } from './routes/_authenticated/hub/index'
+import { Route as AuthenticatedTransportIndexRouteImport } from './routes/_authenticated/transport/index'
+import { Route as AuthenticatedTransportRequestIdRouteImport } from './routes/_authenticated/transport/$requestId'
+import { Route as AuthenticatedFinanceBillsBillIdRouteImport } from './routes/_authenticated/finance/bills/$billId'
+import { Route as AuthenticatedFinanceProcurementsProcurementIdRouteImport } from './routes/_authenticated/finance/procurements/$procurementId'
 import { Route as AuthenticatedHubVenuesVenueIdIndexRouteImport } from './routes/_authenticated/hub/venues/$venueId/index'
 import { Route as AuthenticatedHubVenuesVenueIdEventsEventIdRouteImport } from './routes/_authenticated/hub/venues/$venueId/events/$eventId'
 
@@ -53,11 +58,41 @@ const GuestWelcomeRoute = GuestWelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => GuestRoute,
 } as any)
+const AuthenticatedFinanceIndexRoute =
+  AuthenticatedFinanceIndexRouteImport.update({
+    id: '/finance/',
+    path: '/finance/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedHubIndexRoute = AuthenticatedHubIndexRouteImport.update({
   id: '/hub/',
   path: '/hub/',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedTransportIndexRoute =
+  AuthenticatedTransportIndexRouteImport.update({
+    id: '/transport/',
+    path: '/transport/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedTransportRequestIdRoute =
+  AuthenticatedTransportRequestIdRouteImport.update({
+    id: '/transport/$requestId',
+    path: '/transport/$requestId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedFinanceBillsBillIdRoute =
+  AuthenticatedFinanceBillsBillIdRouteImport.update({
+    id: '/finance/bills/$billId',
+    path: '/finance/bills/$billId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedFinanceProcurementsProcurementIdRoute =
+  AuthenticatedFinanceProcurementsProcurementIdRouteImport.update({
+    id: '/finance/procurements/$procurementId',
+    path: '/finance/procurements/$procurementId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedHubVenuesVenueIdIndexRoute =
   AuthenticatedHubVenuesVenueIdIndexRouteImport.update({
     id: '/hub/venues/$venueId/',
@@ -77,7 +112,12 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof GuestForgotPasswordRoute
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
+  '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
+  '/finance/': typeof AuthenticatedFinanceIndexRoute
   '/hub/': typeof AuthenticatedHubIndexRoute
+  '/transport/': typeof AuthenticatedTransportIndexRoute
+  '/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
+  '/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
   '/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
   '/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
 }
@@ -87,7 +127,12 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof GuestForgotPasswordRoute
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
+  '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
+  '/finance': typeof AuthenticatedFinanceIndexRoute
   '/hub': typeof AuthenticatedHubIndexRoute
+  '/transport': typeof AuthenticatedTransportIndexRoute
+  '/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
+  '/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
   '/hub/venues/$venueId': typeof AuthenticatedHubVenuesVenueIdIndexRoute
   '/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
 }
@@ -100,7 +145,12 @@ export interface FileRoutesById {
   '/_guest/forgot-password': typeof GuestForgotPasswordRoute
   '/_guest/sign-in': typeof GuestSignInRoute
   '/_guest/welcome': typeof GuestWelcomeRoute
+  '/_authenticated/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
+  '/_authenticated/finance/': typeof AuthenticatedFinanceIndexRoute
   '/_authenticated/hub/': typeof AuthenticatedHubIndexRoute
+  '/_authenticated/transport/': typeof AuthenticatedTransportIndexRoute
+  '/_authenticated/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
+  '/_authenticated/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
   '/_authenticated/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
   '/_authenticated/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
 }
@@ -112,7 +162,12 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/sign-in'
     | '/welcome'
+    | '/transport/$requestId'
+    | '/finance/'
     | '/hub/'
+    | '/transport/'
+    | '/finance/bills/$billId'
+    | '/finance/procurements/$procurementId'
     | '/hub/venues/$venueId/'
     | '/hub/venues/$venueId/events/$eventId'
   fileRoutesByTo: FileRoutesByTo
@@ -122,7 +177,12 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/sign-in'
     | '/welcome'
+    | '/transport/$requestId'
+    | '/finance'
     | '/hub'
+    | '/transport'
+    | '/finance/bills/$billId'
+    | '/finance/procurements/$procurementId'
     | '/hub/venues/$venueId'
     | '/hub/venues/$venueId/events/$eventId'
   id:
@@ -134,7 +194,12 @@ export interface FileRouteTypes {
     | '/_guest/forgot-password'
     | '/_guest/sign-in'
     | '/_guest/welcome'
+    | '/_authenticated/transport/$requestId'
+    | '/_authenticated/finance/'
     | '/_authenticated/hub/'
+    | '/_authenticated/transport/'
+    | '/_authenticated/finance/bills/$billId'
+    | '/_authenticated/finance/procurements/$procurementId'
     | '/_authenticated/hub/venues/$venueId/'
     | '/_authenticated/hub/venues/$venueId/events/$eventId'
   fileRoutesById: FileRoutesById
@@ -196,11 +261,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestWelcomeRouteImport
       parentRoute: typeof GuestRoute
     }
+    '/_authenticated/finance/': {
+      id: '/_authenticated/finance/'
+      path: '/finance'
+      fullPath: '/finance/'
+      preLoaderRoute: typeof AuthenticatedFinanceIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/hub/': {
       id: '/_authenticated/hub/'
       path: '/hub'
       fullPath: '/hub/'
       preLoaderRoute: typeof AuthenticatedHubIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/transport/': {
+      id: '/_authenticated/transport/'
+      path: '/transport'
+      fullPath: '/transport/'
+      preLoaderRoute: typeof AuthenticatedTransportIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/transport/$requestId': {
+      id: '/_authenticated/transport/$requestId'
+      path: '/transport/$requestId'
+      fullPath: '/transport/$requestId'
+      preLoaderRoute: typeof AuthenticatedTransportRequestIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/finance/bills/$billId': {
+      id: '/_authenticated/finance/bills/$billId'
+      path: '/finance/bills/$billId'
+      fullPath: '/finance/bills/$billId'
+      preLoaderRoute: typeof AuthenticatedFinanceBillsBillIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/finance/procurements/$procurementId': {
+      id: '/_authenticated/finance/procurements/$procurementId'
+      path: '/finance/procurements/$procurementId'
+      fullPath: '/finance/procurements/$procurementId'
+      preLoaderRoute: typeof AuthenticatedFinanceProcurementsProcurementIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/hub/venues/$venueId/': {
@@ -222,14 +322,25 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
+  AuthenticatedTransportRequestIdRoute: typeof AuthenticatedTransportRequestIdRoute
+  AuthenticatedFinanceIndexRoute: typeof AuthenticatedFinanceIndexRoute
   AuthenticatedHubIndexRoute: typeof AuthenticatedHubIndexRoute
+  AuthenticatedTransportIndexRoute: typeof AuthenticatedTransportIndexRoute
+  AuthenticatedFinanceBillsBillIdRoute: typeof AuthenticatedFinanceBillsBillIdRoute
+  AuthenticatedFinanceProcurementsProcurementIdRoute: typeof AuthenticatedFinanceProcurementsProcurementIdRoute
   AuthenticatedHubVenuesVenueIdIndexRoute: typeof AuthenticatedHubVenuesVenueIdIndexRoute
   AuthenticatedHubVenuesVenueIdEventsEventIdRoute: typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
+  AuthenticatedTransportRequestIdRoute: AuthenticatedTransportRequestIdRoute,
+  AuthenticatedFinanceIndexRoute: AuthenticatedFinanceIndexRoute,
   AuthenticatedHubIndexRoute: AuthenticatedHubIndexRoute,
+  AuthenticatedTransportIndexRoute: AuthenticatedTransportIndexRoute,
+  AuthenticatedFinanceBillsBillIdRoute: AuthenticatedFinanceBillsBillIdRoute,
+  AuthenticatedFinanceProcurementsProcurementIdRoute:
+    AuthenticatedFinanceProcurementsProcurementIdRoute,
   AuthenticatedHubVenuesVenueIdIndexRoute:
     AuthenticatedHubVenuesVenueIdIndexRoute,
   AuthenticatedHubVenuesVenueIdEventsEventIdRoute:

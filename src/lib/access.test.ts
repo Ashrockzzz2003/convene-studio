@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   can,
+  canTransportAllot,
+  canTransportRequest,
   canVenueWrite,
   needsHub,
+  needsTransport,
   ORG_IDS,
   readableVenueOrgs,
   visibleDesks,
@@ -45,6 +48,9 @@ describe("access rules", () => {
   it("vertical permissions are scoped to the member's org", () => {
     const transportAdmin = user({ memberships: [member("transport", "admin")] });
     expect(can(transportAdmin, "transport.allot", ORG_IDS.transport)).toBe(true);
+    expect(canTransportAllot(transportAdmin)).toBe(true);
+    expect(canTransportRequest(transportAdmin)).toBe(true);
+    expect(needsTransport(transportAdmin)).toBe(true);
     expect(can(transportAdmin, "procurement.approve", ORG_IDS.finance)).toBe(false);
     expect(visibleDesks(transportAdmin)).toEqual(["transport"]);
     expect(needsHub(transportAdmin)).toBe(false);
@@ -56,6 +62,14 @@ describe("access rules", () => {
     expect(can(hallMember, "venue.staff.write", ORG_IDS.hall)).toBe(false);
     expect(canVenueWrite(hallMember)).toBe(false);
     expect(readableVenueOrgs(hallMember)).toEqual(["hall"]);
+  });
+
+  it("transport members can read but not allot or create", () => {
+    const transportMember = user({ memberships: [member("transport", "member")] });
+    expect(can(transportMember, "transport.read", ORG_IDS.transport)).toBe(true);
+    expect(canTransportAllot(transportMember)).toBe(false);
+    expect(canTransportRequest(transportMember)).toBe(false);
+    expect(needsTransport(transportMember)).toBe(true);
   });
 
   it("only venue-owning orgs put someone on the hub", () => {

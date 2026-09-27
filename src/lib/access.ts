@@ -155,6 +155,77 @@ export const canRunGate = (user: User, orgId: string) => can(user, "event.entry.
 export const needsHub = (user: User) =>
   isSuper(user) || isGeneral(user) || VENUE_ORGS.some((slug) => hasVertical(user, slug));
 
+export const needsTransport = (user: User) => hasVertical(user, "transport");
+
+export const canTransportRequest = (user: User) =>
+  can(user, "transport.request", ORG_IDS.transport);
+
+export const canTransportAllot = (user: User) => can(user, "transport.allot", ORG_IDS.transport);
+
+export const needsFinance = (user: User) => hasVertical(user, "finance");
+
+/** Any signed-in desk member can propose (backend `anyMembership`); guests cannot. */
+export const canProcurementWrite = (user: User) =>
+  isSuper(user) ||
+  isGeneral(user) ||
+  user.memberships.length > 0 ||
+  can(user, "procurement.write", ORG_IDS.finance);
+
+export const canProcurementComment = (user: User) =>
+  can(user, "procurement.comment", ORG_IDS.finance) || canProcurementWrite(user);
+
+export const canBillWrite = (user: User) =>
+  can(user, "bill.write", ORG_IDS.finance) || canProcurementWrite(user);
+
+export const canApproveProcurement = (user: User, orgId: string) =>
+  can(user, "procurement.approve", orgId);
+
+/** Vertical admins skip their own desk's review; their submissions go straight to finance. */
+export const skipsVerticalReview = (user: User, verticalOrgId: string) =>
+  canApproveProcurement(user, verticalOrgId);
+
+/**
+ * Whether the current user can act on the pending mandatory stage (or an optional
+ * chip assigned to them). Mirrors Android `canActOnFinanceReview`.
+ */
+export function canActOnFinanceReview(
+  user: User,
+  reviewers: Array<{
+    user_id?: string | null;
+    kind: string;
+    status: string;
+    org_slug?: string | null;
+    stage?: number | null;
+  }>,
+): boolean {
+  if (isSuper(user) || isGeneral(user)) return true;
+
+  if (
+    reviewers.some(
+      (r) =>
+        (r.kind === "OPTIONAL" || r.kind === "UNKNOWN") &&
+        r.status === "PENDING" &&
+        r.user_id === user.id,
+    )
+  ) {
+    return true;
+  }
+
+  const pendingMandatory = reviewers
+    .filter((r) => (r.kind === "MANDATORY" || r.kind === "PR_ADMIN") && r.status === "PENDING")
+    .toSorted((a, b) => (a.stage ?? 99) - (b.stage ?? 99));
+  const current = pendingMandatory[0];
+  if (!current) return false;
+
+  if (current.user_id && current.user_id === user.id) return true;
+  if (current.user_id) return false;
+
+  const stageOrgId = current.org_slug
+    ? ORG_IDS[current.org_slug.toLowerCase() as OrgSlug]
+    : undefined;
+  return !!stageOrgId && canApproveProcurement(user, stageOrgId);
+}
+
 export type Desk = "hub" | "transport" | "stay" | "finance" | "pr";
 
 const DESK_ORG: Record<Exclude<Desk, "hub">, OrgSlug> = {

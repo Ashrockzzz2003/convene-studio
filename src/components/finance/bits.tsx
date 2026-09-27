@@ -1,0 +1,123 @@
+import { ArrowRight, Check, ShieldCheck, X } from "lucide-react";
+import { type Step, Stepper, type Tone } from "@/components/desk/kit";
+import {
+  type ApprovalStep,
+  approvalSteps,
+  formatAmount,
+  verticalSkipped,
+} from "@/lib/finance/sections";
+import type { Reviewer, ReviewSummary, WorkflowStatus } from "@/lib/finance/types";
+import { cn } from "cn";
+
+export function workflowTone(status: WorkflowStatus, needsReview = false): Tone {
+  if (needsReview) return "attention";
+  switch (status) {
+    case "IN_REVIEW":
+      return "info";
+    case "APPROVED":
+      return "success";
+    case "REJECTED":
+      return "danger";
+    default:
+      return "muted";
+  }
+}
+
+export function Amount({ cents, className }: { cents?: number | null; className?: string }) {
+  return (
+    <span className={cn("tabular-nums font-medium", className)}>{formatAmount(cents)}</span>
+  );
+}
+
+function toStep(step: ApprovalStep): Step {
+  const hint =
+    step.state === "failed"
+      ? (step.reason ?? step.actor)
+      : step.state === "done" || step.state === "skipped"
+        ? (step.actor ?? (step.state === "skipped" ? step.reason : undefined) ?? undefined)
+        : undefined;
+  return {
+    id: step.key,
+    label: step.label,
+    state: step.state,
+    icon:
+      step.state === "done" ? (
+        <Check strokeWidth={3} />
+      ) : step.state === "failed" ? (
+        <X strokeWidth={3} />
+      ) : undefined,
+    hint: hint ?? undefined,
+  };
+}
+
+/**
+ * Vertical desk → Finance. Drafts show the path a submit would take (`preview`);
+ * a skipped vertical step gets a one-line reason so the shortcut is explicit.
+ */
+export function ReviewPipeline({
+  item,
+  preview,
+}: {
+  item: {
+    status: WorkflowStatus;
+    reviewers: Reviewer[];
+    review_summary?: ReviewSummary | null;
+    vertical_org_id?: string | null;
+  };
+  preview?: { verticalAdmin: boolean };
+}) {
+  const steps = approvalSteps(item, preview);
+  if (!steps.length) return null;
+  const isPreview = !item.reviewers.some((r) => r.kind === "MANDATORY");
+  const skipped = verticalSkipped(steps);
+  const vertical = steps.find((s) => s.kind === "vertical");
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      {isPreview ? (
+        <p className="text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+          Approval on submit
+        </p>
+      ) : null}
+      <Stepper steps={steps.map(toStep)} label="Approval path" />
+      {skipped ? (
+        <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+          <ShieldCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          {isPreview
+            ? `You're a ${vertical?.label ?? "desk"} admin — only finance needs to approve`
+            : `Submitted by a ${vertical?.label ?? "desk"} admin — only finance approves`}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Inline "Hall → Finance" route, for forms where there's no room for a stepper. */
+export function ApprovalRoute({
+  verticalName,
+  verticalAdmin,
+}: {
+  verticalName: string;
+  verticalAdmin: boolean;
+}) {
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      <span
+        className={cn(
+          "rounded-full border px-2 py-0.5",
+          verticalAdmin && "border-dashed line-through decoration-muted-foreground/50 opacity-60",
+        )}
+      >
+        {verticalName} admin
+      </span>
+      <ArrowRight className="size-3" aria-hidden />
+      <span className="rounded-full border px-2 py-0.5 text-foreground/80">Finance</span>
+      {verticalAdmin ? (
+        <span className="inline-flex items-center gap-1">
+          <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+          You're {verticalName} admin — finance only
+        </span>
+      ) : null}
+    </p>
+  );
+}

@@ -1,0 +1,177 @@
+import { z } from "zod";
+
+/** Mirrors backend `internal/models/procurement` + Android `FinanceModels`. */
+
+export const WORKFLOW_STATUSES = [
+  "DRAFT",
+  "IN_REVIEW",
+  "APPROVED",
+  "REJECTED",
+  "CANCELLED",
+] as const;
+export type WorkflowStatus = (typeof WORKFLOW_STATUSES)[number];
+
+export const REVIEWER_KINDS = ["MANDATORY", "OPTIONAL"] as const;
+export type ReviewerKind = (typeof REVIEWER_KINDS)[number];
+
+export const REVIEWER_STATUSES = ["PENDING", "APPROVED", "REJECTED", "SKIPPED"] as const;
+export type ReviewerStatus = (typeof REVIEWER_STATUSES)[number];
+
+export const TIMELINE_KINDS = [
+  "CREATED",
+  "EDITED",
+  "STATUS_CHANGED",
+  "COMMENT_ADDED",
+  "REVIEW_RECORDED",
+  "BILL_ADDED",
+] as const;
+
+export const reviewerSchema = z.object({
+  user_id: z.string().nullish(),
+  name: z.string().optional().default(""),
+  email: z.string().nullish(),
+  kind: z.enum(REVIEWER_KINDS).catch("MANDATORY"),
+  org_slug: z.string().nullish(),
+  role_name: z.string().nullish(),
+  stage: z.number().nullish(),
+  status: z.enum(REVIEWER_STATUSES).catch("PENDING"),
+  reason: z.string().nullish(),
+  decided_at: z.string().nullish(),
+});
+
+export const reviewSummarySchema = z
+  .object({
+    current_stage: z.number().nullish(),
+    mandatory_done: z.boolean().default(false),
+    finance_approved: z.boolean().default(false),
+    vertical_skipped: z.boolean().default(false),
+  })
+  .nullish();
+
+export const commentSchema = z.object({
+  id: z.string(),
+  author_user_id: z.string(),
+  author_name: z.string().optional().default(""),
+  author_email: z.string().nullish(),
+  body: z.string(),
+  created_at: z.string(),
+});
+
+export const timelineSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  message: z.string(),
+  detail: z.string().nullish(),
+  actor_user_id: z.string(),
+  actor_name: z.string().nullish(),
+  actor_email: z.string().nullish(),
+  occurred_at: z.string(),
+});
+
+export const billSchema = z.object({
+  id: z.string(),
+  procurement_id: z.string(),
+  org_id: z.string().optional(),
+  vertical_org_id: z.string().optional(),
+  file_name: z.string(),
+  file_type: z.string().nullish(),
+  storage_key: z.string().nullish(),
+  download_url: z.string().nullish(),
+  expires_at: z.string().nullish(),
+  size_bytes: z.number().nullish(),
+  amount_cents: z.number().nullish(),
+  status: z.enum(WORKFLOW_STATUSES),
+  uploaded_by_user_id: z.string().optional(),
+  rejection_reason: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  reviewers: z.array(reviewerSchema).nullish().transform((v) => v ?? []),
+  review_summary: reviewSummarySchema,
+});
+
+export const procurementSchema = z.object({
+  id: z.string(),
+  org_id: z.string(),
+  vertical_org_id: z.string(),
+  venue_id: z.string().nullish(),
+  event_id: z.string().nullish(),
+  title: z.string(),
+  description: z.string().default(""),
+  amount_cents: z.number().nullish(),
+  status: z.enum(WORKFLOW_STATUSES),
+  requested_by_user_id: z.string(),
+  requested_by_name: z.string().optional().default(""),
+  rejection_reason: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  reviewers: z.array(reviewerSchema).nullish().transform((v) => v ?? []),
+  review_summary: reviewSummarySchema,
+  comments: z.array(commentSchema).nullish().transform((v) => v ?? []),
+  timeline: z.array(timelineSchema).nullish().transform((v) => v ?? []),
+  bills: z.array(billSchema).nullish().transform((v) => v ?? []),
+});
+
+/** Hosted API returns a bare array; mock/Android historically used `{ procurements }`. */
+export const procurementListSchema = z.union([
+  z.array(procurementSchema),
+  z.object({ procurements: z.array(procurementSchema).default([]) }).transform((v) => v.procurements),
+]);
+
+export const billListSchema = z.object({
+  bills: z.array(billSchema).default([]),
+});
+
+export const commentListSchema = z.object({
+  comments: z.array(commentSchema).default([]),
+});
+
+export const timelineListSchema = z.object({
+  timeline: z.array(timelineSchema).default([]),
+});
+
+export const presignSchema = z.object({
+  bill_id: z.string(),
+  storage_key: z.string(),
+  url: z.string(),
+  method: z.string().default("PUT"),
+  headers: z.record(z.string(), z.string()).optional().default({}),
+  expires_at: z.string(),
+});
+
+export type Reviewer = z.infer<typeof reviewerSchema>;
+export type ReviewSummary = NonNullable<z.infer<typeof reviewSummarySchema>>;
+export type Comment = z.infer<typeof commentSchema>;
+export type TimelineEvent = z.infer<typeof timelineSchema>;
+export type Bill = z.infer<typeof billSchema>;
+export type Procurement = z.infer<typeof procurementSchema>;
+
+export interface ProcurementDraft {
+  title: string;
+  description: string;
+  verticalOrgId: string;
+  amountCents?: number | null;
+  venueId?: string | null;
+  eventId?: string | null;
+}
+
+export interface SubmitDraft {
+  stageAssignees?: { stage: number; userId: string }[];
+  optionalReviewerIds?: string[];
+}
+
+export interface BillUploadDraft {
+  fileName: string;
+  fileType: string;
+  sizeBytes: number;
+  amountCents?: number | null;
+  /** Base64 or empty for mock; real path PUTs bytes to presigned URL. */
+  bytesBase64?: string;
+}
+
+export function isTerminal(status: WorkflowStatus) {
+  return status === "APPROVED" || status === "REJECTED" || status === "CANCELLED";
+}
+
+export function isOpenSlot(reviewer: Reviewer) {
+  return !reviewer.user_id;
+}

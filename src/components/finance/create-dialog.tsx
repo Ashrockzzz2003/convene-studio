@@ -1,0 +1,173 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+import { FormAlert } from "@/components/auth/form-alert";
+import {
+  FormDialog,
+  FormDialogBody,
+  saveErrorMessage,
+  useFormDialog,
+} from "@/components/form-dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ApprovalRoute } from "@/components/finance/bits";
+import { ORG_IDS, skipsVerticalReview } from "@/lib/access";
+import { useSession } from "@/lib/auth/session";
+import { useCreateProcurement } from "@/lib/finance/queries";
+import { parseRupees, SPEND_VERTICALS, verticalLabel } from "@/lib/finance/sections";
+import { cn } from "cn";
+
+export function CreateProcurementDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange}>
+      {open ? <CreateForm /> : null}
+    </FormDialog>
+  );
+}
+
+function CreateForm() {
+  const { done } = useFormDialog();
+  const navigate = useNavigate();
+  const create = useCreateProcurement();
+  const [attempt, setAttempt] = useState(0);
+
+  const schema = z.object({
+    title: z.string().trim().min(1, "Give it a short title.").max(200),
+    description: z.string().max(4000),
+    verticalOrgId: z.string().min(1, "Pick which desk this spend belongs to."),
+    amount: z.string(),
+  });
+
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      title: "",
+      description: "",
+      verticalOrgId: ORG_IDS.hall,
+      amount: "",
+    },
+  });
+
+  const verticalOrgId = useWatch({ control: form.control, name: "verticalOrgId" });
+  const user = useSession();
+
+  return (
+    <FormDialogBody
+      title="New spend"
+      description="Draft a procurement for approval."
+      onSubmit={form.handleSubmit((values) => {
+        const amountCents = parseRupees(values.amount);
+        if (values.amount.trim() && amountCents == null) {
+          form.setError("amount", { message: "Enter an amount like 12500 or 1,250.50" });
+          return;
+        }
+        create.mutate(
+          {
+            title: values.title,
+            description: values.description,
+            verticalOrgId: values.verticalOrgId,
+            amountCents,
+          },
+          {
+            onError: () => setAttempt((n) => n + 1),
+            onSuccess: (item) => {
+              toast.success("Draft saved");
+              done();
+              void navigate({
+                to: "/finance/procurements/$procurementId",
+                params: { procurementId: item.id },
+              });
+            },
+          },
+        );
+      })}
+      dirty={form.formState.isDirty}
+      pending={create.isPending}
+      submitLabel="Create draft"
+      pendingLabel="Creating…"
+      wide
+    >
+      <FieldGroup className="gap-4">
+        <FormAlert
+          message={saveErrorMessage(
+            create.error,
+            "You don't have permission to create procurements.",
+            "Couldn't create the draft.",
+          )}
+          attempt={attempt}
+        />
+        <Controller
+          control={form.control}
+          name="title"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid || undefined}>
+              <FieldLabel>What are you buying?</FieldLabel>
+              <Input {...field} placeholder="Stage lighting rental" autoFocus />
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="amount"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid || undefined}>
+              <FieldLabel>Amount (₹)</FieldLabel>
+              <Input {...field} inputMode="decimal" placeholder="12,500" />
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+        <Field>
+          <FieldLabel>Charged to</FieldLabel>
+          <div className="flex flex-wrap gap-2">
+            {SPEND_VERTICALS.map((slug) => (
+              <button
+                key={slug}
+                type="button"
+                onClick={() =>
+                  form.setValue("verticalOrgId", ORG_IDS[slug], { shouldDirty: true })
+                }
+                className={cn(
+                  "rounded-full border px-3 py-1.5 text-sm",
+                  verticalOrgId === ORG_IDS[slug]
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border hover:bg-muted",
+                )}
+              >
+                {verticalLabel(ORG_IDS[slug])}
+              </button>
+            ))}
+          </div>
+          {user ? (
+            <ApprovalRoute
+              verticalName={verticalLabel(verticalOrgId)}
+              verticalAdmin={skipsVerticalReview(user, verticalOrgId)}
+            />
+          ) : null}
+        </Field>
+        <Controller
+          control={form.control}
+          name="description"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid || undefined}>
+              <FieldLabel>Purpose (optional)</FieldLabel>
+              <Textarea {...field} rows={3} placeholder="Why this spend, and when you need it." />
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+      </FieldGroup>
+    </FormDialogBody>
+  );
+}

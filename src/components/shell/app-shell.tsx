@@ -54,7 +54,8 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
           id="main"
           className={cn(
             "flex-1",
-            liveDesks.length > 1 && "pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0",
+            liveDesks.length > 1 &&
+              "pb-[calc(4rem+env(safe-area-inset-bottom))] [--desk-nav-h:calc(4rem+env(safe-area-inset-bottom))] lg:pb-0 lg:[--desk-nav-h:0px]",
           )}
         >
           {children}
