@@ -173,7 +173,18 @@ export async function fetchCurrentUser(signal?: AbortSignal): Promise<User | nul
     });
     return data.user;
   } catch (error) {
-    if (error instanceof ApiError && error.failure === "unauthorized") return null;
+    // Hosted API answers missing/invalid session cookies with HTTP 500
+    // ERR_KIND_INTERNAL instead of 401. Treat that as signed-out so the app
+    // can reach /sign-in instead of crashing the root suspense boundary.
+    if (
+      error instanceof ApiError &&
+      (error.failure === "unauthorized" ||
+        error.failure === "forbidden" ||
+        error.failure === "invalid" ||
+        error.failure === "server")
+    ) {
+      return null;
+    }
     throw error;
   }
 }
