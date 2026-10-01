@@ -283,7 +283,9 @@ function FinanceQueue({ user }: { user: User }) {
             <EmptyMedia variant="icon">{search.q ? <SearchX /> : <FileText />}</EmptyMedia>
             <EmptyTitle>{search.q ? "No matches" : "No bills"}</EmptyTitle>
             <EmptyDescription>
-              {search.q ? "Try another search." : "Upload from a spend request."}
+              {search.q
+                ? "Try another search."
+                : "Open a spend request and upload a receipt — bills follow the same desk → finance approvals."}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

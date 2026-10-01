@@ -117,9 +117,11 @@ export const procurementListSchema = z.union([
   z.object({ procurements: z.array(procurementSchema).default([]) }).transform((v) => v.procurements),
 ]);
 
-export const billListSchema = z.object({
-  bills: z.array(billSchema).default([]),
-});
+/** Hosted list endpoint returns a bare array. */
+export const billListSchema = z.union([
+  z.array(billSchema),
+  z.object({ bills: z.array(billSchema).default([]) }).transform((v) => v.bills),
+]);
 
 export const commentListSchema = z.object({
   comments: z.array(commentSchema).default([]),
@@ -129,12 +131,26 @@ export const timelineListSchema = z.object({
   timeline: z.array(timelineSchema).default([]),
 });
 
+/** Go encodes HTTP headers as `map[string][]string`; flatten to single values for fetch(). */
+const presignHeadersSchema = z
+  .record(z.string(), z.union([z.string(), z.array(z.string())]))
+  .optional()
+  .default({})
+  .transform((headers) => {
+    const out: Record<string, string> = {};
+    for (const [name, value] of Object.entries(headers)) {
+      const flat = Array.isArray(value) ? value[0] : value;
+      if (flat) out[name] = flat;
+    }
+    return out;
+  });
+
 export const presignSchema = z.object({
   bill_id: z.string(),
   storage_key: z.string(),
   url: z.string(),
   method: z.string().default("PUT"),
-  headers: z.record(z.string(), z.string()).optional().default({}),
+  headers: presignHeadersSchema,
   expires_at: z.string(),
 });
 
@@ -171,6 +187,14 @@ export interface BillUploadDraft {
 export function isTerminal(status: WorkflowStatus) {
   return status === "APPROVED" || status === "REJECTED" || status === "CANCELLED";
 }
+
+/** Bills can attach while spend is open or already approved (not cancelled). */
+export function canAttachBill(status: WorkflowStatus) {
+  return status !== "CANCELLED";
+}
+
+/** Max object size accepted by bill confirm on the API. */
+export const BILL_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
 
 export function isOpenSlot(reviewer: Reviewer) {
   return !reviewer.user_id;

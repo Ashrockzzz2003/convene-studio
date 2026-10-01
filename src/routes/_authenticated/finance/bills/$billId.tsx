@@ -1,4 +1,4 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Check, FileText, RotateCw, Send, ShieldAlert, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -157,6 +157,7 @@ function BillView({
   refreshing: boolean;
   onRefresh: () => void;
 }) {
+  const navigate = useNavigate();
   const canWrite = canBillWrite(user);
   const canApprove = bill.status === "IN_REVIEW" && canActOnFinanceReview(user, bill.reviewers);
   const submit = useSubmitBill(bill.id);
@@ -172,6 +173,8 @@ function BillView({
   const preview = {
     verticalAdmin: !!verticalOrgId && skipsVerticalReview(user, verticalOrgId),
   };
+  const sendTo =
+    preview.verticalAdmin || !verticalOrgId ? "Finance" : verticalLabel(verticalOrgId);
   const waitingOn = currentStep(approvalSteps(bill))?.label;
 
   return (
@@ -217,8 +220,18 @@ function BillView({
 
           <ReviewPipeline
             item={bill}
-            preview={bill.status === "DRAFT" && canWrite ? preview : undefined}
+            preview={
+              (bill.status === "DRAFT" || bill.status === "REJECTED") && canWrite
+                ? preview
+                : undefined
+            }
           />
+
+          {bill.status === "DRAFT" && canWrite ? (
+            <p className="text-sm text-pretty text-muted-foreground">
+              Draft receipt — check the file, then send to {sendTo} for approval.
+            </p>
+          ) : null}
 
           {bill.rejection_reason ? (
             <p className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -251,9 +264,19 @@ function BillView({
           <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
             <FileText className="size-5 text-muted-foreground" />
           </span>
-          <span className="text-sm font-medium">Open file</span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Open file</p>
+            <p className="truncate text-xs text-muted-foreground">{bill.file_name}</p>
+          </div>
         </a>
-      ) : null}
+      ) : (
+        <div className="flex items-center gap-3 rounded-2xl border border-dashed px-4 py-4 text-muted-foreground">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
+            <FileText className="size-5" />
+          </span>
+          <p className="text-sm">Preview isn&apos;t ready yet — try refresh in a moment.</p>
+        </div>
+      )}
 
       <StickyActions>
           {(bill.status === "DRAFT" || bill.status === "REJECTED") && canWrite ? (
@@ -266,15 +289,14 @@ function BillView({
                   submit.mutate(
                     {},
                     {
-                      onSuccess: () => toast.success("Submitted"),
-                      onError: () => toast.error("Couldn't submit"),
+                      onSuccess: () => toast.success(`Sent to ${sendTo}`),
+                      onError: () => toast.error("Couldn't send for approval"),
                     },
                   )
                 }
               >
                 <Send data-icon="inline-start" />
-                Send to{" "}
-                {preview.verticalAdmin || !verticalOrgId ? "Finance" : verticalLabel(verticalOrgId)}
+                Send to {sendTo}
               </Button>
               {bill.status === "DRAFT" ? (
                 <Button
@@ -300,13 +322,13 @@ function BillView({
                 disabled={approve.isPending}
                 onClick={() =>
                   approve.mutate(undefined, {
-                    onSuccess: () => toast.success("Approved"),
+                    onSuccess: () => toast.success("Bill approved"),
                     onError: () => toast.error("Couldn't approve"),
                   })
                 }
               >
                 <Check data-icon="inline-start" />
-                Approve
+                Approve bill
               </Button>
               <Button
                 type="button"
@@ -326,6 +348,13 @@ function BillView({
               Waiting on {waitingOn ? `${waitingOn} approval` : "review"}
             </p>
           ) : null}
+
+          {bill.status === "APPROVED" ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <ToneDot tone="success" />
+              Bill fully approved
+            </p>
+          ) : null}
       </StickyActions>
 
       <RejectDialog open={rejectOpen} onOpenChange={setRejectOpen} kind="bill" id={bill.id} />
@@ -333,6 +362,7 @@ function BillView({
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title="Delete this bill?"
+        description="Removes the draft receipt from this spend."
         confirmLabel="Delete"
         pending={remove.isPending}
         onConfirm={() =>
@@ -340,6 +370,10 @@ function BillView({
             onSuccess: () => {
               setDeleteOpen(false);
               toast.success("Deleted");
+              void navigate({
+                to: "/finance/procurements/$procurementId",
+                params: { procurementId: bill.procurement_id },
+              });
             },
             onError: () => toast.error("Couldn't delete"),
           })

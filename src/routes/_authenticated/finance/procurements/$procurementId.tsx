@@ -62,7 +62,7 @@ import {
   verticalLabel,
 } from "@/lib/finance/sections";
 import type { Procurement } from "@/lib/finance/types";
-import { isTerminal } from "@/lib/finance/types";
+import { canAttachBill, isTerminal } from "@/lib/finance/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 export const Route = createFileRoute("/_authenticated/finance/procurements/$procurementId")({
@@ -241,15 +241,27 @@ function DetailView({
       <section className="flex flex-col gap-2">
         <SectionLabel count={item.bills.length}>Bills</SectionLabel>
         {item.bills.length === 0 ? (
-          <button
-            type="button"
-            disabled={!canUpload || isTerminal(item.status)}
-            onClick={() => setUploadOpen(true)}
-            className="flex items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-5 text-sm text-muted-foreground transition-colors hover:bg-muted/30 disabled:pointer-events-none disabled:opacity-50"
-          >
-            <FileText className="size-4 opacity-60" />
-            Upload bill
-          </button>
+          canUpload && canAttachBill(item.status) ? (
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="flex flex-col items-center gap-1.5 rounded-2xl border border-dashed px-4 py-6 text-center transition-colors hover:border-foreground/25 hover:bg-muted/30"
+            >
+              <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
+                <FileText className="size-5 text-muted-foreground" />
+              </span>
+              <span className="text-sm font-medium text-foreground">Upload a receipt</span>
+              <span className="max-w-xs text-xs text-pretty text-muted-foreground">
+                Starts as a draft, then the same desk → finance approvals as this spend.
+              </span>
+            </button>
+          ) : (
+            <p className="rounded-2xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">
+              {item.status === "CANCELLED"
+                ? "No bills — this spend was cancelled."
+                : "No bills yet."}
+            </p>
+          )
         ) : (
           <div className="flex flex-col gap-2">
             {item.bills.map((bill) => (
@@ -270,7 +282,7 @@ function DetailView({
                 <Amount cents={bill.amount_cents} className="shrink-0 font-heading text-base" />
               </Link>
             ))}
-            {canUpload && !isTerminal(item.status) ? (
+            {canUpload && canAttachBill(item.status) ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -279,7 +291,7 @@ function DetailView({
                 onClick={() => setUploadOpen(true)}
               >
                 <FileText data-icon="inline-start" />
-                Add bill
+                Add another bill
               </Button>
             ) : null}
           </div>

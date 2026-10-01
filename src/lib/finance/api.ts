@@ -5,6 +5,7 @@ import { USE_MOCK_API } from "@/lib/auth/service";
 import type { User } from "@/lib/auth/types";
 import {
   type Bill,
+  BILL_UPLOAD_MAX_BYTES,
   type Reviewer,
   type ReviewSummary,
   type BillUploadDraft,
@@ -109,8 +110,7 @@ export async function listTimeline(id: string, signal?: AbortSignal) {
 
 export async function listBills(procurementId: string, signal?: AbortSignal) {
   if (USE_MOCK_API) return mock.listBills(procurementId);
-  const data = await apiRequest(path(procurementId, "/bills"), { schema: billListSchema, signal });
-  return data.bills;
+  return apiRequest(path(procurementId, "/bills"), { schema: billListSchema, signal });
 }
 
 export async function getBill(billId: string, signal?: AbortSignal) {
@@ -120,32 +120,62 @@ export async function getBill(billId: string, signal?: AbortSignal) {
 
 export async function uploadBill(procurementId: string, draft: BillUploadDraft) {
   if (USE_MOCK_API) return mock.uploadBill(procurementId, draft);
+  if (!draft.bytesBase64) {
+    throw new ApiError({
+      failure: "invalid",
+      status: 400,
+      serverMessage: "Choose a file to upload.",
+    });
+  }
+  if (draft.sizeBytes > BILL_UPLOAD_MAX_BYTES) {
+    throw new ApiError({
+      failure: "invalid",
+      status: 400,
+      serverMessage: "File is too large (max 25 MB).",
+    });
+  }
+  const fileType = draft.fileType || "application/octet-stream";
   const presign = await apiRequest(path(procurementId, "/bills/presign"), {
     method: "POST",
     body: {
       file_name: draft.fileName,
-      file_type: draft.fileType,
-      size_bytes: draft.sizeBytes,
+      file_type: fileType,
+      amount_cents: draft.amountCents ?? null,
     },
     schema: presignSchema,
   });
-  // Real upload: PUT to object store. Mock skips this.
-  if (draft.bytesBase64) {
-    const binary = Uint8Array.from(atob(draft.bytesBase64), (c) => c.charCodeAt(0));
-    await fetch(presign.url, {
+  const binary = Uint8Array.from(atob(draft.bytesBase64), (c) => c.charCodeAt(0));
+  const putHeaders: Record<string, string> = { ...presign.headers };
+  if (!Object.keys(putHeaders).some((k) => k.toLowerCase() === "content-type")) {
+    putHeaders["Content-Type"] = fileType;
+  }
+  let putResponse: Response;
+  try {
+    putResponse = await fetch(presign.url, {
       method: presign.method || "PUT",
-      headers: presign.headers,
+      headers: putHeaders,
       body: binary,
+    });
+  } catch {
+    throw new ApiError({
+      failure: "network",
+      status: 0,
+      serverMessage: "Couldn't reach object storage to upload the file.",
+    });
+  }
+  if (!putResponse.ok) {
+    throw new ApiError({
+      failure: "server",
+      status: putResponse.status,
+      serverMessage: `Object upload failed (${putResponse.status}).`,
     });
   }
   return apiRequest(path(procurementId, "/bills/confirm"), {
     method: "POST",
     body: {
       bill_id: presign.bill_id,
-      storage_key: presign.storage_key,
       file_name: draft.fileName,
-      file_type: draft.fileType,
-      size_bytes: draft.sizeBytes,
+      file_type: fileType,
       amount_cents: draft.amountCents ?? null,
     },
     schema: billSchema,
