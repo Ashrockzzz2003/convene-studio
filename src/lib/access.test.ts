@@ -7,6 +7,7 @@ import {
   canTransportRequest,
   canVenueWrite,
   needsHub,
+  needsStay,
   needsTransport,
   ORG_IDS,
   readableVenueOrgs,
@@ -73,6 +74,13 @@ describe("access rules", () => {
     expect(canTransportAllot(transportMember)).toBe(false);
     expect(canTransportRequest(transportMember)).toBe(false);
     expect(needsTransport(transportMember)).toBe(true);
+  });
+
+  it("stay desk follows accommodation membership", () => {
+    const stayAdmin = user({ memberships: [member("accommodation", "admin")] });
+    expect(needsStay(stayAdmin)).toBe(true);
+    expect(can(stayAdmin, "accommodation.allot", ORG_IDS.accommodation)).toBe(true);
+    expect(visibleDesks(stayAdmin)).toEqual(["stay"]);
   });
 
   it("only venue-owning orgs put someone on the hub", () => {

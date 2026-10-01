@@ -88,15 +88,23 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
             aria-label="Desks"
             className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
           >
-            {liveDesks.map(({ desk, label, icon: Icon, to }) => {
+            {liveDesks.map(({ desk, label, icon: Icon, to, earlyAccess }) => {
               return (
                 <Link
                   key={desk}
                   to={to}
-                  className="flex flex-1 flex-col items-center gap-1 py-2 text-xs text-muted-foreground data-[status=active]:text-primary"
+                  title={earlyAccess ? `${label} · Early access` : label}
+                  className="flex flex-1 flex-col items-center gap-0.5 py-2 text-xs text-muted-foreground data-[status=active]:text-primary"
                 >
                   <Icon className="size-5" />
-                  {label}
+                  <span className="flex items-center gap-1">
+                    {label}
+                    {earlyAccess ? (
+                      <span className="rounded bg-muted px-1 py-px text-[0.55rem] font-medium tracking-wide text-muted-foreground uppercase">
+                        EA
+                      </span>
+                    ) : null}
+                  </span>
                 </Link>
               );
             })}
@@ -108,7 +116,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
 }
 
 function DeskLink({ desk }: { desk: keyof typeof DESK_META }) {
-  const { label, icon: Icon, to } = DESK_META[desk];
+  const { label, icon: Icon, to, earlyAccess } = DESK_META[desk];
   const base =
     "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors [&_svg]:size-[18px]";
 
@@ -131,13 +139,19 @@ function DeskLink({ desk }: { desk: keyof typeof DESK_META }) {
   return (
     <Link
       to={to}
+      title={earlyAccess ? `${label} · Early access — still being shaped` : undefined}
       className={cn(
         base,
         "text-sidebar-foreground/80 hover:bg-muted hover:text-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-accent-foreground",
       )}
     >
       <Icon />
-      {label}
+      <span className="flex-1">{label}</span>
+      {earlyAccess ? (
+        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+          Early
+        </span>
+      ) : null}
     </Link>
   );
 }

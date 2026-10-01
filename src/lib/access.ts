@@ -164,6 +164,23 @@ export const canTransportAllot = (user: User) => can(user, "transport.allot", OR
 
 export const needsFinance = (user: User) => hasVertical(user, "finance");
 
+export const needsStay = (user: User) => hasVertical(user, "accommodation");
+
+export const canStayPoolRead = (user: User) =>
+  can(user, "accommodation.pool.read", ORG_IDS.accommodation);
+
+export const canStayPoolWrite = (user: User) =>
+  can(user, "accommodation.pool.write", ORG_IDS.accommodation);
+
+export const canStayRoomWrite = (user: User) =>
+  can(user, "accommodation.room.write", ORG_IDS.accommodation);
+
+export const canStayAllot = (user: User) =>
+  can(user, "accommodation.allot", ORG_IDS.accommodation);
+
+/** Self request is open to any signed-in user; desk nav still uses needsStay. */
+export const canStayRequest = (user: User) => !!user?.id;
+
 /** Directory read: platform/general, or any membership with staff.read. */
 export const canStaffReadAnywhere = (user: User) =>
   isSuper(user) ||

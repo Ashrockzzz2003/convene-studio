@@ -3,11 +3,17 @@ import type { Desk } from "@/lib/access";
 
 export const DESK_META: Record<
   Desk,
-  { label: string; icon: LucideIcon; to?: "/hub" | "/transport" | "/finance" }
+  {
+    label: string;
+    icon: LucideIcon;
+    to?: "/hub" | "/transport" | "/finance" | "/stay";
+    /** Soft badge in nav — desk is usable but still being shaped. */
+    earlyAccess?: boolean;
+  }
 > = {
   hub: { label: "Hub", icon: LayoutGrid, to: "/hub" },
   transport: { label: "Transport", icon: CarFront, to: "/transport" },
-  stay: { label: "Stay", icon: BedDouble },
+  stay: { label: "Stay", icon: BedDouble, to: "/stay", earlyAccess: true },
   finance: { label: "Finance", icon: Wallet, to: "/finance" },
   pr: { label: "PR", icon: Megaphone },
 };
