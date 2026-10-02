@@ -209,7 +209,7 @@ function AllotmentDetail({
               <ArrowLeft className="size-4" />
               {showWorkBack ? "Work" : "People"}
             </Link>
-            <DeskEyebrow accent="staff" className="mb-1">
+            <DeskEyebrow accent="staff" earlyAccess className="mb-1">
               {showWorkBack ? "Work" : "Assignment"} · {targetLabel(allotment.target_type)}
             </DeskEyebrow>
             <h1 className="font-heading text-3xl tracking-tight text-balance">{allotment.title}</h1>

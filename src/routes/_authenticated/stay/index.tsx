@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog, SearchField, SectionLabel, StatusRail, ToneDot } from "@/components/desk/kit";
+import { DeskEyebrow } from "@/components/desk/atmosphere";
 import { PoolOccupancyRow } from "@/components/stay/bits";
 import {
   CreatePoolDialog,
@@ -102,12 +103,9 @@ function StayHome({ user }: { user: User }) {
         <header className="flex flex-col gap-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="flex items-center gap-2 text-[0.65rem] font-medium tracking-[0.18em] text-teal-800/80 uppercase dark:text-teal-300/80">
+              <DeskEyebrow accent="stay" earlyAccess>
                 Desk
-                <span className="rounded-full bg-teal-900/10 px-1.5 py-0.5 tracking-wide text-teal-900/70 normal-case dark:bg-teal-300/15 dark:text-teal-200/80">
-                  Early access
-                </span>
-              </p>
+              </DeskEyebrow>
               <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Stay</h1>
               <p className="mt-1 max-w-md text-sm text-pretty text-muted-foreground">
                 Beds, not bookings — still a work in progress, so expect rough edges.

@@ -212,7 +212,7 @@ function PersonView({
                 Directory
               </Link>
             )}
-            <DeskEyebrow accent="staff" className="mb-1">
+            <DeskEyebrow accent="staff" earlyAccess className="mb-1">
               {categoryLabel(category)}
               {person.is_general_admin ? " · General admin" : ""}
               {isSelf ? " · You" : ""}

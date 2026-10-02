@@ -186,7 +186,9 @@ function FinanceQueue({ user }: { user: User }) {
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <DeskEyebrow accent="finance">Finance</DeskEyebrow>
+            <DeskEyebrow accent="finance" earlyAccess>
+              Finance
+            </DeskEyebrow>
             <h1 className="font-heading text-3xl tracking-tight">Spend</h1>
           </div>
           <div className="flex items-center gap-2">

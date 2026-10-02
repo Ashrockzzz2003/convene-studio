@@ -217,7 +217,9 @@ function PeoplePlaceHome({ user }: { user: User }) {
                 Home
               </Link>
             ) : null}
-            <DeskEyebrow accent="staff">People</DeskEyebrow>
+            <DeskEyebrow accent="staff" earlyAccess>
+              People
+            </DeskEyebrow>
             <h1 className="font-heading text-3xl tracking-tight">On this place</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {placeLabel
