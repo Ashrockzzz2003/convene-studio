@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   awaitingDrop,
   changeChipLabel,
+  guestQueue,
   routeLabel,
   sectionQueue,
   tripRelative,
@@ -122,5 +123,54 @@ describe("transport sections", () => {
     expect(
       tripsOf(base({ pickup: leg("SCHEDULED", "t"), drop: leg("SCHEDULED", "t") })),
     ).toHaveLength(2);
+  });
+
+  it("groups the desk queue by guest", () => {
+    const now = new Date("2026-09-27T12:00:00Z").getTime();
+    const requests = [
+      base({
+        id: "overdue",
+        guest_name: "Overdue",
+        pickup: leg("SCHEDULED", "2026-09-27T10:00:00Z"),
+      }),
+      base({
+        id: "both",
+        guest_name: "Both",
+        pickup: leg("ALLOTTED", "2026-09-27T14:00:00Z"),
+        drop: leg("SCHEDULED", "2026-09-28T18:00:00Z"),
+      }),
+      base({
+        id: "nodrop",
+        guest_name: "NoDrop",
+        derived_status: "COMPLETED",
+        pickup: leg("DONE", "2026-09-26T10:00:00Z"),
+      }),
+      base({
+        id: "hist",
+        guest_name: "Hist",
+        derived_status: "COMPLETED",
+        pickup: leg("DONE", "2026-09-20T10:00:00Z"),
+        drop: leg("CANCELLED", "2026-09-21T10:00:00Z"),
+      }),
+    ];
+
+    const upcoming = guestQueue(requests, "", "upcoming", now);
+    expect(upcoming.map((g) => g.request.id)).toEqual(["overdue", "both", "nodrop"]);
+    expect(upcoming[0]?.urgency).toBe("overdue");
+    expect(upcoming[1]?.urgency).toBe("needs");
+    expect(upcoming[1]?.legs.map((l) => l.key)).toEqual(["both-pickup", "both-drop"]);
+    expect(upcoming[2]?.needsDrop).toBe(true);
+
+    const history = guestQueue(requests, "", "history", now);
+    expect(history.map((g) => g.request.id)).toEqual(["hist"]);
+    expect(history[0]?.legs.map((l) => l.key)).toEqual(["hist-drop", "hist-pickup"]);
+  });
+
+  it("filters guest queue by name", () => {
+    const requests = [
+      base({ id: "a", guest_name: "Ananya", pickup: leg("SCHEDULED", "t") }),
+      base({ id: "b", guest_name: "Rohan", pickup: leg("ALLOTTED", "t") }),
+    ];
+    expect(guestQueue(requests, "ana", "upcoming").map((g) => g.request.id)).toEqual(["a"]);
   });
 });

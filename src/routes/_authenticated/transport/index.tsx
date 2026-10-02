@@ -5,14 +5,12 @@ import { useMemo, useState } from "react";
 import { z } from "zod";
 import {
   SearchField,
-  SectionLabel,
   type StatTile,
   StatTiles,
-  type Tone,
 } from "@/components/desk/kit";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
-import { NoDropCard, TripQueueCard } from "@/components/transport/queue-cards";
+import { GuestQueueCard } from "@/components/transport/queue-cards";
 import { TransportRequestDialog } from "@/components/transport/request-form-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +29,7 @@ import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
 import { useTransportList } from "@/lib/transport/queries";
-import { isOverdue, sectionQueue, tripClock, tripRelative } from "@/lib/transport/sections";
+import { guestQueue, isOverdue, sectionQueue, tripClock, tripRelative } from "@/lib/transport/sections";
 import type { TransportRequest } from "@/lib/transport/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useNow } from "@/lib/use-now";
@@ -81,9 +79,14 @@ function TransportQueue({ user }: { user: User }) {
     () => sectionQueue(requests, search.q ?? ""),
     [requests, search.q],
   );
-
-  const upcomingCount =
-    sections.needsCab.length + sections.cabAssigned.length + sections.noDrop.length;
+  const upcomingGuests = useMemo(
+    () => guestQueue(requests, search.q ?? "", "upcoming", now),
+    [requests, search.q, now],
+  );
+  const historyGuests = useMemo(
+    () => guestQueue(requests, search.q ?? "", "history", now),
+    [requests, search.q, now],
+  );
   const overdue = sections.needsCab.filter((t) => isOverdue(t.trip, now)).length;
   const nextNeeds = sections.needsCab.find((t) => !isOverdue(t.trip, now));
   const nextAssigned = sections.cabAssigned[0];
@@ -99,7 +102,6 @@ function TransportQueue({ user }: { user: User }) {
           : nextNeeds
             ? tripRelative(nextNeeds.trip.expected_at, now)
             : "All covered",
-      href: sections.needsCab.length ? "#needs" : undefined,
     },
     {
       id: "assigned",
@@ -107,15 +109,13 @@ function TransportQueue({ user }: { user: User }) {
       value: sections.cabAssigned.length,
       tone: "info",
       sub: nextAssigned ? `Next ${tripClock(nextAssigned.trip.expected_at)}` : "—",
-      href: sections.cabAssigned.length ? "#assigned" : undefined,
     },
     {
-      id: "nodrop",
-      label: "No drop",
-      value: sections.noDrop.length,
-      tone: "muted",
-      sub: sections.noDrop.length ? "Book return" : "—",
-      href: sections.noDrop.length ? "#nodrop" : undefined,
+      id: "guests",
+      label: "Guests",
+      value: upcomingGuests.length,
+      tone: "success",
+      sub: sections.noDrop.length ? `${sections.noDrop.length} need drop` : "Open requests",
     },
   ];
 
@@ -186,14 +186,16 @@ function TransportQueue({ user }: { user: User }) {
             <TabsTrigger value="upcoming">
               Upcoming
               {!isPending ? (
-                <span className="ml-1.5 tabular-nums text-muted-foreground">{upcomingCount}</span>
+                <span className="ml-1.5 tabular-nums text-muted-foreground">
+                  {upcomingGuests.length}
+                </span>
               ) : null}
             </TabsTrigger>
             <TabsTrigger value="history">
               History
               {!isPending ? (
                 <span className="ml-1.5 tabular-nums text-muted-foreground">
-                  {sections.history.length}
+                  {historyGuests.length}
                 </span>
               ) : null}
             </TabsTrigger>
@@ -241,7 +243,7 @@ function TransportQueue({ user }: { user: User }) {
           ) : null}
         </Empty>
       ) : tab === "upcoming" ? (
-        upcomingCount === 0 ? (
+        upcomingGuests.length === 0 ? (
           <Empty className="rounded-3xl border bg-card">
             <EmptyHeader>
               <EmptyMedia variant="icon">{search.q ? <SearchX /> : <CarFront />}</EmptyMedia>
@@ -252,40 +254,13 @@ function TransportQueue({ user }: { user: User }) {
             </EmptyHeader>
           </Empty>
         ) : (
-          <div className="flex flex-col gap-5">
-            <QueueSection
-              id="needs"
-              title="Need cab"
-              count={sections.needsCab.length}
-              tone={overdue > 0 ? "danger" : "attention"}
-            >
-              {sections.needsCab.map((item) => (
-                <TripQueueCard key={item.key} item={item} now={now} />
-              ))}
-            </QueueSection>
-            <QueueSection
-              id="assigned"
-              title="Assigned"
-              count={sections.cabAssigned.length}
-              tone="info"
-            >
-              {sections.cabAssigned.map((item) => (
-                <TripQueueCard key={item.key} item={item} now={now} />
-              ))}
-            </QueueSection>
-            <QueueSection
-              id="nodrop"
-              title="No drop"
-              count={sections.noDrop.length}
-              tone="muted"
-            >
-              {sections.noDrop.map((request) => (
-                <NoDropCard key={request.id} request={request} now={now} />
-              ))}
-            </QueueSection>
+          <div className="flex flex-col gap-2">
+            {upcomingGuests.map((item) => (
+              <GuestQueueCard key={item.request.id} item={item} now={now} />
+            ))}
           </div>
         )
-      ) : sections.history.length === 0 ? (
+      ) : historyGuests.length === 0 ? (
         <Empty className="rounded-3xl border bg-card">
           <EmptyHeader>
             <EmptyMedia variant="icon">{search.q ? <SearchX /> : <CarFront />}</EmptyMedia>
@@ -294,8 +269,8 @@ function TransportQueue({ user }: { user: User }) {
         </Empty>
       ) : (
         <div className="flex flex-col gap-2">
-          {sections.history.map((item) => (
-            <TripQueueCard key={item.key} item={item} now={now} />
+          {historyGuests.map((item) => (
+            <GuestQueueCard key={item.request.id} item={item} now={now} />
           ))}
         </div>
       )}
@@ -332,29 +307,5 @@ function TransportQueue({ user }: { user: User }) {
       ) : null}
       </div>
     </div>
-  );
-}
-
-function QueueSection({
-  id,
-  title,
-  count,
-  tone,
-  children,
-}: {
-  id: string;
-  title: string;
-  count: number;
-  tone: Tone;
-  children: React.ReactNode;
-}) {
-  if (count === 0) return null;
-  return (
-    <section id={id} className="flex scroll-mt-24 flex-col gap-2">
-      <SectionLabel count={count} tone={tone}>
-        {title}
-      </SectionLabel>
-      <div className="flex flex-col gap-2">{children}</div>
-    </section>
   );
 }

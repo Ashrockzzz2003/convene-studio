@@ -246,6 +246,107 @@ export function sectionQueue(
   return { needsCab, cabAssigned, noDrop, history };
 }
 
+export type GuestQueueUrgency = "overdue" | "needs" | "change" | "assigned" | "nodrop" | "settled";
+
+export type GuestQueueItem = {
+  request: TransportRequest;
+  legs: TripItem[];
+  /** Earliest open leg, else latest settled — used for sorting. */
+  sortAt: number;
+  urgency: GuestQueueUrgency;
+  needsDrop: boolean;
+};
+
+function guestUrgency(request: TransportRequest, now: number): GuestQueueUrgency {
+  const legs = tripsOf(request).map((t) => t.trip);
+  if (legs.some((t) => isOverdue(t, now))) return "overdue";
+  if (legs.some((t) => t.status === "ALLOTTED" && t.change_request)) return "change";
+  if (legs.some((t) => t.status === "SCHEDULED")) return "needs";
+  if (legs.some((t) => t.status === "ALLOTTED")) return "assigned";
+  if (awaitingDrop(request)) return "nodrop";
+  return "settled";
+}
+
+function guestSortAt(request: TransportRequest): number {
+  const open = tripsOf(request)
+    .filter((t) => isOpenLeg(t.trip.status))
+    .map((t) => new Date(t.trip.expected_at).getTime());
+  if (open.length) return Math.min(...open);
+  const settled = tripsOf(request).map((t) => new Date(t.trip.expected_at).getTime());
+  return settled.length ? Math.max(...settled) : 0;
+}
+
+function requestMatchesDeep(request: TransportRequest, query: string): boolean {
+  if (!query.trim()) return true;
+  if (requestMatches(request, query)) return true;
+  return tripsOf(request).some((t) => tripMatches(t, query));
+}
+
+/** Desk queue grouped by guest/request, with all legs inside each card. */
+export function guestQueue(
+  requests: TransportRequest[],
+  query = "",
+  tab: "upcoming" | "history" = "upcoming",
+  now = Date.now(),
+): GuestQueueItem[] {
+  const matched = requests.filter((r) => requestMatchesDeep(r, query));
+
+  const items = matched
+    .map((request): GuestQueueItem | null => {
+      const allLegs = tripsOf(request);
+      const openLegs = allLegs.filter((t) => isOpenLeg(t.trip.status));
+      const settledLegs = allLegs.filter((t) => !isOpenLeg(t.trip.status));
+      const needsDrop = awaitingDrop(request);
+
+      if (tab === "upcoming") {
+        if (openLegs.length === 0 && !needsDrop) return null;
+        // Show open legs; include settled ones so the card tells the full story.
+        const legs = [...openLegs, ...settledLegs].toSorted(
+          (a, b) =>
+            new Date(a.trip.expected_at).getTime() - new Date(b.trip.expected_at).getTime(),
+        );
+        return {
+          request,
+          legs,
+          sortAt: guestSortAt(request),
+          urgency: guestUrgency(request, now),
+          needsDrop,
+        };
+      }
+
+      // History: only fully settled requests (no open legs).
+      if (openLegs.length > 0 || needsDrop) return null;
+      if (settledLegs.length === 0) return null;
+      return {
+        request,
+        legs: settledLegs.toSorted(
+          (a, b) =>
+            new Date(b.trip.expected_at).getTime() - new Date(a.trip.expected_at).getTime(),
+        ),
+        sortAt: guestSortAt(request),
+        urgency: "settled",
+        needsDrop: false,
+      };
+    })
+    .filter((item): item is GuestQueueItem => !!item);
+
+  const urgencyRank: Record<GuestQueueUrgency, number> = {
+    overdue: 0,
+    change: 1,
+    needs: 2,
+    assigned: 3,
+    nodrop: 4,
+    settled: 5,
+  };
+
+  return items.toSorted((a, b) => {
+    if (tab === "history") return b.sortAt - a.sortAt;
+    const rank = urgencyRank[a.urgency] - urgencyRank[b.urgency];
+    if (rank !== 0) return rank;
+    return a.sortAt - b.sortAt;
+  });
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function toLocalInputs(iso: string) {

@@ -150,11 +150,14 @@ export async function login(email: string, password: string): Promise<User> {
     ) {
       throw authError("network", error.message);
     }
-    if (error.failure === "invalid" && error.serverMessage) {
+    // Failed login is 401 ERR_KIND_AUTH_FAILED / ERR_CODE_INVALID_CREDENTIALS.
+    if (error.failure === "unauthorized") {
       throw authError("invalid-credentials", error.serverMessage);
     }
-    // Hosted API answers bad credentials with ERR_KIND_INTERNAL (HTTP 500).
-    throw authError("invalid-credentials");
+    if (error.failure === "invalid") {
+      throw authError("invalid-credentials", error.serverMessage);
+    }
+    throw authError("unknown", error.serverMessage);
   }
 }
 

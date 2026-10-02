@@ -122,8 +122,8 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
 
   const schema = z
     .object({
-      guestName: z.string().trim().min(1, "Name is required."),
-      guestEmail: z.string().trim().email("Enter a valid email."),
+      guestName: z.string().trim(),
+      guestEmail: z.string().trim(),
       notes: z.string(),
       pickupEnabled: z.boolean(),
       dropEnabled: z.boolean(),
@@ -139,6 +139,22 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
       dropTime: z.string(),
     })
     .superRefine((values, ctx) => {
+      if (showGuestFields) {
+        if (!values.guestName.trim()) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Name is required.",
+            path: ["guestName"],
+          });
+        }
+        if (!z.email().safeParse(values.guestEmail.trim()).success) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Enter a valid email.",
+            path: ["guestEmail"],
+          });
+        }
+      }
       if (!values.pickupEnabled && !values.dropEnabled) {
         ctx.addIssue({
           code: "custom",

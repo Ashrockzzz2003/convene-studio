@@ -161,6 +161,9 @@ export function TimeBlock({
           "font-heading tracking-tight whitespace-nowrap tabular-nums",
           size === "lg" ? "text-4xl sm:text-5xl" : size === "md" ? "text-2xl" : "text-base",
           tone === "danger" && "text-destructive",
+          tone === "attention" && "text-amber-700 dark:text-amber-300",
+          tone === "info" && "text-sky-700 dark:text-sky-300",
+          tone === "success" && "text-emerald-700 dark:text-emerald-300",
         )}
       >
         {tripClock(iso)}
@@ -168,7 +171,11 @@ export function TimeBlock({
       <span
         className={cn(
           "mt-1 truncate text-xs",
-          tone === "danger" ? "text-destructive/80" : "text-muted-foreground",
+          tone === "danger"
+            ? "text-destructive/80"
+            : tone === "attention"
+              ? "text-amber-700/80 dark:text-amber-300/80"
+              : "text-muted-foreground",
         )}
       >
         {sub}

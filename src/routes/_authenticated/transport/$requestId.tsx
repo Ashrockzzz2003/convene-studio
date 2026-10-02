@@ -551,7 +551,7 @@ function LegPanel({
         ) : trip.status === "ALLOTTED" ? (
           <Button type="button" className="rounded-full" disabled={busy} onClick={onComplete}>
             <CheckCircle2 data-icon="inline-start" />
-            Mark {leg === "pickup" ? "arrived" : "dropped"}
+            Mark done
           </Button>
         ) : trip.status === "CANCELLED" ? (
           <Button
