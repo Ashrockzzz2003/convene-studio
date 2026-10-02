@@ -28,6 +28,7 @@ import { Route as AuthenticatedTransportRequestIdRouteImport } from './routes/_a
 import { Route as AuthenticatedFinanceBillsBillIdRouteImport } from './routes/_authenticated/finance/bills/$billId'
 import { Route as AuthenticatedFinanceProcurementsProcurementIdRouteImport } from './routes/_authenticated/finance/procurements/$procurementId'
 import { Route as AuthenticatedStaffAllotmentsIndexRouteImport } from './routes/_authenticated/staff/allotments/index'
+import { Route as AuthenticatedStatusTargetTypeTargetIdRouteImport } from './routes/_authenticated/status/$targetType.$targetId'
 import { Route as AuthenticatedStayPoolsPoolIdRouteImport } from './routes/_authenticated/stay/pools/$poolId'
 import { Route as AuthenticatedHubVenuesVenueIdIndexRouteImport } from './routes/_authenticated/hub/venues/$venueId/index'
 import { Route as AuthenticatedHubVenuesVenueIdEventsEventIdRouteImport } from './routes/_authenticated/hub/venues/$venueId/events/$eventId'
@@ -133,6 +134,12 @@ const AuthenticatedStaffAllotmentsIndexRoute =
     path: '/staff/allotments/',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedStatusTargetTypeTargetIdRoute =
+  AuthenticatedStatusTargetTypeTargetIdRouteImport.update({
+    id: '/status/$targetType/$targetId',
+    path: '/status/$targetType/$targetId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedStayPoolsPoolIdRoute =
   AuthenticatedStayPoolsPoolIdRouteImport.update({
     id: '/stay/pools/$poolId',
@@ -175,6 +182,7 @@ export interface FileRoutesByFullPath {
   '/transport/': typeof AuthenticatedTransportIndexRoute
   '/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
   '/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
+  '/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
   '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
   '/staff/allotments/': typeof AuthenticatedStaffAllotmentsIndexRoute
   '/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
@@ -198,6 +206,7 @@ export interface FileRoutesByTo {
   '/transport': typeof AuthenticatedTransportIndexRoute
   '/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
   '/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
+  '/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
   '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
   '/staff/allotments': typeof AuthenticatedStaffAllotmentsIndexRoute
   '/hub/venues/$venueId': typeof AuthenticatedHubVenuesVenueIdIndexRoute
@@ -224,6 +233,7 @@ export interface FileRoutesById {
   '/_authenticated/transport/': typeof AuthenticatedTransportIndexRoute
   '/_authenticated/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
   '/_authenticated/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
+  '/_authenticated/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
   '/_authenticated/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
   '/_authenticated/staff/allotments/': typeof AuthenticatedStaffAllotmentsIndexRoute
   '/_authenticated/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
@@ -249,6 +259,7 @@ export interface FileRouteTypes {
     | '/transport/'
     | '/finance/bills/$billId'
     | '/finance/procurements/$procurementId'
+    | '/status/$targetType/$targetId'
     | '/stay/pools/$poolId'
     | '/staff/allotments/'
     | '/hub/venues/$venueId/'
@@ -272,6 +283,7 @@ export interface FileRouteTypes {
     | '/transport'
     | '/finance/bills/$billId'
     | '/finance/procurements/$procurementId'
+    | '/status/$targetType/$targetId'
     | '/stay/pools/$poolId'
     | '/staff/allotments'
     | '/hub/venues/$venueId'
@@ -297,6 +309,7 @@ export interface FileRouteTypes {
     | '/_authenticated/transport/'
     | '/_authenticated/finance/bills/$billId'
     | '/_authenticated/finance/procurements/$procurementId'
+    | '/_authenticated/status/$targetType/$targetId'
     | '/_authenticated/stay/pools/$poolId'
     | '/_authenticated/staff/allotments/'
     | '/_authenticated/hub/venues/$venueId/'
@@ -445,6 +458,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStaffAllotmentsIndexRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/status/$targetType/$targetId': {
+      id: '/_authenticated/status/$targetType/$targetId'
+      path: '/status/$targetType/$targetId'
+      fullPath: '/status/$targetType/$targetId'
+      preLoaderRoute: typeof AuthenticatedStatusTargetTypeTargetIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/stay/pools/$poolId': {
       id: '/_authenticated/stay/pools/$poolId'
       path: '/stay/pools/$poolId'
@@ -489,6 +509,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedTransportIndexRoute: typeof AuthenticatedTransportIndexRoute
   AuthenticatedFinanceBillsBillIdRoute: typeof AuthenticatedFinanceBillsBillIdRoute
   AuthenticatedFinanceProcurementsProcurementIdRoute: typeof AuthenticatedFinanceProcurementsProcurementIdRoute
+  AuthenticatedStatusTargetTypeTargetIdRoute: typeof AuthenticatedStatusTargetTypeTargetIdRoute
   AuthenticatedStayPoolsPoolIdRoute: typeof AuthenticatedStayPoolsPoolIdRoute
   AuthenticatedStaffAllotmentsIndexRoute: typeof AuthenticatedStaffAllotmentsIndexRoute
   AuthenticatedHubVenuesVenueIdIndexRoute: typeof AuthenticatedHubVenuesVenueIdIndexRoute
@@ -510,6 +531,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedFinanceBillsBillIdRoute: AuthenticatedFinanceBillsBillIdRoute,
   AuthenticatedFinanceProcurementsProcurementIdRoute:
     AuthenticatedFinanceProcurementsProcurementIdRoute,
+  AuthenticatedStatusTargetTypeTargetIdRoute:
+    AuthenticatedStatusTargetTypeTargetIdRoute,
   AuthenticatedStayPoolsPoolIdRoute: AuthenticatedStayPoolsPoolIdRoute,
   AuthenticatedStaffAllotmentsIndexRoute:
     AuthenticatedStaffAllotmentsIndexRoute,

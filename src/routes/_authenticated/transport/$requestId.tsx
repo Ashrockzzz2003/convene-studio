@@ -21,6 +21,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusRail, ToneDot } from "@/components/desk/kit";
+import { StatusLinkButton } from "@/components/status/status-link";
 import {
   DriverCard,
   Journey,
@@ -52,7 +53,12 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { canTransportAllot, canTransportRequest, needsTransport } from "@/lib/access";
+import {
+  canTransportAllot,
+  canTransportRequest,
+  needsTransport,
+  ORG_IDS,
+} from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
@@ -273,17 +279,27 @@ function DetailView({
             </p>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="shrink-0 rounded-full"
-          onClick={onRefresh}
-          disabled={refreshing}
-          aria-label="Refresh"
-        >
-          {refreshing ? <Spinner /> : <RotateCw />}
-        </Button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <StatusLinkButton
+            user={user}
+            orgId={request.org_id ?? ORG_IDS.transport}
+            targetType="transport_request"
+            targetId={request.id}
+            title={request.guest_name}
+            compact
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            onClick={onRefresh}
+            disabled={refreshing}
+            aria-label="Refresh"
+          >
+            {refreshing ? <Spinner /> : <RotateCw />}
+          </Button>
+        </div>
       </header>
 
       {request.notes ? (

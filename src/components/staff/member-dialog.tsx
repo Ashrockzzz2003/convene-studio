@@ -40,6 +40,7 @@ import {
   type StaffRole,
   type StaffUser,
 } from "@/lib/staff/types";
+import { STAFF_DEMO_PASSWORD } from "@/lib/staff/credentials";
 import { cn } from "cn";
 
 export function StaffMemberDialog({
@@ -51,7 +52,12 @@ export function StaffMemberDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing: StaffUser | null;
-  onProvisioned: (name: string, password: string) => void;
+  onProvisioned: (info: {
+    name: string;
+    email: string;
+    password: string;
+    demo: boolean;
+  }) => void;
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange}>
@@ -65,7 +71,12 @@ function StaffMemberForm({
   onProvisioned,
 }: {
   editing: StaffUser | null;
-  onProvisioned: (name: string, password: string) => void;
+  onProvisioned: (info: {
+    name: string;
+    email: string;
+    password: string;
+    demo: boolean;
+  }) => void;
 }) {
   const { done } = useFormDialog();
   const session = useSession();
@@ -90,6 +101,7 @@ function StaffMemberForm({
       phone: z.string().max(40),
       category: z.enum(STAFF_CATEGORIES),
       isGeneralAdmin: z.boolean(),
+      demoPassword: z.boolean(),
       memberships: z.array(
         z.object({
           orgSlug: z.string(),
@@ -116,6 +128,7 @@ function StaffMemberForm({
       phone: editing?.phone ?? "",
       category: editing ? staffCategory(editing) : "other",
       isGeneralAdmin: editing?.is_general_admin ?? false,
+      demoPassword: true,
       memberships: editing ? membershipsOf(editing) : [],
     },
   });
@@ -171,7 +184,7 @@ function StaffMemberForm({
         description={
           editing
             ? "Update details and org memberships."
-            : "Creates a Convene account. Share the one-time password yourself — it isn’t emailed."
+            : "Creates a Convene account. Share the password yourself — it isn’t emailed."
         }
         dirty={form.formState.isDirty}
         pending={create.isPending || update.isPending}
@@ -197,12 +210,18 @@ function StaffMemberForm({
                 phone: values.phone.trim() || null,
                 type: values.category,
                 isGeneralAdmin: values.isGeneralAdmin,
+                demoPassword: values.demoPassword,
                 memberships: values.memberships,
               });
               toast.success("Created");
               done();
               if (result.provisionalPassword) {
-                onProvisioned(result.user.name || result.user.email, result.provisionalPassword);
+                onProvisioned({
+                  name: result.user.name || result.user.email,
+                  email: result.user.email,
+                  password: result.provisionalPassword,
+                  demo: !!result.user.demo_password || values.demoPassword,
+                });
               }
             }
           } catch (error) {
@@ -299,6 +318,26 @@ function StaffMemberForm({
                       if (checked) form.clearErrors("memberships");
                     }}
                   />
+                </label>
+              )}
+            />
+          ) : null}
+
+          {!editing ? (
+            <Controller
+              control={form.control}
+              name="demoPassword"
+              render={({ field }) => (
+                <label className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3">
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">Demo password</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Sets login to the shared password{" "}
+                      <span className="font-mono text-foreground">{STAFF_DEMO_PASSWORD}</span>
+                      {" "}so you can copy or email it later.
+                    </span>
+                  </span>
+                  <Switch checked={field.value} onCheckedChange={field.onChange} />
                 </label>
               )}
             />

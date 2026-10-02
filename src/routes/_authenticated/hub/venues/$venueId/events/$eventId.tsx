@@ -23,6 +23,7 @@ import { AttendeesPanel } from "@/components/events/attendees-panel";
 import { EventDateTile, PhaseBadge } from "@/components/events/event-bits";
 import { EventFormDialog } from "@/components/events/event-form-dialog";
 import { SpeakersPanel } from "@/components/events/speakers-panel";
+import { StatusLinkButton } from "@/components/status/status-link";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -172,6 +173,13 @@ function EventView({ user, event }: { user: User; event: ConveneEvent }) {
         </div>
 
         <div className="flex shrink-0 flex-wrap gap-2">
+          <StatusLinkButton
+            user={user}
+            orgId={event.org_id}
+            targetType="event"
+            targetId={event.id}
+            title={event.name}
+          />
           {can(user, "staff.read", event.org_id) ? (
             <Button
               variant="outline"
@@ -252,15 +260,20 @@ function EventView({ user, event }: { user: User; event: ConveneEvent }) {
       </header>
 
       {event.latest_status?.message ? (
-        <div className="flex items-start gap-3 rounded-2xl border bg-info/60 p-4 text-sm">
+        <Link
+          to="/status/$targetType/$targetId"
+          params={{ targetType: "event", targetId: event.id }}
+          search={{ orgId: event.org_id, title: event.name }}
+          className="flex items-start gap-3 rounded-2xl border bg-info/60 p-4 text-sm transition-colors hover:bg-info/80"
+        >
           <Info className="mt-0.5 size-4 shrink-0 text-info-foreground" />
           <div className="flex-1">
             <p className="text-foreground">{event.latest_status.message}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Latest status · {formatRelative(event.latest_status.created_at)}
+              Latest status · {formatRelative(event.latest_status.created_at)} · View timeline
             </p>
           </div>
-        </div>
+        </Link>
       ) : null}
 
       <div className="grid grid-cols-3 gap-3 max-sm:hidden">

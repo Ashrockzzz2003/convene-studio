@@ -34,6 +34,7 @@ const person = (overrides: Partial<StaffUser> = {}): StaffUser => ({
   email: "hall.admin@example.com",
   type: "college",
   is_general_admin: false,
+  demo_password: false,
   orgs: [{ org_id: "org1", org_slug: "hall", role: "admin", member_id: "m1" }],
   ...overrides,
 });

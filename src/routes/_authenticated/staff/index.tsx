@@ -12,6 +12,7 @@ import {
   type Tone,
 } from "@/components/desk/kit";
 import { StaffMemberDialog } from "@/components/staff/member-dialog";
+import { DemoPasswordActions } from "@/components/staff/demo-password-actions";
 import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -80,7 +81,12 @@ function StaffDirectory({ user }: { user: User }) {
   const [query, setQuery] = useState(search.q ?? "");
   const [editing, setEditing] = useState<StaffUser | null>(null);
   const [creating, setCreating] = useState(false);
-  const [provision, setProvision] = useState<{ name: string; password: string } | null>(null);
+  const [provision, setProvision] = useState<{
+    name: string;
+    email: string;
+    password: string;
+    demo: boolean;
+  } | null>(null);
 
   const writeQuery = useDebouncedCallback(
     (value: string) => {
@@ -317,7 +323,7 @@ function StaffDirectory({ user }: { user: User }) {
               if (!open) setEditing(null);
             }}
             editing={editing}
-            onProvisioned={(name, password) => setProvision({ name, password })}
+            onProvisioned={(info) => setProvision(info)}
           />
           <button
             type="button"
@@ -342,6 +348,8 @@ function StaffDirectory({ user }: { user: User }) {
         }}
         guestName={provision?.name ?? ""}
         password={provision?.password ?? ""}
+        email={provision?.email}
+        demo={provision?.demo}
       />
       </div>
     </div>
@@ -414,6 +422,11 @@ function PersonCard({
           <span className="text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
             {categoryLabel(category)}
           </span>
+          {person.demo_password ? (
+            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[0.65rem] font-medium tracking-wide text-amber-900 uppercase dark:text-amber-200">
+              Demo login
+            </span>
+          ) : null}
         </div>
         <p className="truncate text-sm text-muted-foreground">{person.email}</p>
         <p className="mt-0.5 truncate text-xs text-muted-foreground/80">
@@ -428,23 +441,30 @@ function PersonCard({
   );
 
   return (
-    <div className="flex items-stretch gap-1 rounded-2xl border bg-card">
-      <Link
-        to="/staff/$userId"
-        params={{ userId: person.id }}
-        search={orgFilter ? { org: orgFilter } : {}}
-        className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
-      >
-        {body}
-      </Link>
-      {canWrite ? (
-        <button
-          type="button"
-          onClick={onEdit}
-          className="shrink-0 rounded-r-2xl px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+    <div className="flex flex-col rounded-2xl border bg-card">
+      <div className="flex items-stretch gap-1">
+        <Link
+          to="/staff/$userId"
+          params={{ userId: person.id }}
+          search={orgFilter ? { org: orgFilter } : {}}
+          className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
         >
-          Edit
-        </button>
+          {body}
+        </Link>
+        {canWrite ? (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="shrink-0 rounded-r-2xl px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+          >
+            Edit
+          </button>
+        ) : null}
+      </div>
+      {canWrite && person.demo_password ? (
+        <div className="border-t border-amber-500/20 bg-amber-500/5 px-4 py-2.5">
+          <DemoPasswordActions person={person} compact />
+        </div>
       ) : null}
     </div>
   );

@@ -49,6 +49,8 @@ export const staffUserSchema = z
     category: z.string().nullish(),
     state: z.string().nullish(),
     is_general_admin: z.boolean().default(false),
+    /** True when provisioned (or reset) via temporary shared demo password. */
+    demo_password: z.boolean().default(false),
     orgs: z.array(staffOrgSchema).default([]),
     provisional_password: z.string().nullish(),
     created_at: z.string().nullish(),
@@ -81,6 +83,8 @@ export type StaffCreateDraft = {
   phone?: string | null;
   type?: StaffCategory;
   isGeneralAdmin?: boolean;
+  /** When true, API sets password to the shared demo value and returns it once. */
+  demoPassword?: boolean;
   memberships: StaffMembershipDraft[];
 };
 

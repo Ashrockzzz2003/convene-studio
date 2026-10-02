@@ -14,6 +14,7 @@ import { z } from "zod";
 import { SectionLabel, StatusRail, ToneDot } from "@/components/desk/kit";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { CreateAllotmentDialog, EditAllotmentDialog } from "@/components/staff/allotment-dialog";
+import { DemoPasswordActions } from "@/components/staff/demo-password-actions";
 import { StaffMemberDialog } from "@/components/staff/member-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -207,6 +208,11 @@ function PersonView({
               {person.name || "Unnamed"}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{person.email}</p>
+            {person.demo_password ? (
+              <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">
+                Demo login account
+              </p>
+            ) : null}
           </div>
           <Button
             type="button"
@@ -233,6 +239,8 @@ function PersonView({
             ))}
           </ul>
         ) : null}
+
+        {canWrite && person.demo_password ? <DemoPasswordActions person={person} /> : null}
 
         {canWrite ? (
           <div className="flex flex-wrap gap-2">
@@ -329,7 +337,7 @@ function PersonView({
           open={editingPerson}
           onOpenChange={setEditingPerson}
           editing={person}
-          onProvisioned={(_name, _password) => undefined}
+          onProvisioned={() => undefined}
         />
       ) : null}
 

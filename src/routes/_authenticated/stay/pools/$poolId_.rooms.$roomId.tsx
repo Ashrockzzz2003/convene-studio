@@ -3,6 +3,7 @@ import { ArrowLeft, Pencil, RotateCw, ShieldAlert, Trash2, UserMinus } from "luc
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, SectionLabel, StatusRail, StickyActions } from "@/components/desk/kit";
+import { StatusLinkButton } from "@/components/status/status-link";
 import { BedStrip } from "@/components/stay/bits";
 import { AssignGuestDialog, RoomFormDialog } from "@/components/stay/dialogs";
 import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
@@ -17,7 +18,7 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { canStayAllot, canStayRoomWrite, needsStay } from "@/lib/access";
+import { canStayAllot, canStayRoomWrite, needsStay, ORG_IDS } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
@@ -93,6 +94,7 @@ function RoomDetailPage() {
           <RoomView
             user={user}
             poolId={poolId}
+            poolOrgId={poolQuery.data?.org_id}
             room={roomQuery.data}
             refreshing={roomQuery.isFetching}
             onRefresh={() => roomQuery.refetch()}
@@ -106,12 +108,14 @@ function RoomDetailPage() {
 function RoomView({
   user,
   poolId,
+  poolOrgId,
   room,
   refreshing,
   onRefresh,
 }: {
   user: User;
   poolId: string;
+  poolOrgId?: string;
   room: Room;
   refreshing: boolean;
   onRefresh: () => void;
@@ -143,17 +147,27 @@ function RoomView({
               </p>
               <h1 className="font-heading text-3xl tracking-tight sm:text-4xl">{room.number}</h1>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="shrink-0 rounded-full"
-              onClick={onRefresh}
-              disabled={refreshing}
-              aria-label="Refresh"
-            >
-              {refreshing ? <Spinner /> : <RotateCw />}
-            </Button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <StatusLinkButton
+                user={user}
+                orgId={poolOrgId ?? ORG_IDS.accommodation}
+                targetType="accommodation_room"
+                targetId={room.id}
+                title={`Room ${room.number}`}
+                compact
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={onRefresh}
+                disabled={refreshing}
+                aria-label="Refresh"
+              >
+                {refreshing ? <Spinner /> : <RotateCw />}
+              </Button>
+            </div>
           </div>
 
           <div className="flex flex-col gap-3">

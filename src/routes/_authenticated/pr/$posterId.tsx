@@ -37,6 +37,7 @@ import {
   RejectPosterDialog,
   UploadArtworkDialog,
 } from "@/components/pr/dialogs";
+import { StatusLinkButton } from "@/components/status/status-link";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -57,6 +58,7 @@ import {
   isGeneral,
   isSuper,
   needsPr,
+  ORG_IDS,
 } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
@@ -319,6 +321,14 @@ function DetailView({
               ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
+              <StatusLinkButton
+                user={user}
+                orgId={ORG_IDS.pr}
+                targetType="poster"
+                targetId={poster.id}
+                title={poster.title}
+                compact
+              />
               {canWrite && canEditPoster(poster.status) ? (
                 <Button
                   type="button"

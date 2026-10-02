@@ -3,6 +3,7 @@ import { ArrowLeft, Pencil, Plus, RotateCw, ShieldAlert, Trash2 } from "lucide-r
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, SectionLabel, StatusRail } from "@/components/desk/kit";
+import { StatusLinkButton } from "@/components/status/status-link";
 import { PoolOccupancyRow, RoomOccupancyRow } from "@/components/stay/bits";
 import { PoolFormDialog, RoomFormDialog } from "@/components/stay/dialogs";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { canStayPoolWrite, canStayRoomWrite, needsStay } from "@/lib/access";
+import { canStayPoolWrite, canStayRoomWrite, needsStay, ORG_IDS } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
@@ -134,6 +135,14 @@ function PoolView({
           <div className="flex items-start justify-between gap-3">
             <PoolOccupancyRow pool={pool} className="min-w-0 flex-1" />
             <div className="flex shrink-0 items-center gap-0.5">
+              <StatusLinkButton
+                user={user}
+                orgId={pool.org_id ?? ORG_IDS.accommodation}
+                targetType="accommodation_pool"
+                targetId={pool.id}
+                title={pool.name}
+                compact
+              />
               {canWritePool ? (
                 <>
                   <Button

@@ -67,6 +67,8 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
   const memberships = uniqueMemberships(draft.memberships);
   const type = toApiStaffType(draft.type ?? "other");
 
+  const demoPassword = !!draft.demoPassword;
+
   if (draft.isGeneralAdmin && memberships.length === 0) {
     const user = await apiRequest("/staff", {
       method: "POST",
@@ -78,6 +80,7 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
         org_ids: null,
         org_role: null,
         is_general_admin: true,
+        demo_password: demoPassword,
       },
       schema: staffUserSchema,
     });
@@ -107,6 +110,7 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
         org_ids: orgIds,
         org_role: role,
         is_general_admin: !!draft.isGeneralAdmin && first,
+        demo_password: demoPassword,
       },
       schema: staffUserSchema,
     });
@@ -217,6 +221,7 @@ const mock = {
         type: "college",
         state: "active",
         is_general_admin: false,
+        demo_password: false,
         orgs: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "admin" }],
         created_at: now(),
         updated_at: now(),
@@ -229,6 +234,7 @@ const mock = {
         type: "college",
         state: "active",
         is_general_admin: false,
+        demo_password: false,
         orgs: [{ org_id: ORG_IDS.finance, org_slug: "finance", role: "admin" }],
         created_at: now(),
         updated_at: now(),
@@ -241,6 +247,7 @@ const mock = {
         type: "other",
         state: "active",
         is_general_admin: true,
+        demo_password: false,
         orgs: [],
         created_at: now(),
         updated_at: now(),
@@ -282,6 +289,7 @@ const mock = {
         serverMessage: "A staff member with this email already exists.",
       });
     }
+    const demoPassword = !!draft.demoPassword;
     const user: StaffUser = {
       id: crypto.randomUUID(),
       name: draft.name.trim(),
@@ -290,6 +298,7 @@ const mock = {
       type: draft.type ?? "other",
       state: "active",
       is_general_admin: !!draft.isGeneralAdmin,
+      demo_password: demoPassword,
       orgs: draft.memberships.map((m) => ({
         org_id: m.orgId,
         org_slug: m.orgSlug as OrgSlug,
@@ -299,7 +308,10 @@ const mock = {
       updated_at: now(),
     };
     this.save([...users, user]);
-    return { user, provisionalPassword: "mock-staff-pass" };
+    return {
+      user,
+      provisionalPassword: demoPassword ? "acmamrita" : "mock-staff-pass",
+    };
   },
   async update(id: string, draft: StaffUpdateDraft) {
     await wait();

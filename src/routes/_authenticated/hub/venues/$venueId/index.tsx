@@ -258,7 +258,8 @@ interface Door {
   label: string;
   blurb: string;
   icon: LucideIcon;
-  to?: "/pr" | "/finance" | "/staff/allotments";
+  to?: "/pr" | "/finance" | "/staff/allotments" | "/status/$targetType/$targetId";
+  params?: { targetType: string; targetId: string };
   search?: Record<string, string>;
 }
 
@@ -289,6 +290,9 @@ function GoTo({ user, venue }: { user: User; venue: Venue }) {
             label: "Status",
             blurb: "Notes and updates as the day unfolds",
             icon: Activity,
+            to: "/status/$targetType/$targetId" as const,
+            params: { targetType: "venue", targetId: venue.id },
+            search: { orgId: org, title: venue.name },
           },
         ]
       : []),
@@ -330,11 +334,12 @@ function GoTo({ user, venue }: { user: User; venue: Venue }) {
         ) : null}
       </div>
       <ul className="grid gap-3 sm:grid-cols-2">
-        {doors.map(({ key, label, blurb, icon: Icon, to, search }) => (
+        {doors.map(({ key, label, blurb, icon: Icon, to, params, search }) => (
           <li key={key}>
             {to ? (
               <Link
                 to={to}
+                params={params}
                 search={search}
                 className="flex items-start gap-4 rounded-2xl border bg-card p-4 text-card-foreground transition-colors hover:bg-muted/40"
               >
