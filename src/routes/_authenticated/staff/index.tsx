@@ -441,7 +441,7 @@ function PersonCard({
   );
 
   return (
-    <div className="flex flex-col rounded-2xl border bg-card">
+    <div className="flex flex-col overflow-hidden rounded-2xl border bg-card">
       <div className="flex items-stretch gap-1">
         <Link
           to="/staff/$userId"
@@ -455,7 +455,7 @@ function PersonCard({
           <button
             type="button"
             onClick={onEdit}
-            className="shrink-0 rounded-r-2xl px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+            className="shrink-0 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
           >
             Edit
           </button>
