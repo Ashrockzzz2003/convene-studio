@@ -13,6 +13,59 @@ import { cn } from "cn";
 
 const GUEST_LOCATIONS = OFF_CAMPUS_LOCATIONS;
 
+const LOCATION_HINT: Record<LegLocation, string> = {
+  AIRPORT: "Flight arrival or departure",
+  RAILWAY_STATION: "Train station",
+  GOOGLE_MAPS_URL: "Paste a custom pin",
+  AB3_FRONT_DESK: "Academic Block 3",
+  AB2_FRONT_DESK: "Academic Block 2",
+};
+
+const CAMPUS_HINT: Record<CampusLocation, string> = {
+  COLLEGE: "Main campus gate",
+  AB3_FRONT_DESK: "Academic Block 3",
+  AB2_FRONT_DESK: "Academic Block 2",
+};
+
+function ChoiceCard({
+  selected,
+  title,
+  hint,
+  onSelect,
+}: {
+  selected: boolean;
+  title: string;
+  hint?: string;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn(
+        "flex min-h-14 flex-col items-start gap-0.5 rounded-2xl border px-3.5 py-3 text-left transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        selected
+          ? "border-primary bg-primary/10 text-foreground shadow-[inset_0_0_0_1px] shadow-primary"
+          : "border-border bg-background hover:bg-muted/60",
+      )}
+    >
+      <span className="text-sm font-medium leading-tight">{title}</span>
+      {hint ? (
+        <span
+          className={cn(
+            "text-xs leading-snug",
+            selected ? "text-foreground/70" : "text-muted-foreground",
+          )}
+        >
+          {hint}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
 export function LocationChips<T extends FieldValues>({
   control,
   name,
@@ -36,21 +89,15 @@ export function LocationChips<T extends FieldValues>({
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid || undefined}>
           <FieldLabel>{label}</FieldLabel>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {options.map((option) => (
-              <button
+              <ChoiceCard
                 key={option}
-                type="button"
-                onClick={() => field.onChange(option)}
-                className={cn(
-                  "rounded-full border px-3 py-1.5 text-sm transition-colors",
-                  field.value === option
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background hover:bg-muted",
-                )}
-              >
-                {locationLabel(option)}
-              </button>
+                selected={field.value === option}
+                title={locationLabel(option)}
+                hint={LOCATION_HINT[option]}
+                onSelect={() => field.onChange(option)}
+              />
             ))}
           </div>
           <FieldError errors={[fieldState.error]} />
@@ -76,27 +123,67 @@ export function CampusChips<T extends FieldValues>({
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid || undefined}>
           <FieldLabel>{label}</FieldLabel>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {CAMPUS_LOCATIONS.map((option: CampusLocation) => (
-              <button
+              <ChoiceCard
                 key={option}
-                type="button"
-                onClick={() => field.onChange(option)}
-                className={cn(
-                  "rounded-full border px-3 py-1.5 text-sm transition-colors",
-                  field.value === option
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background hover:bg-muted",
-                )}
-              >
-                {campusLabel(option)}
-              </button>
+                selected={field.value === option}
+                title={campusLabel(option)}
+                hint={CAMPUS_HINT[option]}
+                onSelect={() => field.onChange(option)}
+              />
             ))}
           </div>
           <FieldError errors={[fieldState.error]} />
         </Field>
       )}
     />
+  );
+}
+
+export function TripTypeCards({
+  value,
+  onChange,
+  error,
+}: {
+  value: "pickup" | "drop" | "both" | null;
+  onChange: (next: "pickup" | "drop" | "both") => void;
+  error?: string;
+}) {
+  const options = [
+    {
+      id: "pickup" as const,
+      title: "Pickup",
+      hint: "Airport or station → campus",
+    },
+    {
+      id: "drop" as const,
+      title: "Drop",
+      hint: "Campus → airport or station",
+    },
+    {
+      id: "both" as const,
+      title: "Round trip",
+      hint: "Pickup and drop",
+    },
+  ];
+
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel>What do you need?</FieldLabel>
+      <div className="grid grid-cols-1 gap-2">
+        {options.map((option) => (
+          <ChoiceCard
+            key={option.id}
+            selected={value === option.id}
+            title={option.title}
+            hint={option.hint}
+            onSelect={() => onChange(option.id)}
+          />
+        ))}
+      </div>
+      {error ? <FieldError errors={[{ message: error }]} /> : null}
+    </Field>
   );
 }
 
@@ -126,7 +213,7 @@ export function DateTimeFields<T extends FieldValues>({
               key={kind}
               type="button"
               onClick={() => onChip(kind)}
-              className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground hover:bg-muted"
+              className="rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted"
             >
               {label}
             </button>
@@ -140,7 +227,7 @@ export function DateTimeFields<T extends FieldValues>({
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
               <Label htmlFor={field.name}>Date</Label>
-              <Input id={field.name} type="date" {...field} />
+              <Input id={field.name} type="date" className="h-11" {...field} />
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}
@@ -151,7 +238,7 @@ export function DateTimeFields<T extends FieldValues>({
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
               <Label htmlFor={field.name}>Time</Label>
-              <Input id={field.name} type="time" {...field} />
+              <Input id={field.name} type="time" className="h-11" {...field} />
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}
@@ -182,6 +269,7 @@ export function MapsUrlField<T extends FieldValues>({
             {...field}
             type="url"
             inputMode="url"
+            className="h-11"
             placeholder="https://maps.google.com/…"
             autoComplete="off"
           />

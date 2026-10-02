@@ -139,9 +139,14 @@ export const http = create({
 http.interceptors.request.use((config) => {
   const method = (config.method ?? "get").toLowerCase();
   if (method !== "get" && method !== "head" && method !== "delete") {
-    // The Go ContentTypeValidator rejects writes without a JSON Content-Type.
-    config.headers.set("Content-Type", "application/json");
-    config.data ??= {};
+    // Multipart uploads must keep the browser-set boundary; everything else is JSON.
+    if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+      config.headers.delete("Content-Type");
+    } else {
+      // The Go ContentTypeValidator rejects writes without a JSON Content-Type.
+      config.headers.set("Content-Type", "application/json");
+      config.data ??= {};
+    }
   }
   return config;
 });

@@ -1,6 +1,7 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Check, FileText, RotateCw, Send, ShieldAlert, Trash2, X } from "lucide-react";
 import { useState } from "react";
+import { z } from "zod";
 import { toast } from "sonner";
 import { ConfirmDialog, StatusRail, StickyActions, ToneDot } from "@/components/desk/kit";
 import { RejectDialog } from "@/components/finance/action-dialogs";
@@ -19,6 +20,9 @@ import { Spinner } from "@/components/ui/spinner";
 import {
   canActOnFinanceReview,
   canBillWrite,
+  canRejectFinance,
+  isGeneral,
+  isSuper,
   needsFinance,
   skipsVerticalReview,
 } from "@/lib/access";
@@ -40,10 +44,18 @@ import {
   verticalLabel,
 } from "@/lib/finance/sections";
 import type { Bill } from "@/lib/finance/types";
+import { placeSearch } from "@/lib/hub-nav";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
 
+const searchSchema = z.object({
+  tab: z.enum(["procurements", "bills"]).optional().catch(undefined),
+  venueId: z.string().optional().catch(undefined),
+  eventId: z.string().optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/_authenticated/finance/bills/$billId")({
+  validateSearch: searchSchema,
   beforeLoad: ({ context }) => {
     if (!needsFinance(context.user)) throw redirect({ to: "/home", replace: true });
   },
@@ -52,12 +64,18 @@ export const Route = createFileRoute("/_authenticated/finance/bills/$billId")({
 
 function BillDetailPage() {
   const { billId } = Route.useParams();
+  const search = Route.useSearch();
   const user = useSession();
   const billQuery = useBill(billId);
   const parentQuery = useProcurement(billQuery.data?.procurement_id ?? "", !!billQuery.data);
   useDocumentTitle(billQuery.data?.file_name ?? "Bill");
 
   if (!user) return null;
+
+  const place = placeSearch({
+    venueId: search.venueId ?? parentQuery.data?.venue_id,
+    eventId: search.eventId ?? parentQuery.data?.event_id,
+  });
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
@@ -66,6 +84,7 @@ function BillDetailPage() {
           <Link
             to="/finance/procurements/$procurementId"
             params={{ procurementId: billQuery.data.procurement_id }}
+            search={place}
             className="inline-flex min-w-0 items-center gap-1.5 hover:text-foreground"
           >
             <ArrowLeft className="size-4 shrink-0" />
@@ -74,7 +93,7 @@ function BillDetailPage() {
         ) : (
           <Link
             to="/finance"
-            search={{ tab: "bills" }}
+            search={{ tab: search.tab ?? "bills", ...place }}
             className="inline-flex items-center gap-1.5 hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
@@ -103,7 +122,11 @@ function BillDetailPage() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button variant="outline" className="rounded-full" render={<Link to="/finance" />}>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              render={<Link to="/finance" search={{ tab: "bills", ...place }} />}
+            >
               Back
             </Button>
           </EmptyContent>
@@ -115,6 +138,7 @@ function BillDetailPage() {
           parentAmount={parentQuery.data?.amount_cents}
           refreshing={billQuery.isFetching}
           onRefresh={() => billQuery.refetch()}
+          place={place}
         />
       )}
     </div>
@@ -150,16 +174,20 @@ function BillView({
   parentAmount,
   refreshing,
   onRefresh,
+  place,
 }: {
   user: User;
   bill: Bill;
   parentAmount?: number | null;
   refreshing: boolean;
   onRefresh: () => void;
+  place: { venueId?: string; eventId?: string };
 }) {
   const navigate = useNavigate();
   const canWrite = canBillWrite(user);
   const canApprove = bill.status === "IN_REVIEW" && canActOnFinanceReview(user, bill.reviewers);
+  const canReject = canRejectFinance(user, bill);
+  const approveGlobally = canApprove && (isSuper(user) || isGeneral(user));
   const submit = useSubmitBill(bill.id);
   const approve = useApproveBill(bill.id);
   const remove = useDeleteBill(bill.id, bill.procurement_id);
@@ -315,31 +343,33 @@ function BillView({
           ) : null}
 
           {canApprove ? (
-            <>
-              <Button
-                type="button"
-                className="rounded-full"
-                disabled={approve.isPending}
-                onClick={() =>
-                  approve.mutate(undefined, {
-                    onSuccess: () => toast.success("Bill approved"),
-                    onError: () => toast.error("Couldn't approve"),
-                  })
-                }
-              >
-                <Check data-icon="inline-start" />
-                Approve bill
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-full"
-                onClick={() => setRejectOpen(true)}
-              >
-                <X data-icon="inline-start" />
-                Reject
-              </Button>
-            </>
+            <Button
+              type="button"
+              className="rounded-full"
+              disabled={approve.isPending}
+              onClick={() =>
+                approve.mutate(undefined, {
+                  onSuccess: () =>
+                    toast.success(approveGlobally ? "Approved globally" : "Bill approved"),
+                  onError: () => toast.error("Couldn't approve"),
+                })
+              }
+            >
+              <Check data-icon="inline-start" />
+              {approveGlobally ? "Approve globally" : "Approve bill"}
+            </Button>
+          ) : null}
+
+          {canReject ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full"
+              onClick={() => setRejectOpen(true)}
+            >
+              <X data-icon="inline-start" />
+              Reject
+            </Button>
           ) : null}
 
           {!hasPrimary && bill.status === "IN_REVIEW" ? (
@@ -349,11 +379,20 @@ function BillView({
             </p>
           ) : null}
 
-          {bill.status === "APPROVED" ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <ToneDot tone="success" />
-              Bill fully approved
-            </p>
+          {canWrite && (bill.status === "APPROVED" || bill.status === "REJECTED") ? (
+            <Button
+              variant="ghost"
+              className="rounded-full"
+              render={
+                <Link
+                  to="/finance/procurements/$procurementId"
+                  params={{ procurementId: bill.procurement_id }}
+                  search={place}
+                />
+              }
+            >
+              Upload another bill
+            </Button>
           ) : null}
       </StickyActions>
 

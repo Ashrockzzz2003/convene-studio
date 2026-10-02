@@ -1,8 +1,11 @@
 import { useDebouncedCallback } from "@tanstack/react-pacer";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
-import { FileText, Plus, Receipt, RotateCw, SearchX, ShieldAlert } from "lucide-react";
+import { FileText, Plus, Receipt, RotateCw, SearchX, ShieldAlert, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
+import { HubBackLink } from "@/components/desk/hub-back-link";
+import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import {
   SearchField,
   SectionLabel,
@@ -33,6 +36,8 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
+import { getEvent } from "@/lib/events/api";
+import { eventKeys } from "@/lib/events/queries";
 import { useFinanceList } from "@/lib/finance/queries";
 import {
   flattenBills,
@@ -45,12 +50,16 @@ import {
   verticalLabel,
 } from "@/lib/finance/sections";
 import type { Bill, Procurement } from "@/lib/finance/types";
+import { placeSearch } from "@/lib/hub-nav";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { venueDetailQuery } from "@/lib/venues/queries";
 import { cn } from "cn";
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
   tab: z.enum(["procurements", "bills"]).optional().catch(undefined),
+  venueId: z.string().optional().catch(undefined),
+  eventId: z.string().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authenticated/finance/")({
@@ -78,6 +87,21 @@ function FinanceQueue({ user }: { user: User }) {
   const [query, setQuery] = useState(search.q ?? "");
   const [creating, setCreating] = useState(false);
 
+  const venueQuery = useQuery({
+    ...venueDetailQuery(search.venueId ?? ""),
+    enabled: !!search.venueId && !search.eventId,
+  });
+  const eventQuery = useQuery({
+    queryKey: eventKeys.detail(search.eventId ?? ""),
+    queryFn: ({ signal }) => getEvent(search.eventId!, signal),
+    enabled: !!search.eventId,
+  });
+  const filterLabel = search.eventId
+    ? eventQuery.data?.name || "this event"
+    : search.venueId
+      ? venueQuery.data?.name || "this venue"
+      : null;
+
   const writeQuery = useDebouncedCallback(
     (value: string) => {
       if (!router.state.location.pathname.startsWith("/finance")) return;
@@ -89,11 +113,21 @@ function FinanceQueue({ user }: { user: User }) {
   const canAct = (reviewers: Procurement["reviewers"]) =>
     canActOnFinanceReview(user, reviewers);
 
+  const placeFiltered = useMemo(() => {
+    if (search.eventId) {
+      return procurements.filter((p) => p.event_id === search.eventId);
+    }
+    if (search.venueId) {
+      return procurements.filter((p) => p.venue_id === search.venueId);
+    }
+    return procurements;
+  }, [procurements, search.venueId, search.eventId]);
+
   const filteredProcurements = useMemo(
-    () => procurements.filter((p) => matchesProcurement(p, search.q ?? "")),
-    [procurements, search.q],
+    () => placeFiltered.filter((p) => matchesProcurement(p, search.q ?? "")),
+    [placeFiltered, search.q],
   );
-  const bills = useMemo(() => flattenBills(procurements), [procurements]);
+  const bills = useMemo(() => flattenBills(placeFiltered), [placeFiltered]);
   const filteredBills = useMemo(
     () => bills.filter((b) => matchesBill(b, search.q ?? "", b.parent)),
     [bills, search.q],
@@ -106,8 +140,8 @@ function FinanceQueue({ user }: { user: User }) {
   const billsYours = filteredBills.filter(needsYou);
   const billGroups = groupByStatus(filteredBills.filter((b) => !needsYou(b)));
 
-  const inReview = procurements.filter((p) => p.status === "IN_REVIEW");
-  const approved = procurements.filter((p) => p.status === "APPROVED");
+  const inReview = placeFiltered.filter((p) => p.status === "IN_REVIEW");
+  const approved = placeFiltered.filter((p) => p.status === "APPROVED");
   const tiles: StatTile[] = [
     {
       id: "yours",
@@ -136,35 +170,71 @@ function FinanceQueue({ user }: { user: User }) {
   ];
 
   const forbidden = error instanceof ApiError && error.failure === "forbidden";
+  const place = {
+    venueId: search.venueId ?? eventQuery.data?.venue_id,
+    eventId: search.eventId,
+  };
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6 lg:py-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-3xl tracking-tight">Finance</h1>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-full"
-            onClick={() => refetch()}
-            disabled={isFetching}
-            aria-label="Refresh"
-          >
-            {isFetching ? <Spinner /> : <RotateCw />}
-          </Button>
-          {canWrite ? (
+    <div className="relative min-h-[100dvh]">
+      <DeskAtmosphere accent="finance" />
+      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6 lg:py-10">
+      <div className="flex flex-col gap-3">
+        <HubBackLink
+          venueId={search.venueId ?? eventQuery.data?.venue_id}
+          eventId={search.eventId}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <DeskEyebrow accent="finance">Finance</DeskEyebrow>
+            <h1 className="font-heading text-3xl tracking-tight">Spend</h1>
+          </div>
+          <div className="flex items-center gap-2">
             <Button
               type="button"
-              className="hidden rounded-full lg:inline-flex"
-              onClick={() => setCreating(true)}
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              aria-label="Refresh"
             >
-              <Plus data-icon="inline-start" />
-              New
+              {isFetching ? <Spinner /> : <RotateCw />}
             </Button>
-          ) : null}
+            {canWrite ? (
+              <Button
+                type="button"
+                className="hidden rounded-full lg:inline-flex"
+                onClick={() => setCreating(true)}
+              >
+                <Plus data-icon="inline-start" />
+                New
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
+
+      {filterLabel ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border bg-card/80 px-3 py-1 text-xs">
+            Showing spend for <span className="font-medium">{filterLabel}</span>
+            <button
+              type="button"
+              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label="Clear place filter"
+              onClick={() =>
+                navigate({
+                  search: (s) => ({ ...s, venueId: undefined, eventId: undefined }),
+                  replace: true,
+                })
+              }
+            >
+              <X className="size-3.5" />
+            </button>
+          </span>
+        </div>
+      ) : null}
 
       {isPending ? (
         <div className="grid grid-cols-3 gap-2">
@@ -252,13 +322,14 @@ function FinanceQueue({ user }: { user: User }) {
             searching={!!search.q}
             canWrite={canWrite}
             onCreate={() => setCreating(true)}
+            placeLabel={filterLabel}
           />
         ) : (
           <div className="flex flex-col gap-5">
             {yourReview.length > 0 ? (
               <QueueSection id="yours" title="Your turn" tone="attention" count={yourReview.length}>
                 {yourReview.map((item) => (
-                  <ProcurementCard key={item.id} item={item} needsReview />
+                  <ProcurementCard key={item.id} item={item} needsReview place={place} />
                 ))}
               </QueueSection>
             ) : null}
@@ -271,7 +342,7 @@ function FinanceQueue({ user }: { user: User }) {
                 count={group.items.length}
               >
                 {group.items.map((item) => (
-                  <ProcurementCard key={item.id} item={item} needsReview={false} />
+                  <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
                 ))}
               </QueueSection>
             ))}
@@ -294,7 +365,7 @@ function FinanceQueue({ user }: { user: User }) {
           {billsYours.length > 0 ? (
             <QueueSection id="bills-yours" title="Your turn" tone="attention" count={billsYours.length}>
               {billsYours.map((item) => (
-                <BillCard key={item.id} bill={item} parent={item.parent} needsReview />
+                <BillCard key={item.id} bill={item} parent={item.parent} needsReview place={place} />
               ))}
             </QueueSection>
           ) : null}
@@ -307,7 +378,13 @@ function FinanceQueue({ user }: { user: User }) {
               count={group.items.length}
             >
               {group.items.map((item) => (
-                <BillCard key={item.id} bill={item} parent={item.parent} needsReview={false} />
+                <BillCard
+                  key={item.id}
+                  bill={item}
+                  parent={item.parent}
+                  needsReview={false}
+                  place={place}
+                />
               ))}
             </QueueSection>
           ))}
@@ -316,7 +393,12 @@ function FinanceQueue({ user }: { user: User }) {
 
       {canWrite ? (
         <>
-          <CreateProcurementDialog open={creating} onOpenChange={setCreating} />
+          <CreateProcurementDialog
+            open={creating}
+            onOpenChange={setCreating}
+            venueId={search.venueId ?? eventQuery.data?.venue_id}
+            eventId={search.eventId}
+          />
           <button
             type="button"
             onClick={() => setCreating(true)}
@@ -329,6 +411,7 @@ function FinanceQueue({ user }: { user: User }) {
           </button>
         </>
       ) : null}
+      </div>
     </div>
   );
 }
@@ -360,23 +443,32 @@ function EmptyQueue({
   searching,
   canWrite,
   onCreate,
+  placeLabel,
 }: {
   searching: boolean;
   canWrite: boolean;
   onCreate: () => void;
+  placeLabel?: string | null;
 }) {
+  const qOnly = searching && !placeLabel;
   return (
     <Empty className="rounded-3xl border bg-card">
       <EmptyHeader>
-        <EmptyMedia variant="icon">{searching ? <SearchX /> : <Receipt />}</EmptyMedia>
-        <EmptyTitle>{searching ? "No matches" : "No spend yet"}</EmptyTitle>
-        {searching || canWrite ? (
+        <EmptyMedia variant="icon">{qOnly ? <SearchX /> : <Receipt />}</EmptyMedia>
+        <EmptyTitle>
+          {placeLabel ? "No spend here yet" : qOnly ? "No matches" : "No spend yet"}
+        </EmptyTitle>
+        {qOnly || canWrite || placeLabel ? (
           <EmptyDescription>
-            {searching ? "Try another search." : "Start a draft when a desk needs approval."}
+            {placeLabel
+              ? `Nothing linked to ${placeLabel} yet.`
+              : qOnly
+                ? "Try another search."
+                : "Start a draft when a desk needs approval."}
           </EmptyDescription>
         ) : null}
       </EmptyHeader>
-      {!searching && canWrite ? (
+      {canWrite && !qOnly ? (
         <EmptyContent>
           <Button type="button" className="rounded-full" onClick={onCreate}>
             New
@@ -390,14 +482,17 @@ function EmptyQueue({
 function ProcurementCard({
   item,
   needsReview,
+  place,
 }: {
   item: Procurement;
   needsReview: boolean;
+  place: { venueId?: string; eventId?: string };
 }) {
   return (
     <Link
       to="/finance/procurements/$procurementId"
       params={{ procurementId: item.id }}
+      search={placeSearch(place)}
       className={cn(
         "relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-card py-3.5 pr-4 pl-5 transition-colors hover:bg-muted/40",
         needsReview && "border-amber-500/40 bg-amber-500/[0.04]",
@@ -424,15 +519,18 @@ function BillCard({
   bill,
   parent,
   needsReview,
+  place,
 }: {
   bill: Bill;
   parent: Procurement;
   needsReview: boolean;
+  place: { venueId?: string; eventId?: string };
 }) {
   return (
     <Link
       to="/finance/bills/$billId"
       params={{ billId: bill.id }}
+      search={{ tab: "bills", ...placeSearch(place) }}
       className={cn(
         "relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-card py-3.5 pr-4 pl-5 transition-colors hover:bg-muted/40",
         needsReview && "border-amber-500/40 bg-amber-500/[0.04]",

@@ -1,9 +1,12 @@
-import { ArrowRight, Check, ShieldCheck, X } from "lucide-react";
+import { ArrowRight, Check, Globe2, ShieldCheck, X } from "lucide-react";
 import { type Step, Stepper, type Tone } from "@/components/desk/kit";
 import {
   type ApprovalStep,
   approvalSteps,
+  findGlobalApproval,
   formatAmount,
+  globalApprovalBanner,
+  personLabel,
   verticalSkipped,
 } from "@/lib/finance/sections";
 import type { Reviewer, ReviewSummary, WorkflowStatus } from "@/lib/finance/types";
@@ -30,12 +33,26 @@ export function Amount({ cents, className }: { cents?: number | null; className?
 }
 
 function toStep(step: ApprovalStep): Step {
+  const global =
+    !!step.reason &&
+    (step.reason.toLowerCase().includes("global approval") ||
+      step.reason.toLowerCase().includes("superseded by"));
   const hint =
     step.state === "failed"
       ? (step.reason ?? step.actor)
-      : step.state === "done" || step.state === "skipped"
-        ? (step.actor ?? (step.state === "skipped" ? step.reason : undefined) ?? undefined)
-        : undefined;
+      : step.state === "done"
+        ? global
+          ? step.actor
+            ? `Global · ${step.actor}`
+            : "Global approval"
+          : step.actor
+        : step.state === "skipped"
+          ? global
+            ? step.actor
+              ? `Skipped · global · ${step.actor}`
+              : (step.reason ?? "Skipped · global")
+            : (step.actor ?? step.reason ?? undefined)
+          : undefined;
   return {
     id: step.key,
     label: step.label,
@@ -71,6 +88,7 @@ export function ReviewPipeline({
   const isPreview = !item.reviewers.some((r) => r.kind === "MANDATORY");
   const skipped = verticalSkipped(steps);
   const vertical = steps.find((s) => s.kind === "vertical");
+  const global = findGlobalApproval(item.reviewers, personLabel);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -80,7 +98,12 @@ export function ReviewPipeline({
         </p>
       ) : null}
       <Stepper steps={steps.map(toStep)} label="Approval path" />
-      {skipped ? (
+      {global ? (
+        <p className="flex items-center justify-center gap-1.5 text-xs text-emerald-800 dark:text-emerald-300">
+          <Globe2 className="size-3.5 shrink-0" />
+          {globalApprovalBanner(global)}
+        </p>
+      ) : skipped ? (
         <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
           <ShieldCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           {isPreview

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canActOnFinanceReview,
   canProcurementWrite,
+  canRejectFinance,
   needsFinance,
   ORG_IDS,
   skipsVerticalReview,
@@ -239,7 +240,11 @@ describe("activity identity", () => {
     });
     expect(feed.find((e) => e.body === "Looks good")?.author).toBe("admin@gmail.com");
     expect(feed.some((e) => e.id.startsWith("e-t2"))).toBe(false);
-    expect(feed.find((e) => e.id === "e-t1")?.author).toBe("admin@gmail.com");
+    expect(feed.find((e) => e.id === "e-t1")).toMatchObject({
+      author: "admin@gmail.com",
+      body: "Approved",
+    });
+    expect(feed.some((e) => e.detail?.includes("IN_REVIEW"))).toBe(false);
   });
 });
 
@@ -278,6 +283,14 @@ describe("finance access", () => {
 
     const skipped = [reviewer("hall", 0, "SKIPPED"), reviewer("finance", 1, "PENDING")];
     expect(canActOnFinanceReview(financeAdmin, skipped)).toBe(true);
+    expect(canRejectFinance(financeAdmin, { status: "APPROVED", reviewers: [] })).toBe(true);
+    expect(
+      canRejectFinance(financeAdmin, {
+        status: "IN_REVIEW",
+        reviewers: [reviewer("finance", 1, "PENDING")],
+      }),
+    ).toBe(true);
+    expect(canRejectFinance(hallAdmin, { status: "APPROVED", reviewers: [] })).toBe(false);
     expect(canActOnFinanceReview(hallAdmin, skipped)).toBe(false);
   });
 

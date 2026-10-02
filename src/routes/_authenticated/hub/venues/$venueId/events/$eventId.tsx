@@ -3,11 +3,13 @@ import { cn } from "cn";
 import {
   ChevronRight,
   Clock,
+  Image,
   Info,
   MapPin,
   Mic,
   MoreHorizontal,
   Pencil,
+  ReceiptText,
   RotateCw,
   SearchX,
   ShieldAlert,
@@ -49,7 +51,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { canEventWrite, canRunGate, needsHub } from "@/lib/access";
+import { can, canEventWrite, canRunGate, needsHub, slugForOrgId } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
@@ -169,37 +171,84 @@ function EventView({ user, event }: { user: User; event: ConveneEvent }) {
           ) : null}
         </div>
 
-        {writer ? (
-          <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {can(user, "staff.read", event.org_id) ? (
             <Button
               variant="outline"
               className="h-10 rounded-full px-4"
-              onClick={() => setEditing(true)}
+              render={
+                <Link
+                  to="/staff/allotments"
+                  search={{
+                    venueId: event.venue_id,
+                    eventId: event.id,
+                    ...(slugForOrgId(event.org_id) ? { org: slugForOrgId(event.org_id) } : {}),
+                  }}
+                />
+              }
             >
-              <Pencil data-icon="inline-start" />
-              Edit
+              <Users data-icon="inline-start" />
+              People
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="size-10 rounded-full"
-                    aria-label="More actions"
-                  />
-                }
+          ) : null}
+          <Button
+            variant="outline"
+            className="h-10 rounded-full px-4"
+            render={
+              <Link
+                to="/pr"
+                search={{ venueId: event.venue_id, eventId: event.id }}
+              />
+            }
+          >
+            <Image data-icon="inline-start" />
+            Posters
+          </Button>
+          <Button
+            variant="outline"
+            className="h-10 rounded-full px-4"
+            render={
+              <Link
+                to="/finance"
+                search={{ venueId: event.venue_id, eventId: event.id }}
+              />
+            }
+          >
+            <ReceiptText data-icon="inline-start" />
+            Finance
+          </Button>
+          {writer ? (
+            <>
+              <Button
+                variant="outline"
+                className="h-10 rounded-full px-4"
+                onClick={() => setEditing(true)}
               >
-                <MoreHorizontal />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
-                  <Trash2 /> Delete event
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        ) : null}
+                <Pencil data-icon="inline-start" />
+                Edit
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="size-10 rounded-full"
+                      aria-label="More actions"
+                    />
+                  }
+                >
+                  <MoreHorizontal />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
+                    <Trash2 /> Delete event
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          ) : null}
+        </div>
       </header>
 
       {event.latest_status?.message ? (

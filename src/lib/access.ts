@@ -162,9 +162,34 @@ export const canTransportRequest = (user: User) =>
 
 export const canTransportAllot = (user: User) => can(user, "transport.allot", ORG_IDS.transport);
 
-export const needsFinance = (user: User) => hasVertical(user, "finance");
+export const needsFinance = (user: User) =>
+  isSuper(user) ||
+  isGeneral(user) ||
+  hasVertical(user, "finance") ||
+  // Venue desks open Finance filtered from Hub to propose / track spend.
+  user.memberships.length > 0;
 
 export const needsStay = (user: User) => hasVertical(user, "accommodation");
+
+export const needsPr = (user: User) =>
+  isSuper(user) ||
+  isGeneral(user) ||
+  hasVertical(user, "pr") ||
+  // Venue desks can open PR filtered to their place (backend allows venue-linked create).
+  VENUE_ORGS.some((slug) => hasVertical(user, slug));
+
+export const canPosterRead = (user: User) =>
+  can(user, "poster.read", ORG_IDS.pr) ||
+  VENUE_ORGS.some((slug) => can(user, "venue.read", ORG_IDS[slug]));
+
+export const canPosterWrite = (user: User) =>
+  can(user, "poster.write", ORG_IDS.pr) ||
+  VENUE_ORGS.some((slug) => can(user, "venue.read", ORG_IDS[slug]));
+
+export const canPosterReview = (user: User) => can(user, "poster.review", ORG_IDS.pr);
+
+/** Commenting rides on write (backend has no separate poster.comment). */
+export const canPosterComment = (user: User) => canPosterWrite(user);
 
 export const canStayPoolRead = (user: User) =>
   can(user, "accommodation.pool.read", ORG_IDS.accommodation);
@@ -265,6 +290,65 @@ export function canActOnFinanceReview(
     ? ORG_IDS[current.org_slug.toLowerCase() as OrgSlug]
     : undefined;
   return !!stageOrgId && canApproveProcurement(user, stageOrgId);
+}
+
+/**
+ * PR admin (`poster.review`) or a pending optional reviewer assigned to this poster.
+ * Mirrors Android poster multi-approver rules.
+ */
+export function canActOnPosterReview(
+  user: User,
+  reviewers: Array<{
+    user_id?: string | null;
+    kind: string;
+    status: string;
+  }>,
+): boolean {
+  if (isSuper(user) || isGeneral(user)) return true;
+  if (canPosterReview(user)) return true;
+  return reviewers.some(
+    (r) => r.kind === "OPTIONAL" && r.status === "PENDING" && r.user_id === user.id,
+  );
+}
+
+/** Reject during review, or pull back an already-approved spend/bill. */
+export function canRejectFinance(
+  user: User,
+  item: {
+    status: string;
+    reviewers: Array<{
+      user_id?: string | null;
+      kind: string;
+      status: string;
+      org_slug?: string | null;
+      stage?: number | null;
+    }>;
+  },
+): boolean {
+  if (item.status === "IN_REVIEW") return canActOnFinanceReview(user, item.reviewers);
+  if (item.status === "APPROVED") {
+    return isSuper(user) || isGeneral(user) || canApproveProcurement(user, ORG_IDS.finance);
+  }
+  return false;
+}
+
+/** Reject during review, or pull back an already-approved poster. */
+export function canRejectPoster(
+  user: User,
+  poster: {
+    status: string;
+    reviewers: Array<{
+      user_id?: string | null;
+      kind: string;
+      status: string;
+    }>;
+  },
+): boolean {
+  if (poster.status === "IN_REVIEW") return canActOnPosterReview(user, poster.reviewers);
+  if (poster.status === "APPROVED") {
+    return isSuper(user) || isGeneral(user) || canPosterReview(user);
+  }
+  return false;
 }
 
 export type Desk = "hub" | "transport" | "stay" | "finance" | "pr";

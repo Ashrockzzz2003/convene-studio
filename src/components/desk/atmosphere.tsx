@@ -1,0 +1,110 @@
+import { cn } from "cn";
+
+/** Soft page wash + eyebrow colors per desk. Uses brand-adjacent hues, not one flat gray. */
+export type DeskAccent = "hub" | "transport" | "finance" | "stay" | "pr" | "staff";
+
+const ACCENT = {
+  hub: {
+    wash: "rgba(26,115,232,0.10)",
+    eyebrow: "text-sky-800/80 dark:text-sky-300/80",
+    badge: "bg-sky-900/10 text-sky-900/70 dark:bg-sky-300/15 dark:text-sky-200/80",
+  },
+  transport: {
+    wash: "rgba(26,115,232,0.12)",
+    eyebrow: "text-blue-800/80 dark:text-blue-300/80",
+    badge: "bg-blue-900/10 text-blue-900/70 dark:bg-blue-300/15 dark:text-blue-200/80",
+  },
+  finance: {
+    wash: "rgba(251,188,4,0.14)",
+    eyebrow: "text-amber-900/80 dark:text-amber-200/80",
+    badge: "bg-amber-900/10 text-amber-950/70 dark:bg-amber-300/15 dark:text-amber-100/80",
+  },
+  stay: {
+    wash: "rgba(15,118,110,0.12)",
+    eyebrow: "text-teal-800/80 dark:text-teal-300/80",
+    badge: "bg-teal-900/10 text-teal-900/70 dark:bg-teal-300/15 dark:text-teal-200/80",
+  },
+  pr: {
+    wash: "rgba(15,118,110,0.10)",
+    eyebrow: "text-teal-800/80 dark:text-teal-300/80",
+    badge: "bg-teal-900/10 text-teal-900/70 dark:bg-teal-300/15 dark:text-teal-200/80",
+  },
+  staff: {
+    wash: "rgba(52,168,83,0.11)",
+    eyebrow: "text-emerald-800/80 dark:text-emerald-300/80",
+    badge: "bg-emerald-900/10 text-emerald-900/70 dark:bg-emerald-300/15 dark:text-emerald-200/80",
+  },
+} as const;
+
+/** Full-bleed soft gradient wash behind a desk page. */
+export function DeskAtmosphere({
+  accent,
+  className,
+}: {
+  accent: DeskAccent;
+  className?: string;
+}) {
+  const { wash } = ACCENT[accent];
+  return (
+    <div
+      aria-hidden
+      className={cn("pointer-events-none absolute inset-0", className)}
+      style={{
+        background: `radial-gradient(ellipse at top, ${wash}, transparent 55%)`,
+      }}
+    />
+  );
+}
+
+/** Small “Desk” (or custom) label above the page title. */
+export function DeskEyebrow({
+  accent,
+  earlyAccess,
+  children = "Desk",
+  className,
+}: {
+  accent: DeskAccent;
+  earlyAccess?: boolean;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  const { eyebrow, badge } = ACCENT[accent];
+  return (
+    <p
+      className={cn(
+        "flex items-center gap-2 text-[0.65rem] font-medium tracking-[0.18em] uppercase",
+        eyebrow,
+        className,
+      )}
+    >
+      {children}
+      {earlyAccess ? (
+        <span
+          className={cn(
+            "rounded-full px-1.5 py-0.5 tracking-wide normal-case",
+            badge,
+          )}
+        >
+          Early access
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
+/** Soft tinted surface for cards / tiles that should feel on-brand. */
+export function accentSurface(accent: DeskAccent): string {
+  switch (accent) {
+    case "hub":
+      return "border-sky-500/15 bg-sky-500/[0.04]";
+    case "transport":
+      return "border-blue-500/15 bg-blue-500/[0.04]";
+    case "finance":
+      return "border-amber-500/20 bg-amber-500/[0.05]";
+    case "stay":
+    case "pr":
+      return "border-teal-500/15 bg-teal-500/[0.04]";
+    case "staff":
+      return "border-emerald-500/15 bg-emerald-500/[0.04]";
+  }
+}

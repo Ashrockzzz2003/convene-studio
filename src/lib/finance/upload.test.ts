@@ -53,3 +53,14 @@ describe("canAttachBill", () => {
     expect(canAttachBill("CANCELLED")).toBe(false);
   });
 });
+
+describe("canCancelProcurement", () => {
+  it("allows cancel through approved, not cancelled", async () => {
+    const { canCancelProcurement } = await import("@/lib/finance/types");
+    expect(canCancelProcurement("DRAFT")).toBe(true);
+    expect(canCancelProcurement("IN_REVIEW")).toBe(true);
+    expect(canCancelProcurement("REJECTED")).toBe(true);
+    expect(canCancelProcurement("APPROVED")).toBe(true);
+    expect(canCancelProcurement("CANCELLED")).toBe(false);
+  });
+});

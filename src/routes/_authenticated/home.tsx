@@ -9,7 +9,14 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { needsFinance, needsHub, needsStay, needsTransport, visibleDesks } from "@/lib/access";
+import {
+  needsFinance,
+  needsHub,
+  needsPr,
+  needsStay,
+  needsTransport,
+  visibleDesks,
+} from "@/lib/access";
 import { useSession } from "@/lib/auth/session";
 import { displayName, isGuest } from "@/lib/auth/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -27,6 +34,9 @@ export const Route = createFileRoute("/_authenticated/home")({
     }
     if (!isGuest(user) && needsStay(user)) {
       throw redirect({ to: "/stay", replace: true });
+    }
+    if (!isGuest(user) && needsPr(user)) {
+      throw redirect({ to: "/pr", replace: true });
     }
   },
   component: HomePage,

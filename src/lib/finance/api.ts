@@ -773,7 +773,7 @@ const mock = {
     await wait();
     const current = load().find((p) => p.id === id);
     if (!current) throw notFound();
-    if (current.status === "APPROVED") throw invalid("Approved items can't be cancelled.");
+    if (current.status === "CANCELLED") throw invalid("This spend is already cancelled.");
     return replaceProcurement({
       ...current,
       status: "CANCELLED",

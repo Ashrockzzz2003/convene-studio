@@ -1,4 +1,9 @@
 import { ORG_IDS, type OrgSlug, slugForOrgId } from "@/lib/access";
+import {
+  findGlobalApproval,
+  globalApprovalBanner,
+  isGlobalApprovalReason,
+} from "@/lib/approval-labels";
 import type {
   Bill,
   Comment,
@@ -8,6 +13,8 @@ import type {
   TimelineEvent,
   WorkflowStatus,
 } from "@/lib/finance/types";
+
+export { findGlobalApproval, globalApprovalBanner, isGlobalApprovalReason };
 
 export const PROCUREMENT_STATUS_ORDER: WorkflowStatus[] = [
   "IN_REVIEW",
@@ -208,6 +215,22 @@ export type ActivityEntry = {
   detail?: string | null;
 };
 
+function statusChangeBody(event: TimelineEvent): string {
+  const to = event.detail?.split("→").at(-1)?.trim();
+  switch (to) {
+    case "IN_REVIEW":
+      return "Sent for review";
+    case "APPROVED":
+      return "Approved";
+    case "REJECTED":
+      return "Rejected";
+    case "CANCELLED":
+      return "Cancelled";
+    default:
+      return event.message;
+  }
+}
+
 /**
  * Newest-first activity: comments and review decisions as authored notes,
  * other timeline rows as system events (with author when we can resolve one).
@@ -225,6 +248,8 @@ export function buildActivityFeed(item: {
     author: personLabel({ email: c.author_email, name: c.author_name }),
   }));
 
+  const caseGlobal = !!findGlobalApproval(item.reviewers, personLabel);
+
   for (const reviewer of item.reviewers) {
     if (!reviewer.decided_at) continue;
     if (
@@ -235,12 +260,17 @@ export function buildActivityFeed(item: {
       continue;
     }
     const desk = reviewer.org_slug ? deskName(reviewer.org_slug) : "Desk";
+    const global = isGlobalApprovalReason(reviewer.reason) || (caseGlobal && reviewer.status === "APPROVED");
     const verb =
       reviewer.status === "APPROVED"
-        ? "Approved"
+        ? global
+          ? "Global approval"
+          : "Approved"
         : reviewer.status === "REJECTED"
           ? "Rejected"
-          : "Skipped";
+          : isGlobalApprovalReason(reviewer.reason)
+            ? "Stage skipped (global)"
+            : "Skipped";
     notes.push({
       id: `d-${reviewer.stage ?? reviewer.org_slug ?? reviewer.decided_at}-${reviewer.status}`,
       kind: "note",
@@ -251,21 +281,37 @@ export function buildActivityFeed(item: {
     });
   }
 
-  const events: ActivityEntry[] = item.timeline
-    .filter((e) => e.kind !== "COMMENT_ADDED" && e.kind !== "REVIEW_RECORDED")
-    .map((e) => ({
-      id: `e-${e.id}`,
-      kind: "event" as const,
-      at: e.occurred_at,
-      body: e.message.replace(
-        /^Stage (\d+)/,
-        (match, n) => stageName(item.reviewers, Number(n)) ?? match,
-      ),
-      author: e.actor_email || e.actor_name
-        ? personLabel({ email: e.actor_email, name: e.actor_name })
-        : undefined,
-      detail: e.detail,
-    }));
+  const events: ActivityEntry[] = item.timeline.flatMap((event) => {
+    if (event.kind === "COMMENT_ADDED" || event.kind === "REVIEW_RECORDED") return [];
+    const author =
+      event.actor_email || event.actor_name
+        ? personLabel({ email: event.actor_email, name: event.actor_name })
+        : undefined;
+    if (event.kind === "STATUS_CHANGED") {
+      return [
+        {
+          id: `e-${event.id}`,
+          kind: "event" as const,
+          at: event.occurred_at,
+          body: statusChangeBody(event),
+          author,
+        },
+      ];
+    }
+    return [
+      {
+        id: `e-${event.id}`,
+        kind: "event" as const,
+        at: event.occurred_at,
+        body: event.message.replace(
+          /^Stage (\d+)/,
+          (match, n) => stageName(item.reviewers, Number(n)) ?? match,
+        ),
+        author,
+        detail: event.detail,
+      },
+    ];
+  });
 
   return [...notes, ...events].toSorted(
     (a, b) => new Date(b.at).getTime() - new Date(a.at).getTime(),

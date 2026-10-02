@@ -93,6 +93,14 @@ export type StatTile = {
   href?: string;
 };
 
+const tileSurface: Record<Tone, string> = {
+  attention: "border-amber-500/25 bg-amber-500/[0.06]",
+  info: "border-sky-500/25 bg-sky-500/[0.06]",
+  success: "border-emerald-500/25 bg-emerald-500/[0.06]",
+  danger: "border-destructive/25 bg-destructive/[0.06]",
+  muted: "border-border bg-card",
+};
+
 /** At-a-glance counters that double as jump links to their section. */
 export function StatTiles({ tiles }: { tiles: StatTile[] }) {
   if (!tiles.length) return null;
@@ -106,7 +114,12 @@ export function StatTiles({ tiles }: { tiles: StatTile[] }) {
       {tiles.map((tile) => {
         const body = (
           <>
-            <span className="flex items-center gap-1.5 text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">
+            <span
+              className={cn(
+                "flex items-center gap-1.5 text-[0.7rem] font-medium tracking-wide uppercase",
+                toneText[tile.tone],
+              )}
+            >
               <ToneDot tone={tile.tone} />
               <span className="truncate">{tile.label}</span>
             </span>
@@ -116,10 +129,12 @@ export function StatTiles({ tiles }: { tiles: StatTile[] }) {
             ) : null}
           </>
         );
-        const className =
-          "flex min-w-0 flex-col gap-1 rounded-2xl border bg-card px-3.5 py-3 text-left transition-colors";
+        const className = cn(
+          "flex min-w-0 flex-col gap-1 rounded-2xl border px-3.5 py-3 text-left transition-colors",
+          tileSurface[tile.tone],
+        );
         return tile.href ? (
-          <a key={tile.id} href={tile.href} className={cn(className, "hover:bg-muted/40")}>
+          <a key={tile.id} href={tile.href} className={cn(className, "hover:brightness-[0.98]")}>
             {body}
           </a>
         ) : (
@@ -187,16 +202,24 @@ export const SearchField = forwardRef<
 });
 
 /**
- * Bottom-pinned action bar; pair with `pb-28` on the page so content clears it.
- * Sits above the mobile desk bar via `--desk-nav-h` and beside the 248px sidebar on desktop.
+ * Bottom-pinned action bar. Renders an in-flow spacer so page content (notes,
+ * etc.) can scroll clear of the bar. Sits above the mobile desk bar via
+ * `--desk-nav-h` and beside the 248px sidebar on desktop.
  */
 export function StickyActions({ children }: { children: React.ReactNode }) {
   return (
-    <div className="fixed inset-x-0 bottom-(--desk-nav-h,0px) z-20 border-t bg-background/90 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:left-[248px]">
-      <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2 px-4 sm:px-6">
-        {children}
+    <>
+      {/* Matches the fixed bar’s typical height so Activity / composers stay reachable. */}
+      <div
+        aria-hidden
+        className="h-[calc(4.5rem+var(--desk-nav-h,0px))] shrink-0 sm:h-[calc(4rem+var(--desk-nav-h,0px))]"
+      />
+      <div className="fixed inset-x-0 bottom-(--desk-nav-h,0px) z-20 border-t bg-background/90 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:left-[248px]">
+        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2 px-4 sm:px-6">
+          {children}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

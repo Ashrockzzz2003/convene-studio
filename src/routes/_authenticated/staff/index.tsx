@@ -3,6 +3,7 @@ import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tansta
 import { ArrowLeft, Plus, RotateCw, SearchX, ShieldAlert, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
+import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import {
   SearchField,
   SectionLabel,
@@ -61,7 +62,7 @@ export const Route = createFileRoute("/_authenticated/staff/")({
 });
 
 function StaffPage() {
-  useDocumentTitle("People");
+  useDocumentTitle("Directory");
   const user = useSession();
   return user ? <StaffDirectory user={user} /> : null;
 }
@@ -136,7 +137,9 @@ function StaffDirectory({ user }: { user: User }) {
   const forbidden = error instanceof ApiError && error.failure === "forbidden";
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
+    <div className="relative min-h-[100dvh]">
+      <DeskAtmosphere accent="staff" />
+      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
       <nav className="flex items-center gap-1 text-sm text-muted-foreground">
         <Link to="/home" className="inline-flex items-center gap-1.5 hover:text-foreground">
           <ArrowLeft className="size-4" />
@@ -146,9 +149,10 @@ function StaffDirectory({ user }: { user: User }) {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-heading text-3xl tracking-tight">People</h1>
+          <DeskEyebrow accent="staff">People</DeskEyebrow>
+          <h1 className="font-heading text-3xl tracking-tight">Directory</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Staff accounts, org memberships, and one-time passwords.
+            Org accounts and memberships. For venue work, open People from Hub.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -291,7 +295,8 @@ function StaffDirectory({ user }: { user: User }) {
                     person={person}
                     canWrite={canWrite}
                     highlightOrg={group.slug}
-                    onOpen={() => {
+                    orgFilter={orgFilter}
+                    onEdit={() => {
                       setEditing(person);
                       setCreating(true);
                     }}
@@ -338,6 +343,7 @@ function StaffDirectory({ user }: { user: User }) {
         guestName={provision?.name ?? ""}
         password={provision?.password ?? ""}
       />
+      </div>
     </div>
   );
 }
@@ -381,12 +387,14 @@ function PersonCard({
   person,
   canWrite,
   highlightOrg,
-  onOpen,
+  orgFilter,
+  onEdit,
 }: {
   person: StaffUser;
   canWrite: boolean;
   highlightOrg?: OrgSlug;
-  onOpen: () => void;
+  orgFilter?: OrgSlug;
+  onEdit: () => void;
 }) {
   const category = inferStaffCategory(person.email);
   const memberships = person.orgs
@@ -419,20 +427,26 @@ function PersonCard({
     </>
   );
 
-  if (!canWrite) {
-    return (
-      <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3.5">{body}</div>
-    );
-  }
-
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="flex w-full items-center gap-3 rounded-2xl border bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40"
-    >
-      {body}
-    </button>
+    <div className="flex items-stretch gap-1 rounded-2xl border bg-card">
+      <Link
+        to="/staff/$userId"
+        params={{ userId: person.id }}
+        search={orgFilter ? { org: orgFilter } : {}}
+        className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
+      >
+        {body}
+      </Link>
+      {canWrite ? (
+        <button
+          type="button"
+          onClick={onEdit}
+          className="shrink-0 rounded-r-2xl px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+        >
+          Edit
+        </button>
+      ) : null}
+    </div>
   );
 }
 

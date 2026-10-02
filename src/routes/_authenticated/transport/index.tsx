@@ -10,6 +10,7 @@ import {
   StatTiles,
   type Tone,
 } from "@/components/desk/kit";
+import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
 import { NoDropCard, TripQueueCard } from "@/components/transport/queue-cards";
 import { TransportRequestDialog } from "@/components/transport/request-form-dialog";
@@ -128,9 +129,14 @@ function TransportQueue({ user }: { user: User }) {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6 lg:py-10">
+    <div className="relative min-h-[100dvh]">
+      <DeskAtmosphere accent="transport" />
+      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6 lg:py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-3xl tracking-tight">Transport</h1>
+        <div className="min-w-0">
+          <DeskEyebrow accent="transport">Transport</DeskEyebrow>
+          <h1 className="font-heading text-3xl tracking-tight">Cab desk</h1>
+        </div>
         <div className="flex items-center gap-2">
           <Button
             type="button"
@@ -324,6 +330,7 @@ function TransportQueue({ user }: { user: User }) {
           </button>
         </>
       ) : null}
+      </div>
     </div>
   );
 }

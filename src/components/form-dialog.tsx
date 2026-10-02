@@ -94,6 +94,9 @@ interface FormDialogBodyProps {
   discardDescription?: string;
   destructive?: boolean;
   wide?: boolean;
+  /** When set, the leading footer button steps back instead of closing. */
+  onBack?: () => void;
+  backLabel?: string;
   children: ReactNode;
 }
 
@@ -108,6 +111,8 @@ export function FormDialogBody({
   discardDescription = "Your changes won't be saved.",
   destructive,
   wide,
+  onBack,
+  backLabel = "Back",
   children,
 }: FormDialogBodyProps) {
   const { done, setCloseRequest } = useFormDialog();
@@ -171,10 +176,10 @@ export function FormDialogBody({
             variant="ghost"
             size="lg"
             className="h-11 rounded-full px-5"
-            onClick={requestClose}
+            onClick={onBack ?? requestClose}
             disabled={pending}
           >
-            Cancel
+            {onBack ? backLabel : "Cancel"}
           </Button>
           <Button
             type="submit"

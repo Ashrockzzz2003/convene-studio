@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { z } from "zod";
 import { toast } from "sonner";
 import {
   ConfirmDialog,
@@ -41,6 +42,9 @@ import {
   canBillWrite,
   canProcurementComment,
   canProcurementWrite,
+  canRejectFinance,
+  isGeneral,
+  isSuper,
   needsFinance,
   skipsVerticalReview,
 } from "@/lib/access";
@@ -62,10 +66,17 @@ import {
   verticalLabel,
 } from "@/lib/finance/sections";
 import type { Procurement } from "@/lib/finance/types";
-import { canAttachBill, isTerminal } from "@/lib/finance/types";
+import { canAttachBill, canCancelProcurement } from "@/lib/finance/types";
+import { placeSearch } from "@/lib/hub-nav";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
+const searchSchema = z.object({
+  venueId: z.string().optional().catch(undefined),
+  eventId: z.string().optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/_authenticated/finance/procurements/$procurementId")({
+  validateSearch: searchSchema,
   beforeLoad: ({ context }) => {
     if (!needsFinance(context.user)) throw redirect({ to: "/home", replace: true });
   },
@@ -74,16 +85,26 @@ export const Route = createFileRoute("/_authenticated/finance/procurements/$proc
 
 function ProcurementDetailPage() {
   const { procurementId } = Route.useParams();
+  const search = Route.useSearch();
   const user = useSession();
   const query = useProcurement(procurementId);
   useDocumentTitle(query.data?.title ?? "Procurement");
 
   if (!user) return null;
 
+  const place = placeSearch({
+    venueId: search.venueId ?? query.data?.venue_id,
+    eventId: search.eventId ?? query.data?.event_id,
+  });
+
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
       <nav className="flex items-center gap-1 text-sm text-muted-foreground">
-        <Link to="/finance" className="inline-flex items-center gap-1.5 hover:text-foreground">
+        <Link
+          to="/finance"
+          search={place}
+          className="inline-flex items-center gap-1.5 hover:text-foreground"
+        >
           <ArrowLeft className="size-4" />
           Finance
         </Link>
@@ -95,20 +116,29 @@ function ProcurementDetailPage() {
           <Skeleton className="h-24 rounded-3xl" />
         </div>
       ) : query.error || !query.data ? (
-        <DetailError error={query.error} onRetry={() => query.refetch()} />
+        <DetailError error={query.error} onRetry={() => query.refetch()} place={place} />
       ) : (
         <DetailView
           user={user}
           item={query.data}
           refreshing={query.isFetching}
           onRefresh={() => query.refetch()}
+          place={place}
         />
       )}
     </div>
   );
 }
 
-function DetailError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+function DetailError({
+  error,
+  onRetry,
+  place,
+}: {
+  error: unknown;
+  onRetry: () => void;
+  place: { venueId?: string; eventId?: string };
+}) {
   const forbidden = error instanceof ApiError && error.failure === "forbidden";
   const missing = error instanceof ApiError && error.failure === "not-found";
   return (
@@ -125,7 +155,11 @@ function DetailError({ error, onRetry }: { error: unknown; onRetry: () => void }
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex gap-2">
-        <Button variant="outline" className="rounded-full" render={<Link to="/finance" />}>
+        <Button
+          variant="outline"
+          className="rounded-full"
+          render={<Link to="/finance" search={place} />}
+        >
           Back
         </Button>
         {!forbidden && !missing ? (
@@ -154,16 +188,20 @@ function DetailView({
   item,
   refreshing,
   onRefresh,
+  place,
 }: {
   user: User;
   item: Procurement;
   refreshing: boolean;
   onRefresh: () => void;
+  place: { venueId?: string; eventId?: string };
 }) {
   const canWrite = canProcurementWrite(user);
   const canComment = canProcurementComment(user);
   const canUpload = canBillWrite(user);
   const canApprove = item.status === "IN_REVIEW" && canActOnFinanceReview(user, item.reviewers);
+  const canReject = canRejectFinance(user, item);
+  const approveGlobally = canApprove && (isSuper(user) || isGeneral(user));
   const submit = useSubmitProcurement(item.id);
   const approve = useApproveProcurement(item.id);
   const cancel = useCancelProcurement(item.id);
@@ -269,6 +307,7 @@ function DetailView({
                 key={bill.id}
                 to="/finance/bills/$billId"
                 params={{ billId: bill.id }}
+                search={{ tab: "bills", ...place }}
                 className="relative flex items-center gap-3 overflow-hidden rounded-2xl border py-3 pr-4 pl-5 hover:bg-muted/40"
               >
                 <StatusRail tone={workflowTone(bill.status)} />
@@ -307,8 +346,10 @@ function DetailView({
                 <li key={entry.id} className="relative">
                   <span className="absolute top-2.5 -left-[1.9rem] flex size-5 items-center justify-center rounded-full bg-background ring-1 ring-border">
                     {entry.body === "Approved" ||
+                    entry.body === "Global approval" ||
                     entry.body === "Rejected" ||
-                    entry.body === "Skipped" ? (
+                    entry.body === "Skipped" ||
+                    entry.body === "Stage skipped (global)" ? (
                       <Check className="size-2.5 text-muted-foreground" />
                     ) : (
                       <MessageSquare className="size-2.5 text-muted-foreground" />
@@ -408,34 +449,36 @@ function DetailView({
           ) : null}
 
           {canApprove ? (
-            <>
-              <Button
-                type="button"
-                className="rounded-full"
-                disabled={approve.isPending}
-                onClick={() =>
-                  approve.mutate(undefined, {
-                    onSuccess: () => toast.success("Approved"),
-                    onError: () => toast.error("Couldn't approve"),
-                  })
-                }
-              >
-                <Check data-icon="inline-start" />
-                Approve
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-full"
-                onClick={() => setRejectOpen(true)}
-              >
-                <X data-icon="inline-start" />
-                Reject
-              </Button>
-            </>
+            <Button
+              type="button"
+              className="rounded-full"
+              disabled={approve.isPending}
+              onClick={() =>
+                approve.mutate(undefined, {
+                  onSuccess: () =>
+                    toast.success(approveGlobally ? "Approved globally" : "Approved"),
+                  onError: () => toast.error("Couldn't approve"),
+                })
+              }
+            >
+              <Check data-icon="inline-start" />
+              {approveGlobally ? "Approve globally" : "Approve"}
+            </Button>
           ) : null}
 
-          {canWrite && !isTerminal(item.status) ? (
+          {canReject ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full"
+              onClick={() => setRejectOpen(true)}
+            >
+              <X data-icon="inline-start" />
+              Reject
+            </Button>
+          ) : null}
+
+          {canWrite && canCancelProcurement(item.status) ? (
             <Button
               type="button"
               variant="ghost"

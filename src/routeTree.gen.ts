@@ -18,12 +18,16 @@ import { Route as GuestSignInRouteImport } from './routes/_guest/sign-in'
 import { Route as GuestWelcomeRouteImport } from './routes/_guest/welcome'
 import { Route as AuthenticatedFinanceIndexRouteImport } from './routes/_authenticated/finance/index'
 import { Route as AuthenticatedHubIndexRouteImport } from './routes/_authenticated/hub/index'
+import { Route as AuthenticatedPrIndexRouteImport } from './routes/_authenticated/pr/index'
+import { Route as AuthenticatedPrPosterIdRouteImport } from './routes/_authenticated/pr/$posterId'
 import { Route as AuthenticatedStaffIndexRouteImport } from './routes/_authenticated/staff/index'
+import { Route as AuthenticatedStaffUserIdRouteImport } from './routes/_authenticated/staff/$userId'
 import { Route as AuthenticatedStayIndexRouteImport } from './routes/_authenticated/stay/index'
 import { Route as AuthenticatedTransportIndexRouteImport } from './routes/_authenticated/transport/index'
 import { Route as AuthenticatedTransportRequestIdRouteImport } from './routes/_authenticated/transport/$requestId'
 import { Route as AuthenticatedFinanceBillsBillIdRouteImport } from './routes/_authenticated/finance/bills/$billId'
 import { Route as AuthenticatedFinanceProcurementsProcurementIdRouteImport } from './routes/_authenticated/finance/procurements/$procurementId'
+import { Route as AuthenticatedStaffAllotmentsIndexRouteImport } from './routes/_authenticated/staff/allotments/index'
 import { Route as AuthenticatedStayPoolsPoolIdRouteImport } from './routes/_authenticated/stay/pools/$poolId'
 import { Route as AuthenticatedHubVenuesVenueIdIndexRouteImport } from './routes/_authenticated/hub/venues/$venueId/index'
 import { Route as AuthenticatedHubVenuesVenueIdEventsEventIdRouteImport } from './routes/_authenticated/hub/venues/$venueId/events/$eventId'
@@ -73,11 +77,27 @@ const AuthenticatedHubIndexRoute = AuthenticatedHubIndexRouteImport.update({
   path: '/hub/',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedPrIndexRoute = AuthenticatedPrIndexRouteImport.update({
+  id: '/pr/',
+  path: '/pr/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedPrPosterIdRoute = AuthenticatedPrPosterIdRouteImport.update({
+  id: '/pr/$posterId',
+  path: '/pr/$posterId',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedStaffIndexRoute = AuthenticatedStaffIndexRouteImport.update({
   id: '/staff/',
   path: '/staff/',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedStaffUserIdRoute =
+  AuthenticatedStaffUserIdRouteImport.update({
+    id: '/staff/$userId',
+    path: '/staff/$userId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedStayIndexRoute = AuthenticatedStayIndexRouteImport.update({
   id: '/stay/',
   path: '/stay/',
@@ -105,6 +125,12 @@ const AuthenticatedFinanceProcurementsProcurementIdRoute =
   AuthenticatedFinanceProcurementsProcurementIdRouteImport.update({
     id: '/finance/procurements/$procurementId',
     path: '/finance/procurements/$procurementId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedStaffAllotmentsIndexRoute =
+  AuthenticatedStaffAllotmentsIndexRouteImport.update({
+    id: '/staff/allotments/',
+    path: '/staff/allotments/',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedStayPoolsPoolIdRoute =
@@ -138,15 +164,19 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof GuestForgotPasswordRoute
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
+  '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
+  '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
   '/finance/': typeof AuthenticatedFinanceIndexRoute
   '/hub/': typeof AuthenticatedHubIndexRoute
+  '/pr/': typeof AuthenticatedPrIndexRoute
   '/staff/': typeof AuthenticatedStaffIndexRoute
   '/stay/': typeof AuthenticatedStayIndexRoute
   '/transport/': typeof AuthenticatedTransportIndexRoute
   '/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
   '/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
   '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
+  '/staff/allotments/': typeof AuthenticatedStaffAllotmentsIndexRoute
   '/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
   '/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
   '/stay/pools/$poolId/rooms/$roomId': typeof AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute
@@ -157,15 +187,19 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof GuestForgotPasswordRoute
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
+  '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
+  '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
   '/finance': typeof AuthenticatedFinanceIndexRoute
   '/hub': typeof AuthenticatedHubIndexRoute
+  '/pr': typeof AuthenticatedPrIndexRoute
   '/staff': typeof AuthenticatedStaffIndexRoute
   '/stay': typeof AuthenticatedStayIndexRoute
   '/transport': typeof AuthenticatedTransportIndexRoute
   '/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
   '/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
   '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
+  '/staff/allotments': typeof AuthenticatedStaffAllotmentsIndexRoute
   '/hub/venues/$venueId': typeof AuthenticatedHubVenuesVenueIdIndexRoute
   '/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
   '/stay/pools/$poolId/rooms/$roomId': typeof AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute
@@ -179,15 +213,19 @@ export interface FileRoutesById {
   '/_guest/forgot-password': typeof GuestForgotPasswordRoute
   '/_guest/sign-in': typeof GuestSignInRoute
   '/_guest/welcome': typeof GuestWelcomeRoute
+  '/_authenticated/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
+  '/_authenticated/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/_authenticated/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
   '/_authenticated/finance/': typeof AuthenticatedFinanceIndexRoute
   '/_authenticated/hub/': typeof AuthenticatedHubIndexRoute
+  '/_authenticated/pr/': typeof AuthenticatedPrIndexRoute
   '/_authenticated/staff/': typeof AuthenticatedStaffIndexRoute
   '/_authenticated/stay/': typeof AuthenticatedStayIndexRoute
   '/_authenticated/transport/': typeof AuthenticatedTransportIndexRoute
   '/_authenticated/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
   '/_authenticated/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
   '/_authenticated/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
+  '/_authenticated/staff/allotments/': typeof AuthenticatedStaffAllotmentsIndexRoute
   '/_authenticated/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
   '/_authenticated/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
   '/_authenticated/stay/pools/$poolId_/rooms/$roomId': typeof AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute
@@ -200,15 +238,19 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/sign-in'
     | '/welcome'
+    | '/pr/$posterId'
+    | '/staff/$userId'
     | '/transport/$requestId'
     | '/finance/'
     | '/hub/'
+    | '/pr/'
     | '/staff/'
     | '/stay/'
     | '/transport/'
     | '/finance/bills/$billId'
     | '/finance/procurements/$procurementId'
     | '/stay/pools/$poolId'
+    | '/staff/allotments/'
     | '/hub/venues/$venueId/'
     | '/hub/venues/$venueId/events/$eventId'
     | '/stay/pools/$poolId/rooms/$roomId'
@@ -219,15 +261,19 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/sign-in'
     | '/welcome'
+    | '/pr/$posterId'
+    | '/staff/$userId'
     | '/transport/$requestId'
     | '/finance'
     | '/hub'
+    | '/pr'
     | '/staff'
     | '/stay'
     | '/transport'
     | '/finance/bills/$billId'
     | '/finance/procurements/$procurementId'
     | '/stay/pools/$poolId'
+    | '/staff/allotments'
     | '/hub/venues/$venueId'
     | '/hub/venues/$venueId/events/$eventId'
     | '/stay/pools/$poolId/rooms/$roomId'
@@ -240,15 +286,19 @@ export interface FileRouteTypes {
     | '/_guest/forgot-password'
     | '/_guest/sign-in'
     | '/_guest/welcome'
+    | '/_authenticated/pr/$posterId'
+    | '/_authenticated/staff/$userId'
     | '/_authenticated/transport/$requestId'
     | '/_authenticated/finance/'
     | '/_authenticated/hub/'
+    | '/_authenticated/pr/'
     | '/_authenticated/staff/'
     | '/_authenticated/stay/'
     | '/_authenticated/transport/'
     | '/_authenticated/finance/bills/$billId'
     | '/_authenticated/finance/procurements/$procurementId'
     | '/_authenticated/stay/pools/$poolId'
+    | '/_authenticated/staff/allotments/'
     | '/_authenticated/hub/venues/$venueId/'
     | '/_authenticated/hub/venues/$venueId/events/$eventId'
     | '/_authenticated/stay/pools/$poolId_/rooms/$roomId'
@@ -325,11 +375,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHubIndexRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/pr/': {
+      id: '/_authenticated/pr/'
+      path: '/pr'
+      fullPath: '/pr/'
+      preLoaderRoute: typeof AuthenticatedPrIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/pr/$posterId': {
+      id: '/_authenticated/pr/$posterId'
+      path: '/pr/$posterId'
+      fullPath: '/pr/$posterId'
+      preLoaderRoute: typeof AuthenticatedPrPosterIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/staff/': {
       id: '/_authenticated/staff/'
       path: '/staff'
       fullPath: '/staff/'
       preLoaderRoute: typeof AuthenticatedStaffIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/staff/$userId': {
+      id: '/_authenticated/staff/$userId'
+      path: '/staff/$userId'
+      fullPath: '/staff/$userId'
+      preLoaderRoute: typeof AuthenticatedStaffUserIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/stay/': {
@@ -367,6 +438,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFinanceProcurementsProcurementIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/staff/allotments/': {
+      id: '/_authenticated/staff/allotments/'
+      path: '/staff/allotments'
+      fullPath: '/staff/allotments/'
+      preLoaderRoute: typeof AuthenticatedStaffAllotmentsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/stay/pools/$poolId': {
       id: '/_authenticated/stay/pools/$poolId'
       path: '/stay/pools/$poolId'
@@ -400,15 +478,19 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
+  AuthenticatedPrPosterIdRoute: typeof AuthenticatedPrPosterIdRoute
+  AuthenticatedStaffUserIdRoute: typeof AuthenticatedStaffUserIdRoute
   AuthenticatedTransportRequestIdRoute: typeof AuthenticatedTransportRequestIdRoute
   AuthenticatedFinanceIndexRoute: typeof AuthenticatedFinanceIndexRoute
   AuthenticatedHubIndexRoute: typeof AuthenticatedHubIndexRoute
+  AuthenticatedPrIndexRoute: typeof AuthenticatedPrIndexRoute
   AuthenticatedStaffIndexRoute: typeof AuthenticatedStaffIndexRoute
   AuthenticatedStayIndexRoute: typeof AuthenticatedStayIndexRoute
   AuthenticatedTransportIndexRoute: typeof AuthenticatedTransportIndexRoute
   AuthenticatedFinanceBillsBillIdRoute: typeof AuthenticatedFinanceBillsBillIdRoute
   AuthenticatedFinanceProcurementsProcurementIdRoute: typeof AuthenticatedFinanceProcurementsProcurementIdRoute
   AuthenticatedStayPoolsPoolIdRoute: typeof AuthenticatedStayPoolsPoolIdRoute
+  AuthenticatedStaffAllotmentsIndexRoute: typeof AuthenticatedStaffAllotmentsIndexRoute
   AuthenticatedHubVenuesVenueIdIndexRoute: typeof AuthenticatedHubVenuesVenueIdIndexRoute
   AuthenticatedHubVenuesVenueIdEventsEventIdRoute: typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
   AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute: typeof AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute
@@ -416,9 +498,12 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
+  AuthenticatedPrPosterIdRoute: AuthenticatedPrPosterIdRoute,
+  AuthenticatedStaffUserIdRoute: AuthenticatedStaffUserIdRoute,
   AuthenticatedTransportRequestIdRoute: AuthenticatedTransportRequestIdRoute,
   AuthenticatedFinanceIndexRoute: AuthenticatedFinanceIndexRoute,
   AuthenticatedHubIndexRoute: AuthenticatedHubIndexRoute,
+  AuthenticatedPrIndexRoute: AuthenticatedPrIndexRoute,
   AuthenticatedStaffIndexRoute: AuthenticatedStaffIndexRoute,
   AuthenticatedStayIndexRoute: AuthenticatedStayIndexRoute,
   AuthenticatedTransportIndexRoute: AuthenticatedTransportIndexRoute,
@@ -426,6 +511,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedFinanceProcurementsProcurementIdRoute:
     AuthenticatedFinanceProcurementsProcurementIdRoute,
   AuthenticatedStayPoolsPoolIdRoute: AuthenticatedStayPoolsPoolIdRoute,
+  AuthenticatedStaffAllotmentsIndexRoute:
+    AuthenticatedStaffAllotmentsIndexRoute,
   AuthenticatedHubVenuesVenueIdIndexRoute:
     AuthenticatedHubVenuesVenueIdIndexRoute,
   AuthenticatedHubVenuesVenueIdEventsEventIdRoute:

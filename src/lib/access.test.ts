@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   can,
+  canActOnPosterReview,
+  canPosterReview,
+  canPosterWrite,
+  canRejectPoster,
   canStaffReadAnywhere,
   canStaffWriteAnywhere,
   canTransportAllot,
   canTransportRequest,
   canVenueWrite,
   needsHub,
+  needsPr,
   needsStay,
   needsTransport,
   ORG_IDS,
@@ -81,6 +86,43 @@ describe("access rules", () => {
     expect(needsStay(stayAdmin)).toBe(true);
     expect(can(stayAdmin, "accommodation.allot", ORG_IDS.accommodation)).toBe(true);
     expect(visibleDesks(stayAdmin)).toEqual(["stay"]);
+  });
+
+  it("pr desk follows poster permissions and optional reviewers", () => {
+    const prAdmin = user({ memberships: [member("pr", "admin")] });
+    expect(needsPr(prAdmin)).toBe(true);
+    expect(canPosterWrite(prAdmin)).toBe(true);
+    expect(canPosterReview(prAdmin)).toBe(true);
+    expect(visibleDesks(prAdmin)).toEqual(["hub", "pr"]);
+    expect(canActOnPosterReview(prAdmin, [])).toBe(true);
+
+    const optional = user({ id: "opt1", memberships: [member("hall", "member")] });
+    expect(canPosterReview(optional)).toBe(false);
+    expect(
+      canActOnPosterReview(optional, [
+        { user_id: "opt1", kind: "OPTIONAL", status: "PENDING" },
+      ]),
+    ).toBe(true);
+    expect(
+      canActOnPosterReview(optional, [
+        { user_id: "other", kind: "OPTIONAL", status: "PENDING" },
+      ]),
+    ).toBe(false);
+    expect(
+      canRejectPoster(prAdmin, { status: "APPROVED", reviewers: [] }),
+    ).toBe(true);
+    expect(
+      canRejectPoster(prAdmin, {
+        status: "IN_REVIEW",
+        reviewers: [{ user_id: "pr1", kind: "MANDATORY", status: "PENDING" }],
+      }),
+    ).toBe(true);
+    expect(
+      canRejectPoster(optional, {
+        status: "APPROVED",
+        reviewers: [{ user_id: "opt1", kind: "OPTIONAL", status: "PENDING" }],
+      }),
+    ).toBe(false);
   });
 
   it("only venue-owning orgs put someone on the hub", () => {

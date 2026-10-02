@@ -185,7 +185,19 @@ export interface BillUploadDraft {
 }
 
 export function isTerminal(status: WorkflowStatus) {
-  return status === "APPROVED" || status === "REJECTED" || status === "CANCELLED";
+  return status === "CANCELLED";
+}
+
+/**
+ * Cancel procurement while not cancelled — includes APPROVED (local platform).
+ */
+export function canCancelProcurement(status: WorkflowStatus) {
+  return (
+    status === "DRAFT" ||
+    status === "IN_REVIEW" ||
+    status === "REJECTED" ||
+    status === "APPROVED"
+  );
 }
 
 /** Bills can attach while spend is open or already approved (not cancelled). */

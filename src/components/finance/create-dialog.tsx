@@ -15,6 +15,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApprovalRoute } from "@/components/finance/bits";
+import { VenueEventFields } from "@/components/pr/venue-event-fields";
 import { ORG_IDS, skipsVerticalReview } from "@/lib/access";
 import { useSession } from "@/lib/auth/session";
 import { useCreateProcurement } from "@/lib/finance/queries";
@@ -24,18 +25,28 @@ import { cn } from "cn";
 export function CreateProcurementDialog({
   open,
   onOpenChange,
+  venueId,
+  eventId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  venueId?: string | null;
+  eventId?: string | null;
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange}>
-      {open ? <CreateForm /> : null}
+      {open ? <CreateForm venueId={venueId} eventId={eventId} /> : null}
     </FormDialog>
   );
 }
 
-function CreateForm() {
+function CreateForm({
+  venueId,
+  eventId,
+}: {
+  venueId?: string | null;
+  eventId?: string | null;
+}) {
   const { done } = useFormDialog();
   const navigate = useNavigate();
   const create = useCreateProcurement();
@@ -46,6 +57,8 @@ function CreateForm() {
     description: z.string().max(4000),
     verticalOrgId: z.string().min(1, "Pick which desk this spend belongs to."),
     amount: z.string(),
+    venueId: z.string(),
+    eventId: z.string(),
   });
 
   const form = useForm<z.infer<typeof schema>>({
@@ -55,11 +68,19 @@ function CreateForm() {
       description: "",
       verticalOrgId: ORG_IDS.hall,
       amount: "",
+      venueId: venueId ?? "",
+      eventId: eventId ?? "",
     },
   });
 
   const verticalOrgId = useWatch({ control: form.control, name: "verticalOrgId" });
   const user = useSession();
+  const fromHub = !!venueId || !!eventId;
+  const lockedHint = fromHub
+    ? eventId
+      ? "Prefilled from this event — change if you need to."
+      : "Prefilled from this venue — change if you need to."
+    : null;
 
   return (
     <FormDialogBody
@@ -77,6 +98,8 @@ function CreateForm() {
             description: values.description,
             verticalOrgId: values.verticalOrgId,
             amountCents,
+            venueId: values.venueId || null,
+            eventId: values.eventId || null,
           },
           {
             onError: () => setAttempt((n) => n + 1),
@@ -156,6 +179,11 @@ function CreateForm() {
             />
           ) : null}
         </Field>
+        <VenueEventFields
+          control={form.control}
+          setValue={form.setValue}
+          lockedHint={lockedHint}
+        />
         <Controller
           control={form.control}
           name="description"

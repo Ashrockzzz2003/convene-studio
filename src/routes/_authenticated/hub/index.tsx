@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { Building, Plus, RotateCw, Search, SearchX, ShieldAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
+import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { VenueCard, VenueCardSkeleton } from "@/components/venues/venue-card";
 import { VenueFormDialog } from "@/components/venues/venue-form-dialog";
 import { VENUE_KIND } from "@/components/venues/venue-kind";
@@ -126,13 +127,16 @@ function HubView({ user }: { user: User }) {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+    <div className="relative min-h-[100dvh]">
+      <DeskAtmosphere accent="hub" />
+      <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-1">
+          <DeskEyebrow accent="hub">Hub</DeskEyebrow>
           <p className="text-sm text-muted-foreground">
             {greeting()}, {displayName(user)}
           </p>
-          <h1 className="font-heading text-3xl tracking-tight sm:text-4xl">Hub</h1>
+          <h1 className="font-heading text-3xl tracking-tight sm:text-4xl">Venues</h1>
           <p className="max-w-xl text-muted-foreground">
             Every venue in one place. Open one to reach its events, staff, status and posters.
           </p>
@@ -287,6 +291,7 @@ function HubView({ user }: { user: User }) {
       </section>
 
       <VenueFormDialog open={creating} onOpenChange={setCreating} />
+      </div>
     </div>
   );
 }

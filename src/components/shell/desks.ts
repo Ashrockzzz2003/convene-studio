@@ -6,7 +6,7 @@ export const DESK_META: Record<
   {
     label: string;
     icon: LucideIcon;
-    to?: "/hub" | "/transport" | "/finance" | "/stay";
+    to?: "/hub" | "/transport" | "/finance" | "/stay" | "/pr";
     /** Soft badge in nav — desk is usable but still being shaped. */
     earlyAccess?: boolean;
   }
@@ -15,5 +15,5 @@ export const DESK_META: Record<
   transport: { label: "Transport", icon: CarFront, to: "/transport" },
   stay: { label: "Stay", icon: BedDouble, to: "/stay", earlyAccess: true },
   finance: { label: "Finance", icon: Wallet, to: "/finance" },
-  pr: { label: "PR", icon: Megaphone },
+  pr: { label: "PR", icon: Megaphone, to: "/pr", earlyAccess: true },
 };

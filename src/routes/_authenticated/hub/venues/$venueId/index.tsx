@@ -50,7 +50,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { VenueEvents } from "@/components/events/venue-events";
 import { VenueFormDialog } from "@/components/venues/venue-form-dialog";
 import { VENUE_KIND, VenueKindTile } from "@/components/venues/venue-kind";
-import { can, canVenueWrite, needsHub } from "@/lib/access";
+import { can, canProcurementWrite, canVenueWrite, needsHub, slugForOrgId } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
@@ -258,19 +258,27 @@ interface Door {
   label: string;
   blurb: string;
   icon: LucideIcon;
+  to?: "/pr" | "/finance" | "/staff/allotments";
+  search?: Record<string, string>;
 }
 
-/** Where a venue leads. Destinations aren't on the web yet, so each shows as coming soon. */
+/** Where a venue leads. Destinations without `to` still show as coming soon. */
 function GoTo({ user, venue }: { user: User; venue: Venue }) {
   const org = venue.org_id;
+  const orgSlug = slugForOrgId(org);
   const doors: Door[] = [
     ...(can(user, "staff.read", org)
       ? [
           {
             key: "staff",
-            label: "Staff",
-            blurb: "Who's assigned here and what they're on",
+            label: "People",
+            blurb: "Who’s on this desk and what they’re working on",
             icon: Users,
+            to: "/staff/allotments" as const,
+            search: {
+              venueId: venue.id,
+              ...(orgSlug ? { org: orgSlug } : {}),
+            },
           },
         ]
       : []),
@@ -284,14 +292,23 @@ function GoTo({ user, venue }: { user: User; venue: Venue }) {
           },
         ]
       : []),
-    { key: "posters", label: "Posters", blurb: "Artwork proposed for this venue", icon: Image },
-    ...(can(user, "procurement.read", org)
+    {
+      key: "posters",
+      label: "Posters",
+      blurb: "Artwork proposed for this venue",
+      icon: Image,
+      to: "/pr" as const,
+      search: { venueId: venue.id },
+    },
+    ...(can(user, "procurement.read", org) || canProcurementWrite(user)
       ? [
           {
             key: "finance",
             label: "Finance",
             blurb: "Procurements and bills for this venue",
             icon: ReceiptText,
+            to: "/finance" as const,
+            search: { venueId: venue.id },
           },
         ]
       : []),
@@ -300,32 +317,51 @@ function GoTo({ user, venue }: { user: User; venue: Venue }) {
       : []),
   ];
 
+  const liveCount = doors.filter((d) => d.to).length;
+
   return (
     <section aria-labelledby="go-to" className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between">
         <h2 id="go-to" className="text-lg font-semibold">
           Go to
         </h2>
-        <p className="text-sm text-muted-foreground">Coming to the web soon</p>
+        {liveCount < doors.length ? (
+          <p className="text-sm text-muted-foreground">More coming to the web soon</p>
+        ) : null}
       </div>
       <ul className="grid gap-3 sm:grid-cols-2">
-        {doors.map(({ key, label, blurb, icon: Icon }) => (
-          <li
-            key={key}
-            className="flex items-start gap-4 rounded-2xl border bg-card p-4 text-card-foreground"
-          >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-              <Icon className="size-5" />
-            </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex items-center gap-2">
-                <span className="font-medium">{label}</span>
-                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-                  Soon
+        {doors.map(({ key, label, blurb, icon: Icon, to, search }) => (
+          <li key={key}>
+            {to ? (
+              <Link
+                to={to}
+                search={search}
+                className="flex items-start gap-4 rounded-2xl border bg-card p-4 text-card-foreground transition-colors hover:bg-muted/40"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                  <Icon className="size-5" />
                 </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="font-medium">{label}</span>
+                  <span className="text-sm text-muted-foreground">{blurb}</span>
+                </div>
+              </Link>
+            ) : (
+              <div className="flex items-start gap-4 rounded-2xl border bg-card p-4 text-card-foreground">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                  <Icon className="size-5" />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">{label}</span>
+                    <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+                      Soon
+                    </span>
+                  </div>
+                  <span className="text-sm text-muted-foreground">{blurb}</span>
+                </div>
               </div>
-              <span className="text-sm text-muted-foreground">{blurb}</span>
-            </div>
+            )}
           </li>
         ))}
       </ul>

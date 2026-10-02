@@ -10,6 +10,7 @@ export const staffOrgSchema = z.object({
   org_id: z.string(),
   org_slug: z.string(),
   role: z.string().nullish(),
+  member_id: z.string().nullish(),
 });
 
 export const staffUserSchema = z.object({

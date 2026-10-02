@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -15,11 +15,11 @@ import {
   DateTimeFields,
   LocationChips,
   MapsUrlField,
+  TripTypeCards,
 } from "@/components/transport/schedule-fields";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "cn";
 import {
   useCreateDeskTransport,
   useCreateSelfTransport,
@@ -75,6 +75,8 @@ type Mode =
       existing?: TripLeg | null;
     };
 
+type CreateStep = "guest" | "trip" | "pickup" | "drop" | "notes";
+
 export function TransportRequestDialog({
   open,
   onOpenChange,
@@ -101,6 +103,7 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
 
   const isGuestBook = mode.kind === "guest-book";
   const isDeskCreate = mode.kind === "desk-create";
+  const isCreate = isGuestBook || isDeskCreate;
   const scheduleLeg =
     mode.kind === "guest-schedule" || mode.kind === "desk-schedule" ? mode.leg : null;
   const existing =
@@ -139,7 +142,7 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
       if (!values.pickupEnabled && !values.dropEnabled) {
         ctx.addIssue({
           code: "custom",
-          message: "Add a pickup, a drop, or both.",
+          message: "Choose pickup, drop, or round trip.",
           path: ["pickupEnabled"],
         });
       }
@@ -188,7 +191,7 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
-      guestName: isGuestBook ? mode.name : isDeskCreate ? "" : "",
+      guestName: isGuestBook ? mode.name : "",
       guestEmail: isGuestBook ? mode.email : "",
       notes: "",
       pickupEnabled: scheduleLeg ? scheduleLeg === "pickup" : true,
@@ -212,6 +215,31 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
   const pickupLocation = useWatch({ control: form.control, name: "pickupLocation" });
   const dropLocation = useWatch({ control: form.control, name: "dropLocation" });
 
+  const tripValue: "pickup" | "drop" | "both" | null =
+    pickupEnabled && dropEnabled
+      ? "both"
+      : pickupEnabled
+        ? "pickup"
+        : dropEnabled
+          ? "drop"
+          : null;
+
+  const createSteps = useMemo((): CreateStep[] => {
+    if (!isCreate) return [];
+    const steps: CreateStep[] = [];
+    if (isDeskCreate) steps.push("guest");
+    steps.push("trip");
+    if (pickupEnabled) steps.push("pickup");
+    if (dropEnabled) steps.push("drop");
+    if (isDeskCreate) steps.push("notes");
+    return steps;
+  }, [isCreate, isDeskCreate, pickupEnabled, dropEnabled]);
+
+  const [stepIndex, setStepIndex] = useState(0);
+  const safeStepIndex = Math.min(stepIndex, Math.max(createSteps.length - 1, 0));
+  const currentStep = isCreate ? createSteps[safeStepIndex] : null;
+  const isLastCreateStep = isCreate && safeStepIndex >= createSteps.length - 1;
+
   const pending =
     createSelf.isPending ||
     patchSelf.isPending ||
@@ -223,9 +251,28 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
       ? existing
         ? `Change ${legTitle(scheduleLeg).toLowerCase()}`
         : `Add ${legTitle(scheduleLeg).toLowerCase()}`
-      : isDeskCreate
-        ? "New request"
-        : "Book a cab";
+      : currentStep === "guest"
+        ? "Who is travelling?"
+        : currentStep === "trip"
+          ? "Trip type"
+          : currentStep === "pickup"
+            ? "Pickup details"
+            : currentStep === "drop"
+              ? "Drop details"
+              : currentStep === "notes"
+                ? "Anything else?"
+                : isDeskCreate
+                  ? "New request"
+                  : "Book a cab";
+
+  const description =
+    isCreate && createSteps.length > 1
+      ? `Step ${safeStepIndex + 1} of ${createSteps.length}`
+      : isGuestBook
+        ? "Tell us where to pick you up, drop you off, or both."
+        : isDeskCreate
+          ? "Create a cab request for a guest."
+          : undefined;
 
   const toDraft = (values: Values): TransportDraft => {
     const legDraft = (side: "pickup" | "drop") => {
@@ -253,7 +300,7 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
 
   const onError = () => setAttempt((n) => n + 1);
 
-  const onSubmit = form.handleSubmit((values) => {
+  const submitCreate = (values: Values) => {
     const draft = toDraft(values);
 
     if (isGuestBook) {
@@ -267,22 +314,6 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
       return;
     }
 
-    if (mode.kind === "guest-schedule" && scheduleLeg) {
-      const schedule = scheduleLeg === "pickup" ? draft.pickup : draft.drop;
-      if (!schedule) return;
-      patchSelf.mutate(
-        { leg: scheduleLeg, schedule },
-        {
-          onError,
-          onSuccess: () => {
-            toast.success(`${legTitle(scheduleLeg)} updated`);
-            done();
-          },
-        },
-      );
-      return;
-    }
-
     if (isDeskCreate) {
       createDesk.mutate(draft, {
         onError,
@@ -292,24 +323,126 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
           done();
         },
       });
+    }
+  };
+
+  const validateLegSide = (side: "pickup" | "drop"): boolean => {
+    const values = form.getValues();
+    const location = side === "pickup" ? values.pickupLocation : values.dropLocation;
+    const maps = side === "pickup" ? values.pickupMapsUrl : values.dropMapsUrl;
+    const date = side === "pickup" ? values.pickupDate : values.dropDate;
+    const time = side === "pickup" ? values.pickupTime : values.dropTime;
+    const datePath = side === "pickup" ? "pickupDate" : "dropDate";
+    const mapsPath = side === "pickup" ? "pickupMapsUrl" : "dropMapsUrl";
+    const locationPath = side === "pickup" ? "pickupLocation" : "dropLocation";
+    let ok = true;
+
+    form.clearErrors([datePath, mapsPath, locationPath]);
+
+    if (!date || !time) {
+      form.setError(datePath, { type: "manual", message: "Pick a date and time." });
+      ok = false;
+    } else if (!fromLocalInputs(date, time)) {
+      form.setError(datePath, {
+        type: "manual",
+        message: "That date and time look off.",
+      });
+      ok = false;
+    }
+
+    if (location === "GOOGLE_MAPS_URL" && !maps.trim().startsWith("http")) {
+      form.setError(mapsPath, {
+        type: "manual",
+        message: "Paste a Google Maps link starting with http.",
+      });
+      ok = false;
+    }
+
+    if (
+      !showCampus &&
+      !(OFF_CAMPUS_LOCATIONS as readonly string[]).includes(location)
+    ) {
+      form.setError(locationPath, {
+        type: "manual",
+        message: "Pick an airport, station, or map pin.",
+      });
+      ok = false;
+    }
+
+    return ok;
+  };
+
+  const validateStep = async (step: CreateStep): Promise<boolean> => {
+    if (step === "guest") {
+      return form.trigger(["guestName", "guestEmail"]);
+    }
+    if (step === "trip") {
+      const values = form.getValues();
+      if (!values.pickupEnabled && !values.dropEnabled) {
+        form.setError("pickupEnabled", {
+          type: "manual",
+          message: "Choose pickup, drop, or round trip.",
+        });
+        return false;
+      }
+      form.clearErrors("pickupEnabled");
+      return true;
+    }
+    if (step === "pickup") return validateLegSide("pickup");
+    if (step === "drop") return validateLegSide("drop");
+    return true;
+  };
+
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (isCreate && currentStep && !isLastCreateStep) {
+      const ok = await validateStep(currentStep);
+      if (!ok) return;
+      setStepIndex((i) => Math.min(i + 1, createSteps.length - 1));
       return;
     }
 
-    if (mode.kind === "desk-schedule" && scheduleLeg) {
-      const schedule = scheduleLeg === "pickup" ? draft.pickup : draft.drop;
-      if (!schedule) return;
-      patchDesk.mutate(
-        { leg: scheduleLeg, schedule },
-        {
-          onError,
-          onSuccess: () => {
-            toast.success(`${legTitle(scheduleLeg)} scheduled`);
-            done();
+    await form.handleSubmit((values) => {
+      if (isCreate) {
+        submitCreate(values);
+        return;
+      }
+
+      const draft = toDraft(values);
+
+      if (mode.kind === "guest-schedule" && scheduleLeg) {
+        const schedule = scheduleLeg === "pickup" ? draft.pickup : draft.drop;
+        if (!schedule) return;
+        patchSelf.mutate(
+          { leg: scheduleLeg, schedule },
+          {
+            onError,
+            onSuccess: () => {
+              toast.success(`${legTitle(scheduleLeg)} updated`);
+              done();
+            },
           },
-        },
-      );
-    }
-  });
+        );
+        return;
+      }
+
+      if (mode.kind === "desk-schedule" && scheduleLeg) {
+        const schedule = scheduleLeg === "pickup" ? draft.pickup : draft.drop;
+        if (!schedule) return;
+        patchDesk.mutate(
+          { leg: scheduleLeg, schedule },
+          {
+            onError,
+            onSuccess: () => {
+              toast.success(`${legTitle(scheduleLeg)} scheduled`);
+              done();
+            },
+          },
+        );
+      }
+    })(event);
+  };
 
   const error = saveErrorMessage(
     createSelf.error ?? patchSelf.error ?? createDesk.error ?? patchDesk.error,
@@ -328,30 +461,53 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
     }
   };
 
+  const setTripType = (next: "pickup" | "drop" | "both") => {
+    form.setValue("pickupEnabled", next === "pickup" || next === "both", {
+      shouldDirty: true,
+    });
+    form.setValue("dropEnabled", next === "drop" || next === "both", {
+      shouldDirty: true,
+    });
+    form.clearErrors("pickupEnabled");
+  };
+
+  const submitLabel = isCreate
+    ? isLastCreateStep
+      ? isGuestBook
+        ? "Request cab"
+        : "Create request"
+      : "Continue"
+    : "Save";
+
+  const onBack =
+    isCreate && safeStepIndex > 0
+      ? () => setStepIndex((i) => Math.max(i - 1, 0))
+      : undefined;
+
+  const showPickupSection =
+    !isCreate ? pickupEnabled : currentStep === "pickup";
+  const showDropSection = !isCreate ? dropEnabled : currentStep === "drop";
+
   return (
     <FormDialogBody
       title={title}
-      description={
-        isGuestBook
-          ? "Tell us where to pick you up, drop you off, or both."
-          : isDeskCreate
-            ? "Create a cab request for a guest."
-            : undefined
-      }
+      description={description}
       onSubmit={onSubmit}
       dirty={form.formState.isDirty}
       pending={pending}
-      submitLabel={isGuestBook ? "Request cab" : isDeskCreate ? "Create request" : "Save"}
+      submitLabel={submitLabel}
       pendingLabel={isGuestBook ? "Sending…" : "Saving…"}
+      onBack={onBack}
       wide
     >
       <FieldGroup className="gap-5">
         <FormAlert message={error} attempt={attempt} />
-        {form.formState.errors.pickupEnabled?.message ? (
+        {form.formState.errors.pickupEnabled?.message && currentStep === "trip" ? (
           <FormAlert message={String(form.formState.errors.pickupEnabled.message)} />
         ) : null}
 
-        {showGuestFields ? (
+        {/* Schedule modes keep guest fields off; create wizard shows guest on its step */}
+        {showGuestFields && (!isCreate || currentStep === "guest") ? (
           <>
             <Controller
               control={form.control}
@@ -359,7 +515,13 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid || undefined}>
                   <FieldLabel>Guest name</FieldLabel>
-                  <Input {...field} autoComplete="name" disabled={isGuestBook} />
+                  <Input
+                    {...field}
+                    className="h-11"
+                    autoComplete="name"
+                    disabled={isGuestBook}
+                    autoFocus={isDeskCreate}
+                  />
                   <FieldError errors={[fieldState.error]} />
                 </Field>
               )}
@@ -373,6 +535,7 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
                   <Input
                     {...field}
                     type="email"
+                    className="h-11"
                     autoComplete="email"
                     disabled={isGuestBook}
                   />
@@ -383,38 +546,17 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
           </>
         ) : null}
 
-        {scheduleLeg == null ? (
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ["pickupEnabled", "Pickup", pickupEnabled],
-                ["dropEnabled", "Drop", dropEnabled],
-              ] as const
-            ).map(([name, label, enabled]) => (
-              <button
-                key={name}
-                type="button"
-                onClick={() => form.setValue(name, !enabled, { shouldDirty: true })}
-                className={cn(
-                  "rounded-full border px-3 py-1.5 text-sm",
-                  enabled
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border hover:bg-muted",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        {isCreate && currentStep === "trip" ? (
+          <TripTypeCards value={tripValue} onChange={setTripType} />
         ) : null}
 
-        {pickupEnabled ? (
-          <section className="flex flex-col gap-3 rounded-2xl border p-4">
-            <h3 className="font-medium">Pickup</h3>
+        {showPickupSection ? (
+          <section className="flex flex-col gap-4">
+            {!isCreate ? <h3 className="font-medium">Pickup</h3> : null}
             <LocationChips
               control={form.control}
               name="pickupLocation"
-              label="Pick up from"
+              label={isCreate ? "Pick up from" : "Pick up from"}
               deskCampus={showCampus}
             />
             <MapsUrlField
@@ -438,9 +580,9 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
           </section>
         ) : null}
 
-        {dropEnabled ? (
-          <section className="flex flex-col gap-3 rounded-2xl border p-4">
-            <h3 className="font-medium">Drop</h3>
+        {showDropSection ? (
+          <section className="flex flex-col gap-4">
+            {!isCreate ? <h3 className="font-medium">Drop</h3> : null}
             <LocationChips
               control={form.control}
               name="dropLocation"
@@ -464,14 +606,19 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
           </section>
         ) : null}
 
-        {isDeskCreate ? (
+        {isDeskCreate && currentStep === "notes" ? (
           <Controller
             control={form.control}
             name="notes"
             render={({ field }) => (
               <Field>
                 <FieldLabel>Notes (optional)</FieldLabel>
-                <Textarea {...field} rows={2} placeholder="Flight number, meeting point…" />
+                <Textarea
+                  {...field}
+                  rows={3}
+                  placeholder="Flight number, meeting point…"
+                  autoFocus
+                />
               </Field>
             )}
           />
