@@ -143,6 +143,34 @@ describe("approval path", () => {
     ]);
   });
 
+  it("ignores leftover reviewers on draft after reopen", () => {
+    const steps = approvalSteps(
+      {
+        status: "DRAFT",
+        vertical_org_id: ORG_IDS.food,
+        reviewers: [
+          {
+            ...reviewer("finance", 1, "APPROVED"),
+            reason: "Global approval by platform administrator",
+            email: "admin@gmail.com",
+            decided_at: "2026-10-02T09:15:00Z",
+          },
+          {
+            ...reviewer("food", 0, "SKIPPED"),
+            reason: "Global approval — stage skipped by platform administrator",
+            email: "admin@gmail.com",
+            decided_at: "2026-10-02T09:15:00Z",
+          },
+        ],
+      },
+      { verticalAdmin: false },
+    );
+    expect(steps.map((s) => [s.label, s.state])).toEqual([
+      ["Food", "upcoming"],
+      ["Finance", "upcoming"],
+    ]);
+  });
+
   it("blames the stage that was pending when rejected", () => {
     const steps = approvalSteps({
       status: "REJECTED",
@@ -294,7 +322,7 @@ describe("finance access", () => {
     expect(canActOnFinanceReview(hallAdmin, skipped)).toBe(false);
   });
 
-  it("only vertical admins skip their desk's review", () => {
+  it("only vertical org admins skip their desk's review — not platform/general", () => {
     const hallAdmin = user({
       memberships: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "admin" }],
     });
@@ -304,9 +332,18 @@ describe("finance access", () => {
     const financeAdmin = user({
       memberships: [{ org_id: ORG_IDS.finance, org_slug: "finance", role: "admin" }],
     });
+    const platform = user({ is_platform_administrator: true });
+    const general = user({ is_general_admin: true });
+    const platformAlsoHall = user({
+      is_platform_administrator: true,
+      memberships: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "admin" }],
+    });
     expect(skipsVerticalReview(hallAdmin, ORG_IDS.hall)).toBe(true);
     expect(skipsVerticalReview(hallAdmin, ORG_IDS.food)).toBe(false);
     expect(skipsVerticalReview(hallMember, ORG_IDS.hall)).toBe(false);
     expect(skipsVerticalReview(financeAdmin, ORG_IDS.hall)).toBe(false);
+    expect(skipsVerticalReview(platform, ORG_IDS.hall)).toBe(false);
+    expect(skipsVerticalReview(general, ORG_IDS.hall)).toBe(false);
+    expect(skipsVerticalReview(platformAlsoHall, ORG_IDS.hall)).toBe(true);
   });
 });

@@ -246,9 +246,19 @@ export const canBillWrite = (user: User) =>
 export const canApproveProcurement = (user: User, orgId: string) =>
   can(user, "procurement.approve", orgId);
 
-/** Vertical admins skip their own desk's review; their submissions go straight to finance. */
+/** True only when the user holds the org's admin membership (not platform/general alone). */
+export const isOrgAdmin = (user: User, orgId: string) =>
+  user.memberships.some(
+    (m) => m.org_id === orgId && m.role.toLowerCase() === "admin",
+  );
+
+/**
+ * Vertical org admins skip their own desk's review on submit (backend
+ * `SkipIfProposerHolds` + `UserHoldsOrgRole`). Platform/general admins do not
+ * skip unless they also hold that vertical's admin membership.
+ */
 export const skipsVerticalReview = (user: User, verticalOrgId: string) =>
-  canApproveProcurement(user, verticalOrgId);
+  isOrgAdmin(user, verticalOrgId);
 
 /**
  * Whether the current user can act on the pending mandatory stage (or an optional
@@ -367,4 +377,23 @@ export function visibleDesks(user: User): Desk[] {
     if (hasVertical(user, slug)) desks.push(desk);
   }
   return desks;
+}
+
+/** First desk in the sidebar — used as the post-login landing. */
+export function homePathFor(user: User): "/hub" | "/transport" | "/finance" | "/stay" | "/pr" | "/home" {
+  const first = visibleDesks(user)[0];
+  switch (first) {
+    case "hub":
+      return "/hub";
+    case "transport":
+      return "/transport";
+    case "stay":
+      return "/stay";
+    case "finance":
+      return "/finance";
+    case "pr":
+      return "/pr";
+    default:
+      return "/home";
+  }
 }

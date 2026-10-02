@@ -118,6 +118,29 @@ export async function getBill(billId: string, signal?: AbortSignal) {
   return apiRequest(billPath(billId), { schema: billSchema, signal });
 }
 
+export async function listBillTimeline(billId: string, signal?: AbortSignal) {
+  if (USE_MOCK_API) return mock.listBillTimeline(billId);
+  try {
+    const data = await apiRequest(billPath(billId, "/timeline"), {
+      schema: timelineListSchema,
+      signal,
+    });
+    return data.timeline;
+  } catch (error) {
+    // Older deploys omit this route; fall back to timeline embedded on the bill.
+    if (error instanceof ApiError && (error.failure === "not-found" || error.status === 404)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function updateBill(billId: string, amountCents: number) {
+  const body = { amount_cents: amountCents };
+  if (USE_MOCK_API) return mock.updateBill(billId, body);
+  return apiRequest(billPath(billId), { method: "PATCH", body, schema: billSchema });
+}
+
 export async function uploadBill(procurementId: string, draft: BillUploadDraft) {
   if (USE_MOCK_API) return mock.uploadBill(procurementId, draft);
   if (!draft.bytesBase64) {
@@ -140,7 +163,7 @@ export async function uploadBill(procurementId: string, draft: BillUploadDraft) 
     body: {
       file_name: draft.fileName,
       file_type: fileType,
-      amount_cents: draft.amountCents ?? null,
+      amount_cents: draft.amountCents,
     },
     schema: presignSchema,
   });
@@ -176,7 +199,7 @@ export async function uploadBill(procurementId: string, draft: BillUploadDraft) 
       bill_id: presign.bill_id,
       file_name: draft.fileName,
       file_type: fileType,
-      amount_cents: draft.amountCents ?? null,
+      amount_cents: draft.amountCents,
     },
     schema: billSchema,
   });
@@ -502,6 +525,15 @@ function seedProcurements(): Procurement[] {
           updated_at: ago(5),
           reviewers: [],
           review_summary: null,
+          timeline: [
+            {
+              id: "mock-bt1",
+              kind: "CREATED",
+              message: "Bill uploaded",
+              actor_user_id: "mock-requester-2",
+              occurred_at: ago(5),
+            },
+          ],
         },
       ],
     },
@@ -592,6 +624,23 @@ function seedProcurements(): Procurement[] {
             finance_approved: true,
             vertical_skipped: false,
           },
+          timeline: [
+            {
+              id: "mock-bt2",
+              kind: "CREATED",
+              message: "Bill uploaded",
+              actor_user_id: "mock-requester-3",
+              occurred_at: ago(70),
+            },
+            {
+              id: "mock-bt3",
+              kind: "STATUS_CHANGED",
+              message: "Status changed",
+              detail: "IN_REVIEW → APPROVED",
+              actor_user_id: "finance-admin",
+              occurred_at: ago(60),
+            },
+          ],
         },
       ],
     },
@@ -817,10 +866,77 @@ const mock = {
     if (!found) throw notFound();
     return found.bill;
   },
+  async listBillTimeline(billId: string) {
+    await wait();
+    const found = findBill(billId);
+    if (!found) throw notFound();
+    return found.bill.timeline ?? [];
+  },
+  async updateBill(billId: string, body: { amount_cents: number }) {
+    await wait();
+    const found = findBill(billId);
+    if (!found) throw notFound();
+    const { procurement, bill } = found;
+    const fromStatus = bill.status;
+    const reopens = fromStatus !== "DRAFT";
+    const actor = sessionUser();
+    const billEvents: TimelineEvent[] = [
+      ...(reopens
+        ? [
+            {
+              id: crypto.randomUUID(),
+              kind: "STATUS_CHANGED",
+              message: "Status changed",
+              detail: `${fromStatus} → DRAFT`,
+              actor_user_id: actor.id,
+              actor_name: actor.name,
+              actor_email: actor.email,
+              occurred_at: now(),
+            },
+          ]
+        : []),
+      {
+        id: crypto.randomUUID(),
+        kind: "EDITED",
+        message: "Bill edited",
+        actor_user_id: actor.id,
+        actor_name: actor.name,
+        actor_email: actor.email,
+        occurred_at: now(),
+      },
+    ];
+    const next: Bill = {
+      ...bill,
+      amount_cents: body.amount_cents,
+      status: "DRAFT",
+      rejection_reason: null,
+      updated_at: now(),
+      reviewers: reopens ? [] : bill.reviewers,
+      review_summary: reopens ? null : bill.review_summary,
+      timeline: [...billEvents, ...(bill.timeline ?? [])],
+    };
+    replaceProcurement({
+      ...procurement,
+      bills: procurement.bills.map((b) => (b.id === billId ? next : b)),
+      updated_at: now(),
+      timeline: [
+        ...procurement.timeline,
+        {
+          id: crypto.randomUUID(),
+          kind: "BILL_EDITED",
+          message: "Bill edited",
+          actor_user_id: actor.id,
+          occurred_at: now(),
+        },
+      ],
+    });
+    return next;
+  },
   async uploadBill(procurementId: string, draft: BillUploadDraft) {
     await wait();
     const current = load().find((p) => p.id === procurementId);
     if (!current) throw notFound();
+    const actor = sessionUser();
     const bill: Bill = {
       id: `mock-bill-${crypto.randomUUID().slice(0, 8)}`,
       procurement_id: procurementId,
@@ -829,13 +945,24 @@ const mock = {
       file_name: draft.fileName,
       file_type: draft.fileType,
       size_bytes: draft.sizeBytes,
-      amount_cents: draft.amountCents ?? null,
+      amount_cents: draft.amountCents,
       status: "DRAFT",
-      uploaded_by_user_id: sessionUser().id,
+      uploaded_by_user_id: actor.id,
       created_at: now(),
       updated_at: now(),
       reviewers: [],
       review_summary: null,
+      timeline: [
+        {
+          id: crypto.randomUUID(),
+          kind: "CREATED",
+          message: "Bill uploaded",
+          actor_user_id: actor.id,
+          actor_name: actor.name,
+          actor_email: actor.email,
+          occurred_at: now(),
+        },
+      ],
     };
     replaceProcurement({
       ...current,
@@ -847,7 +974,7 @@ const mock = {
           id: crypto.randomUUID(),
           kind: "BILL_ADDED",
           message: `Bill uploaded: ${draft.fileName}`,
-          actor_user_id: sessionUser().id,
+          actor_user_id: actor.id,
           occurred_at: now(),
         },
       ],
@@ -863,6 +990,7 @@ const mock = {
     }
     const skip = sessionIsVerticalAdmin(found.procurement.vertical_org_id);
     const reviewers = openReviewers(found.procurement.vertical_org_id, skip);
+    const actor = sessionUser();
     const bill: Bill = {
       ...found.bill,
       status: "IN_REVIEW",
@@ -870,6 +998,19 @@ const mock = {
       reviewers,
       review_summary: openSummary(reviewers, skip),
       updated_at: now(),
+      timeline: [
+        {
+          id: crypto.randomUUID(),
+          kind: "STATUS_CHANGED",
+          message: "Status changed",
+          detail: `${found.bill.status} → IN_REVIEW`,
+          actor_user_id: actor.id,
+          actor_name: actor.name,
+          actor_email: actor.email,
+          occurred_at: now(),
+        },
+        ...(found.bill.timeline ?? []),
+      ],
     };
     const bills = [...found.procurement.bills];
     bills[found.index] = bill;

@@ -1,10 +1,21 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Check, FileText, RotateCw, Send, ShieldAlert, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  FileText,
+  MessageSquare,
+  Pencil,
+  RotateCw,
+  Send,
+  ShieldAlert,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
-import { ConfirmDialog, StatusRail, StickyActions, ToneDot } from "@/components/desk/kit";
-import { RejectDialog } from "@/components/finance/action-dialogs";
+import { ConfirmDialog, SectionLabel, StatusRail, StickyActions, ToneDot } from "@/components/desk/kit";
+import { EditBillAmountDialog, RejectDialog } from "@/components/finance/action-dialogs";
 import { Amount, ReviewPipeline, workflowTone } from "@/components/finance/bits";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,12 +49,13 @@ import {
 } from "@/lib/finance/queries";
 import {
   approvalSteps,
+  buildActivityFeed,
   currentStep,
   formatAmountCompact,
   statusLabel,
   verticalLabel,
 } from "@/lib/finance/sections";
-import type { Bill } from "@/lib/finance/types";
+import { canEditBillAmount, type Bill } from "@/lib/finance/types";
 import { placeSearch } from "@/lib/hub-nav";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
@@ -72,9 +84,11 @@ function BillDetailPage() {
 
   if (!user) return null;
 
+  // Only preserve Hub place filters from the URL — never invent them from the
+  // parent spend's venue/event (that would trap Back into a scoped list).
   const place = placeSearch({
-    venueId: search.venueId ?? parentQuery.data?.venue_id,
-    eventId: search.eventId ?? parentQuery.data?.event_id,
+    venueId: search.venueId,
+    eventId: search.eventId,
   });
 
   return (
@@ -146,26 +160,37 @@ function BillDetailPage() {
 }
 
 function BudgetBar({ spent, budget }: { spent: number; budget: number }) {
-  const ratio = spent / budget;
-  const over = ratio > 1;
+  const ratio = budget > 0 ? Math.min(spent / budget, 1.25) : 0;
+  const over = spent > budget;
   return (
-    <div className="flex items-center gap-3">
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+    <div className="flex flex-col gap-1.5">
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
         <div
           className={cn("h-full rounded-full", over ? "bg-destructive" : "bg-emerald-500")}
           style={{ width: `${Math.min(ratio, 1) * 100}%` }}
         />
       </div>
-      <span
+      <p
         className={cn(
-          "shrink-0 text-xs tabular-nums",
+          "text-xs",
           over ? "text-destructive" : "text-muted-foreground",
         )}
       >
         {Math.round(ratio * 100)}% of {formatAmountCompact(budget)}
-      </span>
+      </p>
     </div>
   );
+}
+
+const shortWhenFormat = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+function shortWhen(iso: string) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : shortWhenFormat.format(date);
 }
 
 function BillView({
@@ -193,10 +218,12 @@ function BillView({
   const remove = useDeleteBill(bill.id, bill.procurement_id);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editAmountOpen, setEditAmountOpen] = useState(false);
   const previewable =
     bill.file_type?.startsWith("image/") || !!bill.download_url?.match(/\.(png|jpe?g|gif|webp)$/i);
   const hasPrimary =
     ((bill.status === "DRAFT" || bill.status === "REJECTED") && canWrite) || canApprove;
+  const canEditAmount = canWrite && canEditBillAmount(bill.status);
   const verticalOrgId = bill.vertical_org_id ?? null;
   const preview = {
     verticalAdmin: !!verticalOrgId && skipsVerticalReview(user, verticalOrgId),
@@ -204,6 +231,11 @@ function BillView({
   const sendTo =
     preview.verticalAdmin || !verticalOrgId ? "Finance" : verticalLabel(verticalOrgId);
   const waitingOn = currentStep(approvalSteps(bill))?.label;
+  const feed = buildActivityFeed({
+    reviewers: bill.reviewers,
+    comments: [],
+    timeline: bill.timeline,
+  });
 
   return (
     <>
@@ -237,10 +269,24 @@ function BillView({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Amount
-              cents={bill.amount_cents}
-              className="font-heading text-4xl tracking-tight sm:text-5xl"
-            />
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <Amount
+                cents={bill.amount_cents}
+                className="font-heading text-4xl tracking-tight sm:text-5xl"
+              />
+              {canEditAmount ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() => setEditAmountOpen(true)}
+                >
+                  <Pencil data-icon="inline-start" />
+                  Edit amount
+                </Button>
+              ) : null}
+            </div>
             {bill.amount_cents != null && parentAmount ? (
               <BudgetBar spent={bill.amount_cents} budget={parentAmount} />
             ) : null}
@@ -305,6 +351,65 @@ function BillView({
           <p className="text-sm">Preview isn&apos;t ready yet — try refresh in a moment.</p>
         </div>
       )}
+
+      <section className="flex flex-col gap-3">
+        <SectionLabel>Activity</SectionLabel>
+        {feed.length > 0 ? (
+          <ol className="relative ml-3 flex flex-col gap-3 border-l border-border/70 pl-5">
+            {feed.map((entry) =>
+              entry.kind === "note" ? (
+                <li key={entry.id} className="relative">
+                  <span className="absolute top-2.5 -left-[1.9rem] flex size-5 items-center justify-center rounded-full bg-background ring-1 ring-border">
+                    {entry.body === "Approved" ||
+                    entry.body === "Global approval" ||
+                    entry.body === "Rejected" ||
+                    entry.body === "Skipped" ||
+                    entry.body === "Stage skipped (global)" ? (
+                      <Check className="size-2.5 text-muted-foreground" />
+                    ) : (
+                      <MessageSquare className="size-2.5 text-muted-foreground" />
+                    )}
+                  </span>
+                  <div className="rounded-2xl rounded-tl-sm bg-muted/60 px-3.5 py-2.5">
+                    <p className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                      <span className="truncate font-medium text-foreground/80">
+                        {entry.author}
+                      </span>
+                      <time dateTime={entry.at} className="shrink-0">
+                        {shortWhen(entry.at)}
+                      </time>
+                    </p>
+                    <p className="mt-1 text-sm text-pretty">{entry.body}</p>
+                    {entry.detail ? (
+                      <p className="mt-0.5 text-xs text-muted-foreground">{entry.detail}</p>
+                    ) : null}
+                  </div>
+                </li>
+              ) : (
+                <li key={entry.id} className="relative flex items-baseline justify-between gap-3 text-sm">
+                  <span className="absolute top-1.5 -left-[1.6rem] size-2 rounded-full bg-muted-foreground/40 ring-4 ring-background" />
+                  <span className="min-w-0">
+                    {entry.author ? (
+                      <span className="mb-0.5 block truncate text-xs font-medium text-foreground/80">
+                        {entry.author}
+                      </span>
+                    ) : null}
+                    <span className="text-muted-foreground">{entry.body}</span>
+                    {entry.detail ? (
+                      <span className="block text-xs text-muted-foreground/80">{entry.detail}</span>
+                    ) : null}
+                  </span>
+                  <time dateTime={entry.at} className="shrink-0 text-xs text-muted-foreground/70">
+                    {shortWhen(entry.at)}
+                  </time>
+                </li>
+              ),
+            )}
+          </ol>
+        ) : (
+          <p className="text-sm text-muted-foreground">No activity yet.</p>
+        )}
+      </section>
 
       <StickyActions>
           {(bill.status === "DRAFT" || bill.status === "REJECTED") && canWrite ? (
@@ -397,6 +502,13 @@ function BillView({
       </StickyActions>
 
       <RejectDialog open={rejectOpen} onOpenChange={setRejectOpen} kind="bill" id={bill.id} />
+      {canEditAmount ? (
+        <EditBillAmountDialog
+          open={editAmountOpen}
+          onOpenChange={setEditAmountOpen}
+          bill={bill}
+        />
+      ) : null}
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

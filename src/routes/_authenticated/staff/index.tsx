@@ -37,10 +37,10 @@ import {
   categoryLabel,
   deskName,
   groupStaffByOrg,
-  inferStaffCategory,
   matchesStaff,
   orgsPresent,
   roleLabel,
+  staffCategory,
   type StaffCategory,
 } from "@/lib/staff/sections";
 import type { StaffUser } from "@/lib/staff/types";
@@ -95,7 +95,7 @@ function StaffDirectory({ user }: { user: User }) {
 
   const filtered = useMemo(() => {
     let list = people.filter((p) => matchesStaff(p, search.q ?? ""));
-    if (typeFilter) list = list.filter((p) => inferStaffCategory(p.email) === typeFilter);
+    if (typeFilter) list = list.filter((p) => staffCategory(p) === typeFilter);
     return list;
   }, [people, search.q, typeFilter]);
 
@@ -192,7 +192,7 @@ function StaffDirectory({ user }: { user: User }) {
         <FilterRow
           label="Type"
           options={[
-            { id: "college", label: "College" },
+            { id: "college", label: "College Staff" },
             { id: "student", label: "Student" },
             { id: "other", label: "Other" },
           ]}
@@ -396,7 +396,7 @@ function PersonCard({
   orgFilter?: OrgSlug;
   onEdit: () => void;
 }) {
-  const category = inferStaffCategory(person.email);
+  const category = staffCategory(person);
   const memberships = person.orgs
     .map((o) => {
       const slug = o.org_slug.toLowerCase();

@@ -24,6 +24,7 @@ export const TIMELINE_KINDS = [
   "COMMENT_ADDED",
   "REVIEW_RECORDED",
   "BILL_ADDED",
+  "BILL_EDITED",
 ] as const;
 
 export const reviewerSchema = z.object({
@@ -87,6 +88,7 @@ export const billSchema = z.object({
   updated_at: z.string(),
   reviewers: z.array(reviewerSchema).nullish().transform((v) => v ?? []),
   review_summary: reviewSummarySchema,
+  timeline: z.array(timelineSchema).nullish().transform((v) => v ?? []),
 });
 
 export const procurementSchema = z.object({
@@ -179,8 +181,8 @@ export interface BillUploadDraft {
   fileName: string;
   fileType: string;
   sizeBytes: number;
-  amountCents?: number | null;
-  /** Base64 or empty for mock; real path PUTs bytes to presigned URL. */
+  amountCents: number;
+  /** Base64 or empty for mock; real path PUTs bytes to the presigned URL. */
   bytesBase64?: string;
 }
 
@@ -203,6 +205,11 @@ export function canCancelProcurement(status: WorkflowStatus) {
 /** Bills can attach while spend is open or already approved (not cancelled). */
 export function canAttachBill(status: WorkflowStatus) {
   return status !== "CANCELLED";
+}
+
+/** Amount edits are allowed in any status; non-draft bills reopen to DRAFT. */
+export function canEditBillAmount(_status: WorkflowStatus) {
+  return true;
 }
 
 /** Max object size accepted by bill confirm on the API. */

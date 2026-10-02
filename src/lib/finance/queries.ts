@@ -13,6 +13,7 @@ import {
   rejectProcurement,
   submitBill,
   submitProcurement,
+  updateBill,
   updateProcurement,
   uploadBill,
 } from "@/lib/finance/api";
@@ -138,6 +139,17 @@ export function useUploadBill(procurementId: string) {
     mutationFn: (draft: BillUploadDraft) => uploadBill(procurementId, draft),
     onSuccess: async (bill) => {
       const procurement = await getProcurement(procurementId);
+      return invalidate(procurement, bill.id);
+    },
+  });
+}
+
+export function useUpdateBill(billId: string) {
+  const invalidate = useInvalidateFinance();
+  return useMutation({
+    mutationFn: (amountCents: number) => updateBill(billId, amountCents),
+    onSuccess: async (bill) => {
+      const procurement = await getProcurement(bill.procurement_id);
       return invalidate(procurement, bill.id);
     },
   });

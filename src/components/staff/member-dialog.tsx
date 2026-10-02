@@ -25,8 +25,21 @@ import {
 } from "@/lib/access";
 import { useSession } from "@/lib/auth/session";
 import { useCreateStaff, useDeleteStaff, useUpdateStaff } from "@/lib/staff/queries";
-import { deskName, membershipsOf, normalizeRole } from "@/lib/staff/sections";
-import type { StaffMembershipDraft, StaffRole, StaffUser } from "@/lib/staff/types";
+import {
+  categoryLabel,
+  deskName,
+  inferStaffCategory,
+  membershipsOf,
+  normalizeRole,
+  staffCategory,
+} from "@/lib/staff/sections";
+import {
+  STAFF_CATEGORIES,
+  type StaffCategory,
+  type StaffMembershipDraft,
+  type StaffRole,
+  type StaffUser,
+} from "@/lib/staff/types";
 import { cn } from "cn";
 
 export function StaffMemberDialog({
@@ -75,6 +88,7 @@ function StaffMemberForm({
       name: z.string().trim().min(1, "Name is required.").max(120),
       email: z.string().trim().email("Enter a valid email."),
       phone: z.string().max(40),
+      category: z.enum(STAFF_CATEGORIES),
       isGeneralAdmin: z.boolean(),
       memberships: z.array(
         z.object({
@@ -100,6 +114,7 @@ function StaffMemberForm({
       name: editing?.name ?? "",
       email: editing?.email ?? "",
       phone: editing?.phone ?? "",
+      category: editing ? staffCategory(editing) : "other",
       isGeneralAdmin: editing?.is_general_admin ?? false,
       memberships: editing ? membershipsOf(editing) : [],
     },
@@ -107,6 +122,7 @@ function StaffMemberForm({
 
   const memberships = useWatch({ control: form.control, name: "memberships" }) ?? [];
   const isGeneralAdmin = useWatch({ control: form.control, name: "isGeneralAdmin" });
+  const category = useWatch({ control: form.control, name: "category" }) ?? "other";
 
   const availableOrgs = useMemo(
     () =>
@@ -169,6 +185,7 @@ function StaffMemberForm({
               await update.mutateAsync({
                 name: values.name,
                 phone: values.phone.trim() || null,
+                type: values.category,
                 memberships: values.memberships,
               });
               toast.success("Saved");
@@ -178,6 +195,7 @@ function StaffMemberForm({
                 name: values.name,
                 email: values.email,
                 phone: values.phone.trim() || null,
+                type: values.category,
                 isGeneralAdmin: values.isGeneralAdmin,
                 memberships: values.memberships,
               });
@@ -216,7 +234,14 @@ function StaffMemberForm({
               type="email"
               autoComplete="off"
               disabled={!!editing}
-              {...form.register("email")}
+              {...form.register("email", {
+                onChange: (event) => {
+                  if (editing || form.getFieldState("category").isDirty) return;
+                  form.setValue("category", inferStaffCategory(event.target.value), {
+                    shouldDirty: false,
+                  });
+                },
+              })}
             />
             <FieldError errors={[form.formState.errors.email]} />
             {editing ? (
@@ -227,6 +252,32 @@ function StaffMemberForm({
           <Field>
             <FieldLabel htmlFor="staff-phone">Phone (optional)</FieldLabel>
             <Input id="staff-phone" inputMode="tel" {...form.register("phone")} />
+          </Field>
+
+          <Field>
+            <FieldLabel>Type</FieldLabel>
+            <div className="flex flex-wrap gap-1.5">
+              {STAFF_CATEGORIES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() =>
+                    form.setValue("category", value as StaffCategory, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                    category === value
+                      ? "border-foreground bg-foreground text-background"
+                      : "hover:bg-muted",
+                  )}
+                >
+                  {categoryLabel(value)}
+                </button>
+              ))}
+            </div>
           </Field>
 
           {allowGeneral ? (

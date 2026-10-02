@@ -135,9 +135,14 @@ export function approvalSteps(
 ): ApprovalStep[] {
   const verticalName = item.vertical_org_id ? verticalLabel(item.vertical_org_id) : "Vertical";
 
-  const mandatory = item.reviewers
-    .filter((r) => r.kind === "MANDATORY")
-    .toSorted((a, b) => (a.stage ?? 99) - (b.stage ?? 99));
+  // After amount reopen the case is DRAFT again; ignore any leftover reviewer
+  // rows and show the path a fresh submit would take.
+  const mandatory =
+    item.status === "DRAFT"
+      ? []
+      : item.reviewers
+          .filter((r) => r.kind === "MANDATORY")
+          .toSorted((a, b) => (a.stage ?? 99) - (b.stage ?? 99));
 
   if (!mandatory.length) {
     if (!preview || item.status === "CANCELLED") return [];

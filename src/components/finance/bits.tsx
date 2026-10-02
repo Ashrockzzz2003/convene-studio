@@ -85,10 +85,15 @@ export function ReviewPipeline({
 }) {
   const steps = approvalSteps(item, preview);
   if (!steps.length) return null;
-  const isPreview = !item.reviewers.some((r) => r.kind === "MANDATORY");
+  const isPreview =
+    item.status === "DRAFT" || !item.reviewers.some((r) => r.kind === "MANDATORY");
   const skipped = verticalSkipped(steps);
   const vertical = steps.find((s) => s.kind === "vertical");
-  const global = findGlobalApproval(item.reviewers, personLabel);
+  // Only while the case is still under / finished with that override — not after reopen to draft.
+  const global =
+    item.status === "IN_REVIEW" || item.status === "APPROVED"
+      ? findGlobalApproval(item.reviewers, personLabel)
+      : null;
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -107,7 +112,7 @@ export function ReviewPipeline({
         <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
           <ShieldCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           {isPreview
-            ? `You're a ${vertical?.label ?? "desk"} admin — only finance needs to approve`
+            ? `You hold ${vertical?.label ?? "desk"} admin — only finance needs to approve`
             : `Submitted by a ${vertical?.label ?? "desk"} admin — only finance approves`}
         </p>
       ) : null}
@@ -115,7 +120,10 @@ export function ReviewPipeline({
   );
 }
 
-/** Inline "Hall → Finance" route, for forms where there's no room for a stepper. */
+/**
+ * Inline "Hall → Finance" path preview. `verticalAdmin` means the signed-in user
+ * holds that desk's org-admin membership (not platform/general privilege alone).
+ */
 export function ApprovalRoute({
   verticalName,
   verticalAdmin,
@@ -138,7 +146,7 @@ export function ApprovalRoute({
       {verticalAdmin ? (
         <span className="inline-flex items-center gap-1">
           <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-          You're {verticalName} admin — finance only
+          You hold {verticalName} admin — finance only
         </span>
       ) : null}
     </p>

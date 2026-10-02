@@ -26,5 +26,6 @@ describe("hub-nav", () => {
   it("builds place search without empty keys", () => {
     expect(placeSearch({ venueId: "v1", eventId: null })).toEqual({ venueId: "v1" });
     expect(placeSearch({ venueId: "", eventId: "e1" })).toEqual({ eventId: "e1" });
+    expect(placeSearch({})).toEqual({});
   });
 });

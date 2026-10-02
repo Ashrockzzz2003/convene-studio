@@ -38,7 +38,7 @@ import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
 import { getStaff } from "@/lib/staff/api";
 import { staffKeys, useStaffList } from "@/lib/staff/queries";
-import { categoryLabel, deskName, inferStaffCategory, roleLabel } from "@/lib/staff/sections";
+import { categoryLabel, deskName, roleLabel, staffCategory } from "@/lib/staff/sections";
 import type { StaffUser } from "@/lib/staff/types";
 import { useStaffAllotments } from "@/lib/staff-allotment/queries";
 import {
@@ -145,7 +145,7 @@ function PersonView({
   const [editingPerson, setEditingPerson] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editingAllotment, setEditingAllotment] = useState<StaffAllotment | null>(null);
-  const category = inferStaffCategory(person.email);
+  const category = staffCategory(person);
 
   const primaryOrgId =
     (orgSlug && ORG_IDS[orgSlug]) ||

@@ -10,11 +10,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import {
-  needsFinance,
-  needsHub,
-  needsPr,
-  needsStay,
-  needsTransport,
+  homePathFor,
   visibleDesks,
 } from "@/lib/access";
 import { useSession } from "@/lib/auth/session";
@@ -25,19 +21,9 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 export const Route = createFileRoute("/_authenticated/home")({
   beforeLoad: ({ context }) => {
     const { user } = context;
-    if (needsHub(user)) throw redirect({ to: "/hub", replace: true });
-    if (!isGuest(user) && needsTransport(user)) {
-      throw redirect({ to: "/transport", replace: true });
-    }
-    if (!isGuest(user) && needsFinance(user)) {
-      throw redirect({ to: "/finance", replace: true });
-    }
-    if (!isGuest(user) && needsStay(user)) {
-      throw redirect({ to: "/stay", replace: true });
-    }
-    if (!isGuest(user) && needsPr(user)) {
-      throw redirect({ to: "/pr", replace: true });
-    }
+    if (isGuest(user)) return;
+    const path = homePathFor(user);
+    if (path !== "/home") throw redirect({ to: path, replace: true });
   },
   component: HomePage,
 });

@@ -14,7 +14,7 @@ export function deskName(slug: string): string {
   return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
-/** Client heuristic until the staff API stores category (Android parity). */
+/** Fallback when the API omits `type` (should be rare — defaults to OTHER). */
 export function inferStaffCategory(email: string): StaffCategory {
   const normalized = email.trim().toLowerCase();
   if (
@@ -37,10 +37,18 @@ export function inferStaffCategory(email: string): StaffCategory {
   return "other";
 }
 
+/** Prefer API `type`; fall back to email heuristic only if missing. */
+export function staffCategory(user: {
+  email: string;
+  type?: StaffCategory | null;
+}): StaffCategory {
+  return user.type ?? inferStaffCategory(user.email);
+}
+
 export function categoryLabel(category: StaffCategory): string {
   switch (category) {
     case "college":
-      return "College";
+      return "College Staff";
     case "student":
       return "Student";
     case "other":

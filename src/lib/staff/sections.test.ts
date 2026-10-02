@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   canAssignOrgAdmin,
   canCreateGeneralAdmin,
@@ -12,9 +11,16 @@ import {
   groupStaffByOrg,
   inferStaffCategory,
   matchesStaff,
+  staffCategory,
 } from "@/lib/staff/sections";
-import type { StaffUser } from "@/lib/staff/types";
+import {
+  normalizeStaffCategory,
+  staffUserSchema,
+  toApiStaffType,
+  type StaffUser,
+} from "@/lib/staff/types";
 import type { User } from "@/lib/auth/types";
+import { describe, expect, it } from "vitest";
 
 function user(overrides: Partial<User> = {}): User {
   return {
@@ -36,6 +42,7 @@ const member = (slug: keyof typeof ORG_IDS, role: "admin" | "member") => ({
 
 const staff = (partial: Partial<StaffUser> & Pick<StaffUser, "id" | "name" | "email">): StaffUser => ({
   phone: null,
+  type: "other",
   state: "active",
   is_general_admin: false,
   orgs: [],
@@ -79,7 +86,26 @@ describe("staff sections", () => {
     expect(inferStaffCategory("a@student.amrita.edu")).toBe("student");
     expect(inferStaffCategory("meera@amrita.edu")).toBe("college");
     expect(inferStaffCategory("x@vendor.example")).toBe("other");
-    expect(categoryLabel("college")).toBe("College");
+    expect(categoryLabel("college")).toBe("College Staff");
+  });
+
+  it("prefers stored category over email inference", () => {
+    expect(staffCategory({ email: "a@student.amrita.edu", type: "college" })).toBe("college");
+    expect(staffCategory({ email: "a@student.amrita.edu" })).toBe("student");
+  });
+
+  it("maps API type wire values", () => {
+    expect(normalizeStaffCategory("COLLEGE")).toBe("college");
+    expect(normalizeStaffCategory("STUDENT")).toBe("student");
+    expect(normalizeStaffCategory("OTHER")).toBe("other");
+    expect(toApiStaffType("college")).toBe("COLLEGE");
+    expect(staffUserSchema.parse({
+      id: "1",
+      name: "Ada",
+      email: "ada@example.com",
+      type: "STUDENT",
+      orgs: [],
+    }).type).toBe("student");
   });
 
   it("groups general admins and orgs", () => {

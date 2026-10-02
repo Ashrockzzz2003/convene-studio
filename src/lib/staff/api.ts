@@ -11,6 +11,7 @@ import {
   type StaffUser,
   staffListSchema,
   staffUserSchema,
+  toApiStaffType,
 } from "@/lib/staff/types";
 
 export async function listStaff(params?: {
@@ -64,6 +65,7 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
   const email = draft.email.trim().toLowerCase();
   const phone = draft.phone?.trim() || null;
   const memberships = uniqueMemberships(draft.memberships);
+  const type = toApiStaffType(draft.type ?? "other");
 
   if (draft.isGeneralAdmin && memberships.length === 0) {
     const user = await apiRequest("/staff", {
@@ -72,6 +74,7 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
         name,
         email,
         phone,
+        type,
         org_ids: null,
         org_role: null,
         is_general_admin: true,
@@ -100,6 +103,7 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
         name,
         email,
         phone,
+        type,
         org_ids: orgIds,
         org_role: role,
         is_general_admin: !!draft.isGeneralAdmin && first,
@@ -135,11 +139,13 @@ async function updateLive(id: string, draft: StaffUpdateDraft): Promise<StaffUse
     .map((slug) => current.orgs.find((o) => o.org_slug.toLowerCase() === slug)?.org_id)
     .filter((id): id is string => !!id);
 
+  const type = draft.type ? toApiStaffType(draft.type) : undefined;
   await apiRequest(`/staff/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: {
       name,
       phone,
+      type,
       add_org_ids: null,
       remove_org_ids: removeOrgIds.length ? removeOrgIds : null,
     },
@@ -158,6 +164,7 @@ async function updateLive(id: string, draft: StaffUpdateDraft): Promise<StaffUse
         name,
         email: current.email,
         phone,
+        type,
         org_ids: group.map((m) => m.orgId),
         org_role: role,
         is_general_admin: false,
@@ -185,7 +192,7 @@ function groupByRole(list: StaffMembershipDraft[]): Array<[StaffRole, StaffMembe
   return [...map.entries()];
 }
 
-const MOCK_KEY = "convene.mock-staff.v1";
+const MOCK_KEY = "convene.mock-staff.v2";
 
 function now() {
   return new Date().toISOString();
@@ -207,6 +214,7 @@ const mock = {
         name: "Hall Admin",
         email: "hall.admin@example.com",
         phone: null,
+        type: "college",
         state: "active",
         is_general_admin: false,
         orgs: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "admin" }],
@@ -218,6 +226,7 @@ const mock = {
         name: "Finance Admin",
         email: "finance.admin@example.com",
         phone: null,
+        type: "college",
         state: "active",
         is_general_admin: false,
         orgs: [{ org_id: ORG_IDS.finance, org_slug: "finance", role: "admin" }],
@@ -229,6 +238,7 @@ const mock = {
         name: "Platform Admin",
         email: "admin@gmail.com",
         phone: null,
+        type: "other",
         state: "active",
         is_general_admin: true,
         orgs: [],
@@ -277,6 +287,7 @@ const mock = {
       name: draft.name.trim(),
       email,
       phone: draft.phone?.trim() || null,
+      type: draft.type ?? "other",
       state: "active",
       is_general_admin: !!draft.isGeneralAdmin,
       orgs: draft.memberships.map((m) => ({
@@ -299,6 +310,7 @@ const mock = {
       ...users[index]!,
       name: draft.name.trim(),
       phone: draft.phone?.trim() || null,
+      type: draft.type ?? users[index]!.type,
       orgs: draft.memberships.map((m) => ({
         org_id: m.orgId,
         org_slug: m.orgSlug as OrgSlug,

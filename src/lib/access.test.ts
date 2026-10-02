@@ -10,12 +10,15 @@ import {
   canTransportAllot,
   canTransportRequest,
   canVenueWrite,
+  homePathFor,
+  isOrgAdmin,
   needsHub,
   needsPr,
   needsStay,
   needsTransport,
   ORG_IDS,
   readableVenueOrgs,
+  skipsVerticalReview,
   staffWritableOrgSlugs,
   visibleDesks,
 } from "@/lib/access";
@@ -86,6 +89,14 @@ describe("access rules", () => {
     expect(needsStay(stayAdmin)).toBe(true);
     expect(can(stayAdmin, "accommodation.allot", ORG_IDS.accommodation)).toBe(true);
     expect(visibleDesks(stayAdmin)).toEqual(["stay"]);
+    expect(homePathFor(stayAdmin)).toBe("/stay");
+  });
+
+  it("lands on the first visible desk after login", () => {
+    expect(homePathFor(user({ is_platform_administrator: true }))).toBe("/hub");
+    expect(homePathFor(user({ memberships: [member("transport", "admin")] }))).toBe("/transport");
+    expect(homePathFor(user({ memberships: [member("finance", "member")] }))).toBe("/finance");
+    expect(homePathFor(user())).toBe("/home");
   });
 
   it("pr desk follows poster permissions and optional reviewers", () => {
@@ -148,5 +159,17 @@ describe("access rules", () => {
     const financeAdmin = user({ memberships: [member("finance", "admin")] });
     expect(canStaffWriteAnywhere(financeAdmin)).toBe(true);
     expect(staffWritableOrgSlugs(financeAdmin)).toEqual(["finance"]);
+  });
+
+  it("org-admin membership is not inferred from platform/general privileges", () => {
+    const platform = user({ is_platform_administrator: true });
+    const general = user({ is_general_admin: true });
+    const hallAdmin = user({ memberships: [member("hall", "admin")] });
+    expect(isOrgAdmin(platform, ORG_IDS.hall)).toBe(false);
+    expect(isOrgAdmin(general, ORG_IDS.hall)).toBe(false);
+    expect(isOrgAdmin(hallAdmin, ORG_IDS.hall)).toBe(true);
+    expect(can(platform, "procurement.approve", ORG_IDS.hall)).toBe(true);
+    expect(skipsVerticalReview(platform, ORG_IDS.hall)).toBe(false);
+    expect(skipsVerticalReview(hallAdmin, ORG_IDS.hall)).toBe(true);
   });
 });

@@ -37,7 +37,10 @@ export function hubBackTarget(scope: PlaceScope): HubBackTarget | null {
   return null;
 }
 
-/** Search params to keep a desk list scoped to the Hub place. */
+/** Search params to keep a desk list scoped to the Hub place.
+ *  Pass only the scope from the current URL / entry point — do not fill these
+ *  from a record's own venue_id/event_id, or Back links invent a Hub filter.
+ */
 export function placeSearch(scope: PlaceScope): { venueId?: string; eventId?: string } {
   const venueId = scope.venueId || undefined;
   const eventId = scope.eventId || undefined;

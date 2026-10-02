@@ -184,7 +184,10 @@ export function ReviewerChips({
   canRemove?: boolean;
 }) {
   const waiting = needsPrAdmin(poster) && poster.status === "IN_REVIEW";
-  const global = findGlobalApproval(poster.reviewers, personLabel);
+  const global =
+    poster.status === "IN_REVIEW" || poster.status === "APPROVED"
+      ? findGlobalApproval(poster.reviewers, personLabel)
+      : null;
 
   return (
     <div className="flex flex-col gap-2">

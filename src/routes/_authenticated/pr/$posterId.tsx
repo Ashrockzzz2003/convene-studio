@@ -105,9 +105,11 @@ function PosterDetailPage() {
 
   if (!user) return null;
 
+  // Only preserve Hub place filters from the URL — never invent them from the
+  // poster's own venue/event (that would trap Back into a scoped list).
   const place = placeSearch({
-    venueId: search.venueId ?? query.data?.venue_id,
-    eventId: search.eventId ?? query.data?.event_id,
+    venueId: search.venueId,
+    eventId: search.eventId,
   });
 
   return (

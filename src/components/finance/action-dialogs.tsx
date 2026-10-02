@@ -18,10 +18,11 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   useRejectBill,
   useRejectProcurement,
+  useUpdateBill,
   useUploadBill,
 } from "@/lib/finance/queries";
 import { parseRupees } from "@/lib/finance/sections";
-import { BILL_UPLOAD_MAX_BYTES } from "@/lib/finance/types";
+import { BILL_UPLOAD_MAX_BYTES, type Bill } from "@/lib/finance/types";
 import { cn } from "cn";
 
 export function RejectDialog({
@@ -116,6 +117,100 @@ export function UploadBillDialog({
   );
 }
 
+function amountInputFromCents(cents: number | null | undefined): string {
+  if (cents == null) return "";
+  const rupees = cents / 100;
+  return Number.isInteger(rupees) ? String(rupees) : rupees.toFixed(2);
+}
+
+export function EditBillAmountDialog({
+  open,
+  onOpenChange,
+  bill,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  bill: Bill;
+}) {
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange}>
+      {open ? <EditBillAmountForm bill={bill} /> : null}
+    </FormDialog>
+  );
+}
+
+function EditBillAmountForm({ bill }: { bill: Bill }) {
+  const { done } = useFormDialog();
+  const update = useUpdateBill(bill.id);
+  const [attempt, setAttempt] = useState(0);
+  const reopens = bill.status !== "DRAFT";
+
+  const schema = z.object({
+    amount: z
+      .string()
+      .trim()
+      .min(1, "Enter the amount on the bill.")
+      .refine((v) => parseRupees(v) != null, "Enter an amount like 1250.50"),
+  });
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { amount: amountInputFromCents(bill.amount_cents) },
+  });
+
+  return (
+    <FormDialogBody
+      title="Edit amount"
+      description={
+        reopens
+          ? "Saving returns this bill to draft and clears the current review — you'll submit again for a fresh approval."
+          : "Update the amount shown on this receipt."
+      }
+      onSubmit={form.handleSubmit((values) => {
+        const amountCents = parseRupees(values.amount);
+        if (amountCents == null) {
+          form.setError("amount", { message: "Enter an amount like 1250.50" });
+          return;
+        }
+        update.mutate(amountCents, {
+          onError: () => setAttempt((n) => n + 1),
+          onSuccess: () => {
+            toast.success(
+              reopens ? "Amount updated — bill is a draft again" : "Amount updated",
+            );
+            done();
+          },
+        });
+      })}
+      dirty={form.formState.isDirty}
+      pending={update.isPending}
+      submitLabel={reopens ? "Save & reopen" : "Save"}
+      pendingLabel="Saving…"
+    >
+      <FieldGroup>
+        <FormAlert
+          message={saveErrorMessage(
+            update.error,
+            "You don't have permission to edit this bill.",
+            "Couldn't update the amount.",
+          )}
+          attempt={attempt}
+        />
+        <Controller
+          control={form.control}
+          name="amount"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid || undefined}>
+              <FieldLabel>Amount on bill (₹)</FieldLabel>
+              <Input {...field} inputMode="decimal" placeholder="6,150" autoFocus />
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+      </FieldGroup>
+    </FormDialogBody>
+  );
+}
+
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
@@ -132,7 +227,11 @@ function UploadForm({ procurementId }: { procurementId: string }) {
   const [dragging, setDragging] = useState(false);
 
   const schema = z.object({
-    amount: z.string(),
+    amount: z
+      .string()
+      .trim()
+      .min(1, "Enter the amount on the bill.")
+      .refine((v) => parseRupees(v) != null, "Enter an amount like 1250.50"),
   });
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
@@ -169,7 +268,7 @@ function UploadForm({ procurementId }: { procurementId: string }) {
           return;
         }
         const amountCents = parseRupees(values.amount);
-        if (values.amount.trim() && amountCents == null) {
+        if (amountCents == null) {
           form.setError("amount", { message: "Enter an amount like 1250.50" });
           return;
         }
@@ -271,7 +370,7 @@ function UploadForm({ procurementId }: { procurementId: string }) {
           name="amount"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel>Amount on bill (₹, optional)</FieldLabel>
+              <FieldLabel>Amount on bill (₹)</FieldLabel>
               <Input {...field} inputMode="decimal" placeholder="6,150" />
               <FieldError errors={[fieldState.error]} />
             </Field>
