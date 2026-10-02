@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ClipboardList,
@@ -11,11 +11,12 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
-import { SectionLabel, StatusRail, ToneDot } from "@/components/desk/kit";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
+import { SectionLabel } from "@/components/desk/kit";
 import { CreateAllotmentDialog, EditAllotmentDialog } from "@/components/staff/allotment-dialog";
 import { DemoPasswordActions } from "@/components/staff/demo-password-actions";
 import { StaffMemberDialog } from "@/components/staff/member-dialog";
+import { WorkAllotmentCard } from "@/components/staff/work-allotment-card";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -27,8 +28,8 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  canStaffReadAnywhere,
   canStaffWriteAnywhere,
   ORG_IDS,
   type OrgSlug,
@@ -36,7 +37,7 @@ import {
 } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
-import type { User } from "@/lib/auth/types";
+import { emailsMatch, labelForPerson, type User } from "@/lib/auth/types";
 import { getStaff } from "@/lib/staff/api";
 import { staffKeys, useStaffList } from "@/lib/staff/queries";
 import { categoryLabel, deskName, roleLabel, staffCategory } from "@/lib/staff/sections";
@@ -44,26 +45,24 @@ import type { StaffUser } from "@/lib/staff/types";
 import { useStaffAllotments } from "@/lib/staff-allotment/queries";
 import {
   allotmentTone,
-  allotmentWindowLabel,
   allotmentsForPerson,
   groupAllotmentsByStatus,
   statusLabel,
-  targetLabel,
 } from "@/lib/staff-allotment/sections";
 import type { StaffAllotment } from "@/lib/staff-allotment/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
-import { cn } from "cn";
 
 const searchSchema = z.object({
   venueId: z.string().optional().catch(undefined),
   eventId: z.string().optional().catch(undefined),
   org: z.string().optional().catch(undefined),
+  tab: z.enum(["profile", "work"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authenticated/staff/$userId")({
   validateSearch: searchSchema,
   beforeLoad: ({ context }) => {
-    if (!canStaffReadAnywhere(context.user)) throw redirect({ to: "/home", replace: true });
+    if (!canStaffWriteAnywhere(context.user)) throw redirect({ to: "/home", replace: true });
   },
   component: PersonDetailPage,
 });
@@ -84,42 +83,44 @@ function PersonDetailPage() {
     <div className="relative min-h-[100dvh]">
       <DeskAtmosphere accent="staff" />
       <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 lg:py-10">
-      {personQuery.isPending ? (
-        <PersonSkeleton />
-      ) : personQuery.error || !personQuery.data ? (
-        <Empty className="rounded-3xl border bg-card">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              {personQuery.error instanceof ApiError && personQuery.error.failure === "forbidden" ? (
-                <ShieldAlert />
-              ) : (
-                <Users />
-              )}
-            </EmptyMedia>
-            <EmptyTitle>Couldn't load this person</EmptyTitle>
-            <EmptyDescription>
-              {personQuery.error instanceof ApiError
-                ? personQuery.error.message
-                : "They may have been removed."}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button type="button" className="rounded-full" onClick={() => personQuery.refetch()}>
-              Try again
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <PersonView
-          user={session}
-          person={personQuery.data}
-          venueId={search.venueId}
-          eventId={search.eventId}
-          orgSlug={search.org as OrgSlug | undefined}
-          onRefresh={() => personQuery.refetch()}
-          refreshing={personQuery.isFetching}
-        />
-      )}
+        {personQuery.isPending ? (
+          <PersonSkeleton />
+        ) : personQuery.error || !personQuery.data ? (
+          <Empty className="rounded-3xl border bg-card">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                {personQuery.error instanceof ApiError &&
+                personQuery.error.failure === "forbidden" ? (
+                  <ShieldAlert />
+                ) : (
+                  <Users />
+                )}
+              </EmptyMedia>
+              <EmptyTitle>Couldn't load this person</EmptyTitle>
+              <EmptyDescription>
+                {personQuery.error instanceof ApiError
+                  ? personQuery.error.message
+                  : "They may have been removed."}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button type="button" className="rounded-full" onClick={() => personQuery.refetch()}>
+                Try again
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <PersonView
+            user={session}
+            person={personQuery.data}
+            venueId={search.venueId}
+            eventId={search.eventId}
+            orgSlug={search.org as OrgSlug | undefined}
+            tab={search.tab ?? ((search.venueId || search.eventId) ? "work" : "profile")}
+            onRefresh={() => personQuery.refetch()}
+            refreshing={personQuery.isFetching}
+          />
+        )}
       </div>
     </div>
   );
@@ -131,6 +132,7 @@ function PersonView({
   venueId,
   eventId,
   orgSlug,
+  tab,
   onRefresh,
   refreshing,
 }: {
@@ -139,9 +141,11 @@ function PersonView({
   venueId?: string;
   eventId?: string;
   orgSlug?: OrgSlug;
+  tab: "profile" | "work";
   onRefresh: () => void;
   refreshing: boolean;
 }) {
+  const navigate = useNavigate({ from: Route.fullPath });
   const canWrite = canStaffWriteAnywhere(user);
   const [editingPerson, setEditingPerson] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -175,6 +179,14 @@ function PersonView({
   const fromPlace = !!(venueId || eventId);
   const canAssign = canWrite && !!primaryOrgId;
   const canEdit = canWrite && !!primaryOrgId;
+  const isSelf = emailsMatch(user.email, person.email);
+
+  const setTab = (next: "profile" | "work") => {
+    void navigate({
+      search: (s) => ({ ...s, tab: next }),
+      replace: true,
+    });
+  };
 
   return (
     <>
@@ -203,16 +215,12 @@ function PersonView({
             <DeskEyebrow accent="staff" className="mb-1">
               {categoryLabel(category)}
               {person.is_general_admin ? " · General admin" : ""}
+              {isSelf ? " · You" : ""}
             </DeskEyebrow>
             <h1 className="font-heading text-3xl tracking-tight text-balance">
-              {person.name || "Unnamed"}
+              {labelForPerson(person, user.email)}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{person.email}</p>
-            {person.demo_password ? (
-              <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">
-                Demo login account
-              </p>
-            ) : null}
           </div>
           <Button
             type="button"
@@ -227,110 +235,129 @@ function PersonView({
           </Button>
         </div>
 
-        {person.orgs.length > 0 ? (
-          <ul className="flex flex-wrap gap-2">
-            {person.orgs.map((org) => (
-              <li
-                key={`${org.org_id}-${org.role}`}
-                className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-medium"
-              >
-                {deskName(org.org_slug)} · {roleLabel(org.role)}
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <Tabs value={tab} onValueChange={(value) => setTab(value as "profile" | "work")}>
+          <TabsList>
+            <TabsTrigger value="profile">Profile</TabsTrigger>
+            <TabsTrigger value="work">
+              Work
+              {!allotmentsQuery.isPending ? (
+                <span className="ml-1.5 tabular-nums text-muted-foreground">
+                  {theirAllotments.length}
+                </span>
+              ) : null}
+            </TabsTrigger>
+          </TabsList>
 
-        {canWrite && person.demo_password ? <DemoPasswordActions person={person} /> : null}
-
-        {canWrite ? (
-          <div className="flex flex-wrap gap-2">
-            {canAssign ? (
-              <Button
-                type="button"
-                className="rounded-full"
-                onClick={() => setCreating(true)}
-              >
-                <Plus data-icon="inline-start" />
-                Assign work
-              </Button>
+          <TabsContent value="profile" className="mt-5 flex flex-col gap-5">
+            {person.demo_password ? (
+              <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                Demo login account
+              </p>
             ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              className="rounded-full"
-              onClick={() => setEditingPerson(true)}
-            >
-              <Pencil data-icon="inline-start" />
-              Edit person
-            </Button>
-          </div>
-        ) : null}
-      </header>
 
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SectionLabel count={theirAllotments.length}>
-            {fromPlace ? "Work here" : "Work items"}
-          </SectionLabel>
-          {canAssign && theirAllotments.length > 0 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="rounded-full"
-              onClick={() => setCreating(true)}
-            >
-              <Plus data-icon="inline-start" />
-              Assign
-            </Button>
-          ) : null}
-        </div>
-        {allotmentsQuery.isPending ? (
-          <Skeleton className="h-20 rounded-2xl" />
-        ) : theirAllotments.length === 0 ? (
-          <Empty className="rounded-3xl border bg-card">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <ClipboardList />
-              </EmptyMedia>
-              <EmptyTitle>No allotments</EmptyTitle>
-              <EmptyDescription>
-                {fromPlace
-                  ? "Nothing assigned to them on this place yet."
-                  : "Assign venue or event work to this person."}
-              </EmptyDescription>
-            </EmptyHeader>
-            {canAssign ? (
-              <EmptyContent>
-                <Button type="button" className="rounded-full" onClick={() => setCreating(true)}>
-                  Assign work
+            {person.orgs.length > 0 ? (
+              <ul className="flex flex-wrap gap-2">
+                {person.orgs.map((org) => (
+                  <li
+                    key={`${org.org_id}-${org.role}`}
+                    className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-medium"
+                  >
+                    {deskName(org.org_slug)} · {roleLabel(org.role)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">No desk memberships yet.</p>
+            )}
+
+            {canWrite && person.demo_password ? <DemoPasswordActions person={person} /> : null}
+
+            {canWrite ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => setEditingPerson(true)}
+                >
+                  <Pencil data-icon="inline-start" />
+                  Edit person
                 </Button>
-              </EmptyContent>
-            ) : null}
-          </Empty>
-        ) : (
-          <div className="flex flex-col gap-5">
-            {groups.map((group) => (
-              <div key={group.status} className="flex flex-col gap-2">
-                <SectionLabel tone={allotmentTone(group.status)} count={group.items.length}>
-                  {statusLabel(group.status)}
-                </SectionLabel>
-                <ul className="flex flex-col gap-2">
-                  {group.items.map((item) => (
-                    <li key={item.id}>
-                      <PersonAllotmentRow
-                        item={item}
-                        canEdit={canEdit}
-                        onEdit={() => setEditingAllotment(item)}
-                      />
-                    </li>
-                  ))}
-                </ul>
               </div>
-            ))}
-          </div>
-        )}
-      </section>
+            ) : null}
+          </TabsContent>
+
+          <TabsContent value="work" className="mt-5 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SectionLabel count={theirAllotments.length}>
+                {isSelf ? "Your work" : fromPlace ? "Work here" : "Their work"}
+              </SectionLabel>
+              {canAssign ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() => setCreating(true)}
+                >
+                  <Plus data-icon="inline-start" />
+                  Assign
+                </Button>
+              ) : null}
+            </div>
+
+            {allotmentsQuery.isPending ? (
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-20 rounded-2xl" />
+                <Skeleton className="h-20 rounded-2xl" />
+              </div>
+            ) : theirAllotments.length === 0 ? (
+              <Empty className="rounded-3xl border bg-card">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <ClipboardList />
+                  </EmptyMedia>
+                  <EmptyTitle>No work yet</EmptyTitle>
+                  <EmptyDescription>
+                    {fromPlace
+                      ? "Nothing assigned on this place yet."
+                      : isSelf
+                        ? "When you're assigned venue or event work, it shows up here."
+                        : "Assign venue or event work to this person."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                {canAssign ? (
+                  <EmptyContent>
+                    <Button type="button" className="rounded-full" onClick={() => setCreating(true)}>
+                      Assign work
+                    </Button>
+                  </EmptyContent>
+                ) : null}
+              </Empty>
+            ) : (
+              <div className="flex flex-col gap-5">
+                {groups.map((group) => (
+                  <div key={group.status} className="flex flex-col gap-2">
+                    <SectionLabel tone={allotmentTone(group.status)} count={group.items.length}>
+                      {statusLabel(group.status)}
+                    </SectionLabel>
+                    <ul className="flex flex-col gap-2">
+                      {group.items.map((item) => (
+                        <li key={item.id}>
+                          <WorkAllotmentCard
+                            item={item}
+                            canEdit={canEdit}
+                            onEdit={() => setEditingAllotment(item)}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </header>
 
       {canWrite ? (
         <StaffMemberDialog
@@ -368,57 +395,6 @@ function PersonView({
       ) : null}
     </>
   );
-}
-
-function PersonAllotmentRow({
-  item,
-  canEdit,
-  onEdit,
-}: {
-  item: StaffAllotment;
-  canEdit: boolean;
-  onEdit: () => void;
-}) {
-  const windowLabel = allotmentWindowLabel(item.start_at, item.end_at);
-  const body = (
-    <>
-      <StatusRail tone={allotmentTone(item.status)} className="inset-y-0 w-1 rounded-none" />
-      <div className="flex items-start justify-between gap-3 py-3.5 pr-4 pl-5">
-        <div className="min-w-0 text-left">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <ToneDot tone={allotmentTone(item.status)} />
-              {statusLabel(item.status)}
-            </span>
-            <span aria-hidden>·</span>
-            <span>{targetLabel(item.target_type)}</span>
-          </div>
-          <p className="mt-0.5 font-medium">{item.title}</p>
-          {item.description ? (
-            <p className="line-clamp-2 text-sm text-muted-foreground">{item.description}</p>
-          ) : null}
-          {windowLabel ? <p className="mt-1 text-xs text-muted-foreground">{windowLabel}</p> : null}
-        </div>
-        {canEdit ? (
-          <span className="shrink-0 text-xs font-medium text-muted-foreground">Edit</span>
-        ) : null}
-      </div>
-    </>
-  );
-
-  if (canEdit) {
-    return (
-      <button
-        type="button"
-        onClick={onEdit}
-        className="relative w-full overflow-hidden rounded-2xl border bg-card text-left transition-colors hover:bg-muted/40"
-      >
-        {body}
-      </button>
-    );
-  }
-
-  return <div className={cn("relative overflow-hidden rounded-2xl border bg-card")}>{body}</div>;
 }
 
 function PersonSkeleton() {

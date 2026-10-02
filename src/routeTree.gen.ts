@@ -22,12 +22,14 @@ import { Route as AuthenticatedPrIndexRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedPrPosterIdRouteImport } from './routes/_authenticated/pr/$posterId'
 import { Route as AuthenticatedStaffIndexRouteImport } from './routes/_authenticated/staff/index'
 import { Route as AuthenticatedStaffUserIdRouteImport } from './routes/_authenticated/staff/$userId'
+import { Route as AuthenticatedStaffWorkRouteImport } from './routes/_authenticated/staff/work'
 import { Route as AuthenticatedStayIndexRouteImport } from './routes/_authenticated/stay/index'
 import { Route as AuthenticatedTransportIndexRouteImport } from './routes/_authenticated/transport/index'
 import { Route as AuthenticatedTransportRequestIdRouteImport } from './routes/_authenticated/transport/$requestId'
 import { Route as AuthenticatedFinanceBillsBillIdRouteImport } from './routes/_authenticated/finance/bills/$billId'
 import { Route as AuthenticatedFinanceProcurementsProcurementIdRouteImport } from './routes/_authenticated/finance/procurements/$procurementId'
 import { Route as AuthenticatedStaffAllotmentsIndexRouteImport } from './routes/_authenticated/staff/allotments/index'
+import { Route as AuthenticatedStaffAllotmentsAllotmentIdRouteImport } from './routes/_authenticated/staff/allotments/$allotmentId'
 import { Route as AuthenticatedStatusTargetTypeTargetIdRouteImport } from './routes/_authenticated/status/$targetType.$targetId'
 import { Route as AuthenticatedStayPoolsPoolIdRouteImport } from './routes/_authenticated/stay/pools/$poolId'
 import { Route as AuthenticatedHubVenuesVenueIdIndexRouteImport } from './routes/_authenticated/hub/venues/$venueId/index'
@@ -99,6 +101,11 @@ const AuthenticatedStaffUserIdRoute =
     path: '/staff/$userId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedStaffWorkRoute = AuthenticatedStaffWorkRouteImport.update({
+  id: '/staff/work',
+  path: '/staff/work',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedStayIndexRoute = AuthenticatedStayIndexRouteImport.update({
   id: '/stay/',
   path: '/stay/',
@@ -132,6 +139,12 @@ const AuthenticatedStaffAllotmentsIndexRoute =
   AuthenticatedStaffAllotmentsIndexRouteImport.update({
     id: '/staff/allotments/',
     path: '/staff/allotments/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedStaffAllotmentsAllotmentIdRoute =
+  AuthenticatedStaffAllotmentsAllotmentIdRouteImport.update({
+    id: '/staff/allotments/$allotmentId',
+    path: '/staff/allotments/$allotmentId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedStatusTargetTypeTargetIdRoute =
@@ -173,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof GuestWelcomeRoute
   '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
   '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
+  '/staff/work': typeof AuthenticatedStaffWorkRoute
   '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
   '/finance/': typeof AuthenticatedFinanceIndexRoute
   '/hub/': typeof AuthenticatedHubIndexRoute
@@ -182,6 +196,7 @@ export interface FileRoutesByFullPath {
   '/transport/': typeof AuthenticatedTransportIndexRoute
   '/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
   '/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
+  '/staff/allotments/$allotmentId': typeof AuthenticatedStaffAllotmentsAllotmentIdRoute
   '/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
   '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
   '/staff/allotments/': typeof AuthenticatedStaffAllotmentsIndexRoute
@@ -197,6 +212,7 @@ export interface FileRoutesByTo {
   '/welcome': typeof GuestWelcomeRoute
   '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
   '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
+  '/staff/work': typeof AuthenticatedStaffWorkRoute
   '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
   '/finance': typeof AuthenticatedFinanceIndexRoute
   '/hub': typeof AuthenticatedHubIndexRoute
@@ -206,6 +222,7 @@ export interface FileRoutesByTo {
   '/transport': typeof AuthenticatedTransportIndexRoute
   '/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
   '/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
+  '/staff/allotments/$allotmentId': typeof AuthenticatedStaffAllotmentsAllotmentIdRoute
   '/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
   '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
   '/staff/allotments': typeof AuthenticatedStaffAllotmentsIndexRoute
@@ -224,6 +241,7 @@ export interface FileRoutesById {
   '/_guest/welcome': typeof GuestWelcomeRoute
   '/_authenticated/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
   '/_authenticated/staff/$userId': typeof AuthenticatedStaffUserIdRoute
+  '/_authenticated/staff/work': typeof AuthenticatedStaffWorkRoute
   '/_authenticated/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
   '/_authenticated/finance/': typeof AuthenticatedFinanceIndexRoute
   '/_authenticated/hub/': typeof AuthenticatedHubIndexRoute
@@ -233,6 +251,7 @@ export interface FileRoutesById {
   '/_authenticated/transport/': typeof AuthenticatedTransportIndexRoute
   '/_authenticated/finance/bills/$billId': typeof AuthenticatedFinanceBillsBillIdRoute
   '/_authenticated/finance/procurements/$procurementId': typeof AuthenticatedFinanceProcurementsProcurementIdRoute
+  '/_authenticated/staff/allotments/$allotmentId': typeof AuthenticatedStaffAllotmentsAllotmentIdRoute
   '/_authenticated/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
   '/_authenticated/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
   '/_authenticated/staff/allotments/': typeof AuthenticatedStaffAllotmentsIndexRoute
@@ -250,6 +269,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/pr/$posterId'
     | '/staff/$userId'
+    | '/staff/work'
     | '/transport/$requestId'
     | '/finance/'
     | '/hub/'
@@ -259,6 +279,7 @@ export interface FileRouteTypes {
     | '/transport/'
     | '/finance/bills/$billId'
     | '/finance/procurements/$procurementId'
+    | '/staff/allotments/$allotmentId'
     | '/status/$targetType/$targetId'
     | '/stay/pools/$poolId'
     | '/staff/allotments/'
@@ -274,6 +295,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/pr/$posterId'
     | '/staff/$userId'
+    | '/staff/work'
     | '/transport/$requestId'
     | '/finance'
     | '/hub'
@@ -283,6 +305,7 @@ export interface FileRouteTypes {
     | '/transport'
     | '/finance/bills/$billId'
     | '/finance/procurements/$procurementId'
+    | '/staff/allotments/$allotmentId'
     | '/status/$targetType/$targetId'
     | '/stay/pools/$poolId'
     | '/staff/allotments'
@@ -300,6 +323,7 @@ export interface FileRouteTypes {
     | '/_guest/welcome'
     | '/_authenticated/pr/$posterId'
     | '/_authenticated/staff/$userId'
+    | '/_authenticated/staff/work'
     | '/_authenticated/transport/$requestId'
     | '/_authenticated/finance/'
     | '/_authenticated/hub/'
@@ -309,6 +333,7 @@ export interface FileRouteTypes {
     | '/_authenticated/transport/'
     | '/_authenticated/finance/bills/$billId'
     | '/_authenticated/finance/procurements/$procurementId'
+    | '/_authenticated/staff/allotments/$allotmentId'
     | '/_authenticated/status/$targetType/$targetId'
     | '/_authenticated/stay/pools/$poolId'
     | '/_authenticated/staff/allotments/'
@@ -416,6 +441,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStaffUserIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/staff/work': {
+      id: '/_authenticated/staff/work'
+      path: '/staff/work'
+      fullPath: '/staff/work'
+      preLoaderRoute: typeof AuthenticatedStaffWorkRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/stay/': {
       id: '/_authenticated/stay/'
       path: '/stay'
@@ -456,6 +488,13 @@ declare module '@tanstack/react-router' {
       path: '/staff/allotments'
       fullPath: '/staff/allotments/'
       preLoaderRoute: typeof AuthenticatedStaffAllotmentsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/staff/allotments/$allotmentId': {
+      id: '/_authenticated/staff/allotments/$allotmentId'
+      path: '/staff/allotments/$allotmentId'
+      fullPath: '/staff/allotments/$allotmentId'
+      preLoaderRoute: typeof AuthenticatedStaffAllotmentsAllotmentIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/status/$targetType/$targetId': {
@@ -500,6 +539,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedPrPosterIdRoute: typeof AuthenticatedPrPosterIdRoute
   AuthenticatedStaffUserIdRoute: typeof AuthenticatedStaffUserIdRoute
+  AuthenticatedStaffWorkRoute: typeof AuthenticatedStaffWorkRoute
   AuthenticatedTransportRequestIdRoute: typeof AuthenticatedTransportRequestIdRoute
   AuthenticatedFinanceIndexRoute: typeof AuthenticatedFinanceIndexRoute
   AuthenticatedHubIndexRoute: typeof AuthenticatedHubIndexRoute
@@ -509,6 +549,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedTransportIndexRoute: typeof AuthenticatedTransportIndexRoute
   AuthenticatedFinanceBillsBillIdRoute: typeof AuthenticatedFinanceBillsBillIdRoute
   AuthenticatedFinanceProcurementsProcurementIdRoute: typeof AuthenticatedFinanceProcurementsProcurementIdRoute
+  AuthenticatedStaffAllotmentsAllotmentIdRoute: typeof AuthenticatedStaffAllotmentsAllotmentIdRoute
   AuthenticatedStatusTargetTypeTargetIdRoute: typeof AuthenticatedStatusTargetTypeTargetIdRoute
   AuthenticatedStayPoolsPoolIdRoute: typeof AuthenticatedStayPoolsPoolIdRoute
   AuthenticatedStaffAllotmentsIndexRoute: typeof AuthenticatedStaffAllotmentsIndexRoute
@@ -521,6 +562,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedPrPosterIdRoute: AuthenticatedPrPosterIdRoute,
   AuthenticatedStaffUserIdRoute: AuthenticatedStaffUserIdRoute,
+  AuthenticatedStaffWorkRoute: AuthenticatedStaffWorkRoute,
   AuthenticatedTransportRequestIdRoute: AuthenticatedTransportRequestIdRoute,
   AuthenticatedFinanceIndexRoute: AuthenticatedFinanceIndexRoute,
   AuthenticatedHubIndexRoute: AuthenticatedHubIndexRoute,
@@ -531,6 +573,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedFinanceBillsBillIdRoute: AuthenticatedFinanceBillsBillIdRoute,
   AuthenticatedFinanceProcurementsProcurementIdRoute:
     AuthenticatedFinanceProcurementsProcurementIdRoute,
+  AuthenticatedStaffAllotmentsAllotmentIdRoute:
+    AuthenticatedStaffAllotmentsAllotmentIdRoute,
   AuthenticatedStatusTargetTypeTargetIdRoute:
     AuthenticatedStatusTargetTypeTargetIdRoute,
   AuthenticatedStayPoolsPoolIdRoute: AuthenticatedStayPoolsPoolIdRoute,

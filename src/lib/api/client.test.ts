@@ -46,6 +46,13 @@ describe("api client interceptors", () => {
     expect(lastConfig?.data).toBe("{}");
   });
 
+  it("sends JSON Content-Type on DELETE (API content-type middleware)", async () => {
+    http.defaults.adapter = respond(200, { data: { deleted: true }, error: null });
+    await apiRequest("/statusupdate/s1", { method: "DELETE", schema: z.unknown() });
+    expect(lastConfig?.headers["Content-Type"]).toBe("application/json");
+    expect(lastConfig?.data).toBe("{}");
+  });
+
   it("maps backend error kinds and surfaces the server message", async () => {
     http.defaults.adapter = respond(400, {
       data: null,

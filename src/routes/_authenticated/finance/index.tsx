@@ -302,7 +302,7 @@ function FinanceQueue({ user }: { user: User }) {
             <EmptyTitle>{forbidden ? "No access" : "Couldn't load finance"}</EmptyTitle>
             <EmptyDescription>
               {forbidden
-                ? "You need a finance desk membership to open this."
+                ? "You need a desk membership to open Finance and propose spend."
                 : error instanceof ApiError
                   ? error.message
                   : "Try again in a moment."}
@@ -464,14 +464,14 @@ function EmptyQueue({
               ? `Nothing linked to ${placeLabel} yet.`
               : qOnly
                 ? "Try another search."
-                : "Start a draft when a desk needs approval."}
+                : "Any desk member can propose spend for approval."}
           </EmptyDescription>
         ) : null}
       </EmptyHeader>
       {canWrite && !qOnly ? (
         <EmptyContent>
           <Button type="button" className="rounded-full" onClick={onCreate}>
-            New
+            New spend
           </Button>
         </EmptyContent>
       ) : null}

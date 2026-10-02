@@ -1,11 +1,11 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { DottedLogo } from "@/components/brand/dotted-logo";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { DESK_META } from "@/components/shell/desks";
-import { canStaffReadAnywhere, visibleDesks } from "@/lib/access";
+import { canStaffWriteAnywhere, type Desk, visibleDesks } from "@/lib/access";
 import type { User } from "@/lib/auth/types";
 
 /**
@@ -14,7 +14,10 @@ import type { User } from "@/lib/auth/types";
  */
 export function AppShell({ user, children }: { user: User; children: ReactNode }) {
   const desks = visibleDesks(user);
-  const showPeople = canStaffReadAnywhere(user);
+  // Directory is for org admins — members use Work only.
+  const showPeople = canStaffWriteAnywhere(user);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const peopleActive = isPeoplePath(pathname);
   const liveDesks = desks.flatMap((desk) => {
     const meta = DESK_META[desk];
     return meta.to ? [{ desk, ...meta, to: meta.to }] : [];
@@ -31,7 +34,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
         {desks.length > 0 ? (
           <nav aria-label="Desks" className="flex flex-1 flex-col gap-0.5 px-3">
             {desks.map((desk) => (
-              <DeskLink key={desk} desk={desk} />
+              <DeskLink key={desk} desk={desk} pathname={pathname} />
             ))}
           </nav>
         ) : (
@@ -42,7 +45,13 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
           {showPeople ? (
             <Link
               to="/staff"
-              className="flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-muted hover:text-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-accent-foreground [&_svg]:size-[18px]"
+              activeOptions={{ exact: true }}
+              className={cn(
+                "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors [&_svg]:size-[18px]",
+                peopleActive
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/80 hover:bg-muted hover:text-foreground",
+              )}
             >
               <Users />
               People
@@ -62,7 +71,11 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
             {showPeople ? (
               <Link
                 to="/staff"
-                className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground data-[status=active]:text-primary"
+                activeOptions={{ exact: true }}
+                className={cn(
+                  "flex size-9 items-center justify-center rounded-full hover:bg-muted",
+                  peopleActive ? "text-primary" : "text-muted-foreground hover:text-foreground",
+                )}
                 aria-label="People"
               >
                 <Users className="size-5" />
@@ -89,12 +102,16 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
             className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
           >
             {liveDesks.map(({ desk, label, icon: Icon, to, earlyAccess }) => {
+              const active = isDeskPathActive(desk, pathname);
               return (
                 <Link
                   key={desk}
                   to={to}
                   title={earlyAccess ? `${label} · Early access` : label}
-                  className="flex flex-1 flex-col items-center gap-0.5 py-2 text-xs text-muted-foreground data-[status=active]:text-primary"
+                  className={cn(
+                    "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs",
+                    active ? "text-primary" : "text-muted-foreground",
+                  )}
                 >
                   <Icon className="size-5" />
                   <span className="flex items-center gap-1">
@@ -115,7 +132,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
   );
 }
 
-function DeskLink({ desk }: { desk: keyof typeof DESK_META }) {
+function DeskLink({ desk, pathname }: { desk: Desk; pathname: string }) {
   const { label, icon: Icon, to, earlyAccess } = DESK_META[desk];
   const base =
     "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors [&_svg]:size-[18px]";
@@ -136,13 +153,17 @@ function DeskLink({ desk }: { desk: keyof typeof DESK_META }) {
     );
   }
 
+  const active = isDeskPathActive(desk, pathname);
+
   return (
     <Link
       to={to}
       title={earlyAccess ? `${label} · Early access — still being shaped` : undefined}
       className={cn(
         base,
-        "text-sidebar-foreground/80 hover:bg-muted hover:text-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-accent-foreground",
+        active
+          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+          : "text-sidebar-foreground/80 hover:bg-muted hover:text-foreground",
       )}
     >
       <Icon />
@@ -154,4 +175,23 @@ function DeskLink({ desk }: { desk: keyof typeof DESK_META }) {
       ) : null}
     </Link>
   );
+}
+
+/** Work list + allotment detail share one nav selection. */
+function isWorkPath(pathname: string) {
+  return pathname === "/staff/work" || pathname.startsWith("/staff/allotments");
+}
+
+/** People directory — not Work or allotment routes. */
+function isPeoplePath(pathname: string) {
+  if (pathname === "/staff" || pathname === "/staff/") return true;
+  if (isWorkPath(pathname)) return false;
+  return pathname.startsWith("/staff/");
+}
+
+function isDeskPathActive(desk: Desk, pathname: string) {
+  if (desk === "work") return isWorkPath(pathname);
+  const to = DESK_META[desk].to;
+  if (!to) return false;
+  return pathname === to || pathname.startsWith(`${to}/`);
 }

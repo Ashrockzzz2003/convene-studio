@@ -153,7 +153,12 @@ export const canEventWrite = (user: User, orgId: string) => can(user, "event.wri
 export const canRunGate = (user: User, orgId: string) => can(user, "event.entry.write", orgId);
 
 export const needsHub = (user: User) =>
-  isSuper(user) || isGeneral(user) || VENUE_ORGS.some((slug) => hasVertical(user, slug));
+  isSuper(user) ||
+  isGeneral(user) ||
+  // Venue desk admins manage places in Hub — members use Work only.
+  VENUE_ORGS.some((slug) =>
+    membershipsFor(user, slug).some((m) => m.role.toLowerCase() === "admin"),
+  );
 
 export const needsTransport = (user: User) => hasVertical(user, "transport");
 
@@ -361,9 +366,13 @@ export function canRejectPoster(
   return false;
 }
 
-export type Desk = "hub" | "transport" | "stay" | "finance" | "pr";
+export type Desk = "work" | "hub" | "transport" | "stay" | "finance" | "pr";
 
-const DESK_ORG: Record<Exclude<Desk, "hub">, OrgSlug> = {
+/** Work list is for desk members only — admins use Hub / People / vertical desks. */
+export const needsWork = (user: User) =>
+  user.memberships.some((m) => m.role.toLowerCase() === "member");
+
+const DESK_ORG: Record<Exclude<Desk, "work" | "hub">, OrgSlug> = {
   transport: "transport",
   stay: "accommodation",
   finance: "finance",
@@ -372,17 +381,26 @@ const DESK_ORG: Record<Exclude<Desk, "hub">, OrgSlug> = {
 
 export function visibleDesks(user: User): Desk[] {
   const desks: Desk[] = [];
+  // Members land on Work; venue admins get Hub instead.
+  if (needsWork(user)) desks.push("work");
   if (needsHub(user)) desks.push("hub");
-  for (const [desk, slug] of Object.entries(DESK_ORG) as [Exclude<Desk, "hub">, OrgSlug][]) {
-    if (hasVertical(user, slug)) desks.push(desk);
+  for (const [desk, slug] of Object.entries(DESK_ORG) as [Exclude<Desk, "work" | "hub">, OrgSlug][]) {
+    // Any desk member can open Finance to propose spend — not only finance vertical.
+    if (desk === "finance" ? needsFinance(user) : hasVertical(user, slug)) {
+      desks.push(desk);
+    }
   }
   return desks;
 }
 
 /** First desk in the sidebar — used as the post-login landing. */
-export function homePathFor(user: User): "/hub" | "/transport" | "/finance" | "/stay" | "/pr" | "/home" {
+export function homePathFor(
+  user: User,
+): "/staff/work" | "/hub" | "/transport" | "/finance" | "/stay" | "/pr" | "/home" {
   const first = visibleDesks(user)[0];
   switch (first) {
+    case "work":
+      return "/staff/work";
     case "hub":
       return "/hub";
     case "transport":

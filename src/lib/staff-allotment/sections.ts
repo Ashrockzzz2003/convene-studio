@@ -2,6 +2,22 @@ import type { Tone } from "@/components/desk/kit";
 import { formatDateTime } from "@/lib/format";
 import type { StaffUser } from "@/lib/staff/types";
 import type { AllotmentStatus, StaffAllotment } from "@/lib/staff-allotment/types";
+import {
+  isStatusTargetType,
+  type StatusTargetType,
+} from "@/lib/status/types";
+
+/** Linked desk entity for status updates — null when the API doesn't support that target. */
+export function linkedStatusTarget(
+  allotment: StaffAllotment,
+): { type: StatusTargetType; id: string; orgId: string } | null {
+  if (!isStatusTargetType(allotment.target_type)) return null;
+  return {
+    type: allotment.target_type,
+    id: allotment.target_id,
+    orgId: allotment.org_id,
+  };
+}
 
 export function statusLabel(status: string): string {
   switch (status.toLowerCase()) {

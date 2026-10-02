@@ -27,6 +27,8 @@ import {
   type StaffAllotment,
 } from "@/lib/staff-allotment/types";
 import type { StaffUser } from "@/lib/staff/types";
+import { useSession } from "@/lib/auth/session";
+import { labelForPerson } from "@/lib/auth/types";
 import { fromLocalInputs, toLocalInputs } from "@/lib/transport/sections";
 import { listVenues } from "@/lib/venues/api";
 import { venueKeys } from "@/lib/venues/queries";
@@ -168,6 +170,7 @@ function AllotmentForm({
   allotment: StaffAllotment | null;
 }) {
   const { done } = useFormDialog();
+  const session = useSession();
   const create = useCreateStaffAllotment();
   const update = useUpdateStaffAllotment(allotment?.id ?? "");
   const remove = useDeleteStaffAllotment();
@@ -383,7 +386,7 @@ function AllotmentForm({
               ) : (
                 assignees.map((person) => (
                   <option key={person.id} value={person.id}>
-                    {person.name || person.email}
+                    {labelForPerson(person, session?.email)}
                   </option>
                 ))
               )}

@@ -1,7 +1,17 @@
 import { useDebouncedCallback } from "@tanstack/react-pacer";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardList, Plus, RotateCw, SearchX, ShieldAlert, Users } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  ClipboardList,
+  Pencil,
+  Plus,
+  RotateCw,
+  SearchX,
+  ShieldAlert,
+  Users,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { CreateAllotmentDialog, EditAllotmentDialog } from "@/components/staff/allotment-dialog";
@@ -14,6 +24,7 @@ import {
   StatTiles,
   StatusRail,
   ToneDot,
+  toneText,
 } from "@/components/desk/kit";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +38,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  canStaffReadAnywhere,
   canStaffWriteAnywhere,
   ORG_IDS,
   type OrgSlug,
@@ -35,7 +45,7 @@ import {
 } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
-import type { User } from "@/lib/auth/types";
+import { labelForPerson, type User } from "@/lib/auth/types";
 import { getEvent } from "@/lib/events/api";
 import { eventKeys } from "@/lib/events/queries";
 import {
@@ -43,6 +53,7 @@ import {
   allotmentWindowLabel,
   deskStats,
   groupPeopleWithAllotments,
+  linkedStatusTarget,
   statusLabel,
   targetLabel,
   type PersonAllotmentGroup,
@@ -66,7 +77,7 @@ const searchSchema = z.object({
 export const Route = createFileRoute("/_authenticated/staff/allotments/")({
   validateSearch: searchSchema,
   beforeLoad: ({ context }) => {
-    if (!canStaffReadAnywhere(context.user)) throw redirect({ to: "/home", replace: true });
+    if (!canStaffWriteAnywhere(context.user)) throw redirect({ to: "/home", replace: true });
   },
   component: AllotmentsPage,
 });
@@ -330,6 +341,7 @@ function PeoplePlaceHome({ user }: { user: User }) {
                   <li key={group.person.id}>
                     <PersonWorkCard
                       group={group}
+                      sessionEmail={user.email}
                       orgId={orgId}
                       venueId={search.venueId}
                       eventId={search.eventId}
@@ -353,6 +365,7 @@ function PeoplePlaceHome({ user }: { user: User }) {
                   <li key={group.person.id}>
                     <PersonIdleRow
                       person={group.person}
+                      sessionEmail={user.email}
                       orgId={orgId}
                       venueId={search.venueId}
                       eventId={search.eventId}
@@ -437,6 +450,7 @@ function PeoplePlaceHome({ user }: { user: User }) {
 
 function PersonWorkCard({
   group,
+  sessionEmail,
   orgId,
   venueId,
   eventId,
@@ -445,6 +459,7 @@ function PersonWorkCard({
   onEdit,
 }: {
   group: PersonAllotmentGroup;
+  sessionEmail: string;
   orgId?: string;
   venueId?: string;
   eventId?: string;
@@ -462,11 +477,11 @@ function PersonWorkCard({
       <Link
         to="/staff/$userId"
         params={{ userId: person.id }}
-        search={{ venueId, eventId, org: orgSlug }}
+        search={{ venueId, eventId, org: orgSlug, tab: "work" }}
         className="flex items-start justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
       >
         <div className="min-w-0">
-          <p className="font-medium text-balance">{person.name || "Unnamed"}</p>
+          <p className="font-medium text-balance">{labelForPerson(person, sessionEmail)}</p>
           <p className="truncate text-sm text-muted-foreground">{person.email}</p>
           {role ? (
             <p className="mt-1 text-xs text-muted-foreground">{roleLabel(role)}</p>
@@ -505,6 +520,7 @@ function PersonWorkCard({
 
 function PersonIdleRow({
   person,
+  sessionEmail,
   orgId,
   venueId,
   eventId,
@@ -513,6 +529,7 @@ function PersonIdleRow({
   onAssign,
 }: {
   person: StaffUser;
+  sessionEmail: string;
   orgId?: string;
   venueId?: string;
   eventId?: string;
@@ -529,10 +546,10 @@ function PersonIdleRow({
       <Link
         to="/staff/$userId"
         params={{ userId: person.id }}
-        search={{ venueId, eventId, org: orgSlug }}
+        search={{ venueId, eventId, org: orgSlug, tab: "work" }}
         className="min-w-0 flex-1 transition-colors hover:opacity-80"
       >
-        <p className="font-medium text-balance">{person.name || "Unnamed"}</p>
+        <p className="font-medium text-balance">{labelForPerson(person, sessionEmail)}</p>
         <p className="truncate text-sm text-muted-foreground">
           {role ? `${roleLabel(role)} · ` : null}
           {person.email}
@@ -559,52 +576,8 @@ function AllotmentRow({
   onEdit?: () => void;
 }) {
   const windowLabel = allotmentWindowLabel(item.start_at, item.end_at);
-  const body = (
-    <>
-      {!nested ? (
-        <StatusRail tone={allotmentTone(item.status)} className="inset-y-0 w-1 rounded-none" />
-      ) : null}
-      <div className={cn("flex flex-col gap-1 py-3 pr-4", nested ? "pl-4" : "pl-5")}>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 text-left">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <ToneDot tone={allotmentTone(item.status)} />
-                {statusLabel(item.status)}
-              </span>
-              <span aria-hidden>·</span>
-              <span>{targetLabel(item.target_type)}</span>
-            </div>
-            <p className="mt-0.5 font-medium text-balance">{item.title}</p>
-            {item.description ? (
-              <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{item.description}</p>
-            ) : null}
-            {windowLabel ? (
-              <p className="mt-1 text-xs text-muted-foreground">{windowLabel}</p>
-            ) : null}
-          </div>
-          {canEdit ? (
-            <span className="shrink-0 text-xs font-medium text-muted-foreground">Edit</span>
-          ) : null}
-        </div>
-      </div>
-    </>
-  );
-
-  if (canEdit && onEdit) {
-    return (
-      <button
-        type="button"
-        onClick={onEdit}
-        className={cn(
-          "relative w-full transition-colors hover:bg-muted/40",
-          nested ? "bg-background/40" : "overflow-hidden rounded-2xl border bg-card",
-        )}
-      >
-        {body}
-      </button>
-    );
-  }
+  const tone = allotmentTone(item.status);
+  const linked = linkedStatusTarget(item);
 
   return (
     <div
@@ -613,7 +586,63 @@ function AllotmentRow({
         nested ? "bg-background/40" : "overflow-hidden rounded-2xl border bg-card",
       )}
     >
-      {body}
+      {!nested ? (
+        <StatusRail tone={tone} className="inset-y-0 w-1 rounded-none" />
+      ) : null}
+      <Link
+        to="/staff/allotments/$allotmentId"
+        params={{ allotmentId: item.id }}
+        className={cn(
+          "flex flex-col gap-1 py-3 pr-4 transition-colors hover:bg-muted/40",
+          nested ? "pl-4" : "pl-5",
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className={cn("inline-flex items-center gap-1.5 font-medium", toneText[tone])}>
+            <ToneDot tone={tone} />
+            {statusLabel(item.status)}
+          </span>
+          <span className="text-muted-foreground" aria-hidden>
+            ·
+          </span>
+          <span className="text-muted-foreground">{targetLabel(item.target_type)}</span>
+          {linked ? (
+            <>
+              <span className="text-muted-foreground" aria-hidden>
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <Activity className="size-3" />
+                Status
+              </span>
+            </>
+          ) : null}
+        </div>
+        <p className="font-medium text-balance">{item.title}</p>
+        {item.description ? (
+          <p className="line-clamp-2 text-sm text-muted-foreground">{item.description}</p>
+        ) : null}
+        {windowLabel ? <p className="text-xs text-muted-foreground">{windowLabel}</p> : null}
+      </Link>
+      {canEdit && onEdit ? (
+        <div
+          className={cn(
+            "flex justify-end border-t border-border/60 py-1.5 pr-3",
+            nested ? "pl-4" : "pl-5",
+          )}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 rounded-full"
+            onClick={onEdit}
+          >
+            <Pencil data-icon="inline-start" />
+            Edit
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

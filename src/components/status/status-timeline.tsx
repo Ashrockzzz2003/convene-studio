@@ -1,4 +1,4 @@
-import { Bot, Check, MessageSquare, Trash2 } from "lucide-react";
+import { Bot, Check, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { SectionLabel, type Tone, toneText } from "@/components/desk/kit";
@@ -9,18 +9,29 @@ import {
   useFormDialog,
 } from "@/components/form-dialog";
 import { FormAlert } from "@/components/auth/form-alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { can } from "@/lib/access";
-import type { User } from "@/lib/auth/types";
+import { can, isGeneral, isSuper } from "@/lib/access";
+import { emailsMatch, type User } from "@/lib/auth/types";
 import { formatRelative } from "@/lib/format";
 import {
   useCreateStatusUpdate,
   useDeleteStatusUpdate,
   useStatusUpdates,
+  useUpdateStatusUpdate,
 } from "@/lib/status/queries";
 import {
   categoryLabel,
@@ -42,17 +53,24 @@ export function StatusTimeline({
   orgId,
   targetType,
   targetId,
+  /** Hide category filter chips — for embedding under Work / desk detail. */
+  compact = false,
 }: {
   user: User;
   orgId: string;
   targetType: StatusTargetType;
   targetId: string;
+  compact?: boolean;
 }) {
   const canWrite = can(user, "status.write", orgId);
+  const canModerate =
+    isSuper(user) || isGeneral(user) || can(user, "staff.write", orgId);
   const query = useStatusUpdates(targetType, targetId);
   const remove = useDeleteStatusUpdate(targetType, targetId);
   const [filter, setFilter] = useState<StatusCategory | "all">("all");
   const [composerOpen, setComposerOpen] = useState(false);
+  const [editing, setEditing] = useState<StatusUpdate | null>(null);
+  const [deleting, setDeleting] = useState<StatusUpdate | null>(null);
 
   const entries = useMemo(() => {
     const rows = query.data ?? [];
@@ -61,24 +79,32 @@ export function StatusTimeline({
   }, [query.data, filter]);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          <FilterChip
-            label="All"
-            active={filter === "all"}
-            onClick={() => setFilter("all")}
-          />
-          {STATUS_CATEGORIES.map((cat) => (
+        {compact ? (
+          <p className="text-sm text-muted-foreground">
+            {entries.length === 0
+              ? "No notes yet"
+              : `${entries.length} update${entries.length === 1 ? "" : "s"}`}
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
             <FilterChip
-              key={cat}
-              label={categoryLabel(cat)}
-              tone={categoryTone(cat)}
-              active={filter === cat}
-              onClick={() => setFilter(cat)}
+              label="All"
+              active={filter === "all"}
+              onClick={() => setFilter("all")}
             />
-          ))}
-        </div>
+            {STATUS_CATEGORIES.map((cat) => (
+              <FilterChip
+                key={cat}
+                label={categoryLabel(cat)}
+                tone={categoryTone(cat)}
+                active={filter === cat}
+                onClick={() => setFilter(cat)}
+              />
+            ))}
+          </div>
+        )}
         {canWrite ? (
           <Button type="button" className="rounded-full" onClick={() => setComposerOpen(true)}>
             <MessageSquare data-icon="inline-start" />
@@ -88,7 +114,7 @@ export function StatusTimeline({
       </div>
 
       <section className="flex flex-col gap-3">
-        <SectionLabel count={entries.length}>Activity</SectionLabel>
+        {compact ? null : <SectionLabel count={entries.length}>Activity</SectionLabel>}
         {query.isPending ? (
           <div className="flex flex-col gap-3">
             <Skeleton className="h-24 rounded-2xl" />
@@ -104,21 +130,26 @@ export function StatusTimeline({
           </p>
         ) : (
           <ol className="relative ml-3 flex flex-col gap-3 border-l border-border/70 pl-5">
-            {entries.map((entry, index) => (
-              <StatusEntryCard
-                key={entry.id}
-                entry={entry}
-                isLatest={index === 0}
-                canDelete={canWrite && isManualSource(entry.source)}
-                deleting={remove.isPending}
-                onDelete={() =>
-                  remove.mutate(entry.id, {
-                    onSuccess: () => toast.success("Removed"),
-                    onError: () => toast.error("Couldn't delete that note"),
-                  })
-                }
-              />
-            ))}
+            {entries.map((entry, index) => {
+              const manual = isManualSource(entry.source);
+              const own = isOwnStatus(entry, user);
+              // Delete: any status.write on MANUAL (matches Android + API).
+              // Edit: author or desk admin only.
+              const canDelete = manual && canWrite;
+              const canEdit = manual && (own || canModerate);
+              return (
+                <StatusEntryCard
+                  key={entry.id}
+                  entry={entry}
+                  sessionEmail={user.email}
+                  isLatest={index === 0}
+                  canEdit={canEdit}
+                  canDelete={canDelete}
+                  onEdit={() => setEditing(entry)}
+                  onDelete={() => setDeleting(entry)}
+                />
+              );
+            })}
           </ol>
         )}
       </section>
@@ -130,8 +161,62 @@ export function StatusTimeline({
         targetType={targetType}
         targetId={targetId}
       />
+      <StatusComposerDialog
+        open={!!editing}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+        orgId={orgId}
+        targetType={targetType}
+        targetId={targetId}
+        editing={editing}
+      />
+      <AlertDialog
+        open={!!deleting}
+        onOpenChange={(open) => {
+          if (!open && !remove.isPending) setDeleting(null);
+        }}
+      >
+        <AlertDialogContent className="rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this note?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleting?.message
+                ? `“${deleting.message.length > 120 ? `${deleting.message.slice(0, 117)}…` : deleting.message}” will be removed. This can’t be undone.`
+                : "This note will be removed. This can’t be undone."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={remove.isPending}>Keep note</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={remove.isPending || !deleting}
+              onClick={() => {
+                if (!deleting) return;
+                remove.mutate(deleting.id, {
+                  onSuccess: () => {
+                    toast.success("Removed");
+                    setDeleting(null);
+                  },
+                  onError: () => toast.error("Couldn't delete that note"),
+                });
+              }}
+            >
+              {remove.isPending ? <Spinner data-icon="inline-start" /> : null}
+              Delete note
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
+}
+
+function isOwnStatus(entry: StatusUpdate, user: User) {
+  const authorId = entry.author_user_id?.trim();
+  const userId = user.id?.trim();
+  if (authorId && userId && authorId === userId) return true;
+  return emailsMatch(entry.author_email, user.email);
 }
 
 function FilterChip({
@@ -163,21 +248,28 @@ function FilterChip({
 
 function StatusEntryCard({
   entry,
+  sessionEmail,
   isLatest,
+  canEdit,
   canDelete,
-  deleting,
+  onEdit,
   onDelete,
 }: {
   entry: StatusUpdate;
+  sessionEmail: string;
   isLatest: boolean;
+  canEdit: boolean;
   canDelete: boolean;
-  deleting: boolean;
+  onEdit: () => void;
   onDelete: () => void;
 }) {
   const tone = categoryTone(entry.category);
   const ai = !isManualSource(entry.source);
-  const author =
-    entry.author_name?.trim() || entry.author_email?.trim() || (ai ? "Convene AI" : "Someone");
+  const author = emailsMatch(entry.author_email, sessionEmail)
+    ? "You"
+    : entry.author_name?.trim() ||
+      entry.author_email?.trim() ||
+      (ai ? "Convene AI" : "Someone");
 
   return (
     <li className="relative">
@@ -214,18 +306,33 @@ function StatusEntryCard({
         <p className={cn("text-sm text-pretty", entry.title ? "mt-0.5" : "mt-2")}>{entry.message}</p>
         <div className="mt-2 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">{author}</p>
-          {canDelete ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 rounded-full px-2 text-destructive"
-              disabled={deleting}
-              onClick={onDelete}
-            >
-              {deleting ? <Spinner /> : <Trash2 className="size-3.5" />}
-              Delete
-            </Button>
+          {canEdit || canDelete ? (
+            <div className="flex shrink-0 items-center gap-0.5">
+              {canEdit ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 rounded-full px-2"
+                  onClick={onEdit}
+                >
+                  <Pencil className="size-3.5" />
+                  Edit
+                </Button>
+              ) : null}
+              {canDelete ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 rounded-full px-2 text-destructive"
+                  onClick={onDelete}
+                >
+                  <Trash2 className="size-3.5" />
+                  Delete
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </div>
@@ -239,17 +346,24 @@ function StatusComposerDialog({
   orgId,
   targetType,
   targetId,
+  editing,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   orgId: string;
   targetType: StatusTargetType;
   targetId: string;
+  editing?: StatusUpdate | null;
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange}>
       {open ? (
-        <StatusComposerForm orgId={orgId} targetType={targetType} targetId={targetId} />
+        <StatusComposerForm
+          orgId={orgId}
+          targetType={targetType}
+          targetId={targetId}
+          editing={editing ?? null}
+        />
       ) : null}
     </FormDialog>
   );
@@ -259,30 +373,59 @@ function StatusComposerForm({
   orgId,
   targetType,
   targetId,
+  editing,
 }: {
   orgId: string;
   targetType: StatusTargetType;
   targetId: string;
+  editing: StatusUpdate | null;
 }) {
   const { done } = useFormDialog();
   const create = useCreateStatusUpdate(targetType, targetId);
-  const [message, setMessage] = useState("");
-  const [category, setCategory] = useState<StatusCategory>(defaultCategoryForTarget(targetType));
+  const update = useUpdateStatusUpdate(targetType, targetId);
+  const [message, setMessage] = useState(editing?.message ?? "");
+  const [category, setCategory] = useState<StatusCategory>(
+    editing ? normalizeCategory(editing.category) : defaultCategoryForTarget(targetType),
+  );
   const [attempt, setAttempt] = useState(0);
   const [submitError, setSubmitError] = useState<unknown>(null);
+  const pending = create.isPending || update.isPending;
+  const dirty = editing
+    ? message.trim() !== (editing.message ?? "").trim() ||
+      category !== normalizeCategory(editing.category)
+    : message.trim().length > 0;
 
   return (
     <FormDialogBody
-      title="New status update"
+      title={editing ? "Edit status update" : "New status update"}
       description="Visible to everyone with access to this desk."
-      dirty={message.trim().length > 0}
-      pending={create.isPending}
-      submitLabel="Post update"
-      pendingLabel="Posting…"
+      dirty={dirty}
+      pending={pending}
+      submitLabel={editing ? "Save" : "Post update"}
+      pendingLabel={editing ? "Saving…" : "Posting…"}
       onSubmit={(event) => {
         event.preventDefault();
         if (!message.trim()) return;
         setSubmitError(null);
+        if (editing) {
+          update.mutate(
+            {
+              id: editing.id,
+              draft: { message: message.trim(), category },
+            },
+            {
+              onSuccess: () => {
+                toast.success("Updated");
+                done();
+              },
+              onError: (error) => {
+                setSubmitError(error);
+                setAttempt((n) => n + 1);
+              },
+            },
+          );
+          return;
+        }
         create.mutate(
           {
             orgId,
@@ -306,7 +449,11 @@ function StatusComposerForm({
     >
       <FieldGroup className="gap-4">
         <FormAlert
-          message={saveErrorMessage(submitError, "You can't post here.", "Couldn't post.")}
+          message={saveErrorMessage(
+            submitError,
+            editing ? "You can't edit this note." : "You can't post here.",
+            editing ? "Couldn't save." : "Couldn't post.",
+          )}
           attempt={attempt}
         />
         <Field>

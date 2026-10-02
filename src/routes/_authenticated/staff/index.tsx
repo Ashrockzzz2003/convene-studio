@@ -25,13 +25,10 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  canStaffReadAnywhere,
-  canStaffWriteAnywhere,
-  type OrgSlug,
-} from "@/lib/access";
+import { canStaffWriteAnywhere, type OrgSlug } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
+import { labelForPerson } from "@/lib/auth/types";
 import type { User } from "@/lib/auth/types";
 import { useStaffList } from "@/lib/staff/queries";
 import {
@@ -57,7 +54,7 @@ const searchSchema = z.object({
 export const Route = createFileRoute("/_authenticated/staff/")({
   validateSearch: searchSchema,
   beforeLoad: ({ context }) => {
-    if (!canStaffReadAnywhere(context.user)) throw redirect({ to: "/home", replace: true });
+    if (!canStaffWriteAnywhere(context.user)) throw redirect({ to: "/home", replace: true });
   },
   component: StaffPage,
 });
@@ -299,6 +296,7 @@ function StaffDirectory({ user }: { user: User }) {
                   <PersonCard
                     key={`${group.key}-${person.id}`}
                     person={person}
+                    sessionEmail={user.email}
                     canWrite={canWrite}
                     highlightOrg={group.slug}
                     orgFilter={orgFilter}
@@ -393,12 +391,14 @@ function FilterRow({
 
 function PersonCard({
   person,
+  sessionEmail,
   canWrite,
   highlightOrg,
   orgFilter,
   onEdit,
 }: {
   person: StaffUser;
+  sessionEmail: string;
   canWrite: boolean;
   highlightOrg?: OrgSlug;
   orgFilter?: OrgSlug;
@@ -412,13 +412,14 @@ function PersonCard({
       return `${deskName(slug)} · ${role}`;
     })
     .join("  ·  ");
+  const label = labelForPerson(person, sessionEmail);
 
   const body = (
     <>
-      <Initials name={person.name || person.email} tone={person.is_general_admin ? "danger" : "info"} />
+      <Initials name={label} tone={person.is_general_admin ? "danger" : "info"} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <p className="truncate font-medium">{person.name || "Unnamed"}</p>
+          <p className="truncate font-medium">{label}</p>
           <span className="text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
             {categoryLabel(category)}
           </span>

@@ -101,6 +101,7 @@ const mock = {
   },
   async create(draft: StatusCreateDraft): Promise<StatusUpdate> {
     await wait();
+    const author = sessionAuthor();
     const entry: StatusUpdate = {
       id: crypto.randomUUID(),
       org_id: draft.orgId,
@@ -111,9 +112,9 @@ const mock = {
       category: draft.category ?? "INFO",
       severity: draft.severity ?? "LOW",
       source: "MANUAL",
-      author_user_id: "mock-user",
-      author_name: "You",
-      author_email: null,
+      author_user_id: author.id,
+      author_name: author.name,
+      author_email: author.email,
       created_at: now(),
       updated_at: now(),
     };
@@ -155,4 +156,19 @@ const mock = {
 
 function wait(ms = 160) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function sessionAuthor(): { id: string; name: string; email: string } {
+  try {
+    const raw = sessionStorage.getItem("convene.mock-session");
+    if (!raw) return { id: "mock-user", name: "You", email: "you@example.com" };
+    const u = JSON.parse(raw) as { id: string; name?: string | null; email: string };
+    return {
+      id: u.id,
+      name: u.name?.trim() || u.email.split("@")[0] || "You",
+      email: u.email,
+    };
+  } catch {
+    return { id: "mock-user", name: "You", email: "you@example.com" };
+  }
 }

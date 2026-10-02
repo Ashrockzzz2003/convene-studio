@@ -36,6 +36,30 @@ export function displayName(user: User): string {
   return local.charAt(0).toUpperCase() + local.slice(1);
 }
 
+/** Case-insensitive email equality (trimmed). */
+export function emailsMatch(a?: string | null, b?: string | null): boolean {
+  const left = a?.trim().toLowerCase();
+  const right = b?.trim().toLowerCase();
+  return !!left && !!right && left === right;
+}
+
+/**
+ * Label for a person in lists/details. When their email matches the signed-in
+ * user, returns "You" instead of their name.
+ */
+export function labelForPerson(
+  person: { name?: string | null; email?: string | null },
+  sessionEmail?: string | null,
+  fallback = "Unnamed",
+): string {
+  if (emailsMatch(person.email, sessionEmail)) return "You";
+  const name = person.name?.trim();
+  if (name) return name;
+  const email = person.email?.trim();
+  if (email) return email;
+  return fallback;
+}
+
 export function isGuest(user: User): boolean {
   return !user.is_platform_administrator && !user.is_general_admin && user.memberships.length === 0;
 }

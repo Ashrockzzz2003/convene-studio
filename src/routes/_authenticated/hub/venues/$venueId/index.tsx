@@ -268,7 +268,7 @@ function GoTo({ user, venue }: { user: User; venue: Venue }) {
   const org = venue.org_id;
   const orgSlug = slugForOrgId(org);
   const doors: Door[] = [
-    ...(can(user, "staff.read", org)
+    ...(can(user, "staff.write", org)
       ? [
           {
             key: "staff",

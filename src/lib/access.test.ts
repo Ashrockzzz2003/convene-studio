@@ -43,7 +43,7 @@ const member = (slug: keyof typeof ORG_IDS, role: "admin" | "member") => ({
 });
 
 describe("access rules", () => {
-  it("platform admin can do anything and sees every desk", () => {
+  it("platform admin can do anything and sees every desk except Work", () => {
     const admin = user({ is_platform_administrator: true });
     expect(can(admin, "transport.allot", ORG_IDS.transport)).toBe(true);
     expect(canVenueWrite(admin)).toBe(true);
@@ -64,16 +64,18 @@ describe("access rules", () => {
     expect(canTransportRequest(transportAdmin)).toBe(true);
     expect(needsTransport(transportAdmin)).toBe(true);
     expect(can(transportAdmin, "procurement.approve", ORG_IDS.finance)).toBe(false);
-    expect(visibleDesks(transportAdmin)).toEqual(["transport"]);
+    expect(visibleDesks(transportAdmin)).toEqual(["transport", "finance"]);
     expect(needsHub(transportAdmin)).toBe(false);
   });
 
-  it("members get reduced permissions and never venue.write", () => {
+  it("members get reduced permissions and never venue.write or Hub", () => {
     const hallMember = user({ memberships: [member("hall", "member")] });
     expect(can(hallMember, "venue.read", ORG_IDS.hall)).toBe(true);
     expect(can(hallMember, "venue.staff.write", ORG_IDS.hall)).toBe(false);
     expect(canVenueWrite(hallMember)).toBe(false);
     expect(readableVenueOrgs(hallMember)).toEqual(["hall"]);
+    expect(needsHub(hallMember)).toBe(false);
+    expect(visibleDesks(hallMember)).toEqual(["work", "finance"]);
   });
 
   it("transport members can read but not allot or create", () => {
@@ -88,14 +90,16 @@ describe("access rules", () => {
     const stayAdmin = user({ memberships: [member("accommodation", "admin")] });
     expect(needsStay(stayAdmin)).toBe(true);
     expect(can(stayAdmin, "accommodation.allot", ORG_IDS.accommodation)).toBe(true);
-    expect(visibleDesks(stayAdmin)).toEqual(["stay"]);
+    expect(visibleDesks(stayAdmin)).toEqual(["stay", "finance"]);
     expect(homePathFor(stayAdmin)).toBe("/stay");
   });
 
-  it("lands on the first visible desk after login", () => {
+  it("Work is members-only; admins land on their first desk", () => {
     expect(homePathFor(user({ is_platform_administrator: true }))).toBe("/hub");
     expect(homePathFor(user({ memberships: [member("transport", "admin")] }))).toBe("/transport");
-    expect(homePathFor(user({ memberships: [member("finance", "member")] }))).toBe("/finance");
+    expect(homePathFor(user({ memberships: [member("finance", "member")] }))).toBe("/staff/work");
+    expect(homePathFor(user({ memberships: [member("hall", "member")] }))).toBe("/staff/work");
+    expect(homePathFor(user({ memberships: [member("hall", "admin")] }))).toBe("/hub");
     expect(homePathFor(user())).toBe("/home");
   });
 
@@ -104,7 +108,7 @@ describe("access rules", () => {
     expect(needsPr(prAdmin)).toBe(true);
     expect(canPosterWrite(prAdmin)).toBe(true);
     expect(canPosterReview(prAdmin)).toBe(true);
-    expect(visibleDesks(prAdmin)).toEqual(["hub", "pr"]);
+    expect(visibleDesks(prAdmin)).toEqual(["hub", "finance", "pr"]);
     expect(canActOnPosterReview(prAdmin, [])).toBe(true);
 
     const optional = user({ id: "opt1", memberships: [member("hall", "member")] });
@@ -138,7 +142,7 @@ describe("access rules", () => {
 
   it("only venue-owning orgs put someone on the hub", () => {
     const multi = user({ memberships: [member("food", "admin"), member("finance", "member")] });
-    expect(visibleDesks(multi)).toEqual(["hub", "finance"]);
+    expect(visibleDesks(multi)).toEqual(["work", "hub", "finance"]);
     expect(readableVenueOrgs(multi)).toEqual(["food"]);
   });
 
@@ -147,7 +151,7 @@ describe("access rules", () => {
     expect(can(user(), "venue.read", ORG_IDS.hall)).toBe(false);
   });
 
-  it("staff directory follows staff.read / staff.write", () => {
+  it("staff directory write is for org admins; members only read ACL", () => {
     const guest = user();
     expect(canStaffReadAnywhere(guest)).toBe(false);
 

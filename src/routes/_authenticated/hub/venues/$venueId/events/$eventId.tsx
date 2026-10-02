@@ -180,7 +180,7 @@ function EventView({ user, event }: { user: User; event: ConveneEvent }) {
             targetId={event.id}
             title={event.name}
           />
-          {can(user, "staff.read", event.org_id) ? (
+          {can(user, "staff.write", event.org_id) ? (
             <Button
               variant="outline"
               className="h-10 rounded-full px-4"

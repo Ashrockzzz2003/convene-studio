@@ -168,6 +168,7 @@ function RequestStayForm() {
   const { done } = useFormDialog();
   const request = useRequestStay();
   const [attempt, setAttempt] = useState(0);
+  const [step, setStep] = useState<"intent" | "dates">("intent");
   const window = defaultStayWindow();
   const schema = z.object({
     checkIn: z.string().min(1, "Pick a check-in."),
@@ -183,9 +184,17 @@ function RequestStayForm() {
 
   return (
     <FormDialogBody
-      title="Request stay"
-      description="The desk will allot a bed for these nights."
+      title={step === "intent" ? "Need a room?" : "Stay dates"}
+      description={
+        step === "intent"
+          ? "Step 1 of 2 — tell the desk you need accommodation."
+          : "Step 2 of 2 — the desk will allot a bed for these nights."
+      }
       onSubmit={form.handleSubmit((values) => {
+        if (step === "intent") {
+          setStep("dates");
+          return;
+        }
         const checkInAt = fromLocalDateTimeValue(values.checkIn);
         const checkOutAt = fromLocalDateTimeValue(values.checkOut);
         if (!checkInAt || !checkOutAt) {
@@ -207,10 +216,11 @@ function RequestStayForm() {
           },
         );
       })}
-      dirty={form.formState.isDirty}
+      dirty={step === "intent" || form.formState.isDirty}
       pending={request.isPending}
-      submitLabel="Request"
+      submitLabel={step === "intent" ? "Continue" : "Request stay"}
       pendingLabel="Sending…"
+      onBack={step === "dates" ? () => setStep("intent") : undefined}
     >
       <FieldGroup className="gap-4">
         <FormAlert
@@ -221,28 +231,36 @@ function RequestStayForm() {
           )}
           attempt={attempt}
         />
-        <Controller
-          control={form.control}
-          name="checkIn"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel>Check-in</FieldLabel>
-              <Input {...field} type="datetime-local" />
-              <FieldError errors={[fieldState.error]} />
-            </Field>
-          )}
-        />
-        <Controller
-          control={form.control}
-          name="checkOut"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel>Check-out</FieldLabel>
-              <Input {...field} type="datetime-local" />
-              <FieldError errors={[fieldState.error]} />
-            </Field>
-          )}
-        />
+        {step === "intent" ? (
+          <p className="rounded-2xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+            Tell the desk when you need a room. They’ll allot a bed once your request is in.
+          </p>
+        ) : (
+          <>
+            <Controller
+              control={form.control}
+              name="checkIn"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid || undefined}>
+                  <FieldLabel>Check-in</FieldLabel>
+                  <Input {...field} type="datetime-local" />
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="checkOut"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid || undefined}>
+                  <FieldLabel>Check-out</FieldLabel>
+                  <Input {...field} type="datetime-local" />
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+          </>
+        )}
       </FieldGroup>
     </FormDialogBody>
   );

@@ -32,25 +32,32 @@ const SLUGS = [
 const VENUE = new Set(["hall", "food", "pr", "design", "sponsor"]);
 
 /** Mirrors `visibleDesks` in src/lib/access.ts */
-function expectedDesks(kind, slug) {
+function expectedDesks(kind, slug, role) {
   if (kind === "platform") return ["Hub", "Transport", "Stay", "Finance", "PR"];
   if (kind === "guest") return [];
   const desks = [];
-  if (VENUE.has(slug)) desks.push("Hub");
+  // Work is members-only.
+  if (role === "member") desks.push("Work");
+  if (role === "admin" && VENUE.has(slug)) desks.push("Hub");
   if (slug === "transport") desks.push("Transport");
   if (slug === "accommodation") desks.push("Stay");
-  if (slug === "finance") desks.push("Finance");
+  // Any desk membership opens Finance.
+  desks.push("Finance");
+  // PR nav requires pr vertical membership (or platform); venue desks open PR via Hub filters.
   if (slug === "pr") desks.push("PR");
   return desks;
 }
 
-function expectedPath(kind, slug) {
+function expectedPath(kind, slug, role) {
   if (kind === "platform") return /^\/hub/;
   if (kind === "guest") return /^\/home/;
+  if (role === "member") return /^\/staff\/work/;
   if (slug === "transport") return /^\/transport/;
   if (slug === "accommodation") return /^\/stay/;
   if (slug === "finance") return /^\/finance/;
   if (VENUE.has(slug)) return /^\/hub/;
+  // design/food/sponsor already covered by VENUE; leftover verticals
+  if (slug === "pr") return /^\/pr/;
   return /^\/home/;
 }
 
@@ -72,8 +79,8 @@ const ACCOUNTS = [
       email: `${slug}.${role}@example.com`,
       kind: `${slug}:${role}`,
       slug,
-      expectPath: expectedPath("vertical", slug),
-      expectNav: expectedDesks("vertical", slug),
+      expectPath: expectedPath("vertical", slug, role),
+      expectNav: expectedDesks("vertical", slug, role),
     })),
   ),
 ];

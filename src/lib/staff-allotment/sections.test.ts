@@ -5,6 +5,7 @@ import {
   groupAllotmentsByStatus,
   groupPeopleWithAllotments,
   indexPeopleByMemberId,
+  linkedStatusTarget,
   statusLabel,
   targetLabel,
 } from "@/lib/staff-allotment/sections";
@@ -43,6 +44,15 @@ describe("staff allotment sections", () => {
   it("labels status and target", () => {
     expect(statusLabel("active")).toBe("Active");
     expect(targetLabel("event")).toBe("Event");
+  });
+
+  it("resolves linked status targets only when supported", () => {
+    expect(linkedStatusTarget(allotment())).toEqual({
+      type: "venue",
+      id: "v1",
+      orgId: "org1",
+    });
+    expect(linkedStatusTarget(allotment({ target_type: "unknown_thing" }))).toBeNull();
   });
 
   it("formats optional schedule windows", () => {
