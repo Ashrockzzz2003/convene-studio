@@ -44,6 +44,7 @@ import {
   categoryLabel,
   conferenceRoleLabel,
   deskName,
+  PLATFORM_ORG_LABEL,
   roleLabel,
   staffCategory,
 } from "@/lib/staff/sections";
@@ -273,6 +274,11 @@ function PersonView({
 
             {person.orgs.length > 0 ? (
               <ul className="flex flex-wrap gap-2">
+                {person.is_general_admin ? (
+                  <li className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-medium">
+                    {PLATFORM_ORG_LABEL}
+                  </li>
+                ) : null}
                 {person.orgs.map((org) => (
                   <li
                     key={`${org.org_id}-${org.role}`}
@@ -281,6 +287,12 @@ function PersonView({
                     {deskName(org.org_slug)} · {roleLabel(org.role)}
                   </li>
                 ))}
+              </ul>
+            ) : person.is_general_admin ? (
+              <ul className="flex flex-wrap gap-2">
+                <li className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-medium">
+                  {PLATFORM_ORG_LABEL}
+                </li>
               </ul>
             ) : (
               <p className="text-sm text-muted-foreground">No desk memberships yet.</p>

@@ -106,7 +106,10 @@ export const staffUserSchema = z
     conference_role: z.string().nullish(),
     affiliation: z.string().nullish(),
     state: z.string().nullish(),
-    is_general_admin: z.boolean().default(false),
+    /** PLATFORM `general_admin` role — directory shows Convene platform. */
+    is_general_admin: z.coerce.boolean().default(false),
+    /** Present when the API includes it; used to hide platform admins from guest pickers. */
+    is_platform_administrator: z.coerce.boolean().default(false),
     /** True when provisioned (or reset) via temporary shared demo password. */
     demo_password: z.boolean().default(false),
     orgs: z.array(staffOrgSchema).default([]),

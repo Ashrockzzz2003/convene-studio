@@ -168,6 +168,7 @@ describe("staff sections", () => {
     ];
     const groups = groupStaffByOrg(users);
     expect(groups.map((g) => g.key)).toEqual(["general", "hall", "finance"]);
+    expect(groups[0]!.title).toBe("Convene platform");
     expect(groups[1]!.members.map((m) => m.id).sort()).toEqual(["2", "3"]);
     expect(matchesStaff(users[1]!, "hall.admin")).toBe(true);
   });

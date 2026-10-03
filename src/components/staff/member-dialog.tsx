@@ -144,13 +144,15 @@ function StaffMemberForm({
   const isGeneralAdmin = useWatch({ control: form.control, name: "isGeneralAdmin" });
   const category = useWatch({ control: form.control, name: "category" }) ?? "other";
 
-  const availableOrgs = useMemo(
-    () =>
-      ORG_SLUGS.filter(
-        (slug) => writable.includes(slug) && !memberships.some((m) => m.orgSlug === slug),
-      ),
-    [writable, memberships],
-  );
+  const availableOrgs = useMemo(() => {
+    const hasDesign = memberships.some((m) => m.orgSlug === "pr" || m.orgSlug === "design");
+    return ORG_SLUGS.filter((slug) => {
+      if (slug === "design") return false; // alias of pr — Design desk
+      if (!writable.includes(slug)) return false;
+      if (slug === "pr") return !hasDesign;
+      return !memberships.some((m) => m.orgSlug === slug);
+    });
+  }, [writable, memberships]);
 
   if (!session) return null;
 

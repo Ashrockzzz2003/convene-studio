@@ -39,9 +39,12 @@ export function statusLabel(status: WorkflowStatus): string {
   }
 }
 
-const DESK_NAMES: Partial<Record<string, string>> = { pr: "Design" };
+const DESK_NAMES: Partial<Record<string, string>> = {
+  pr: "Design",
+  design: "Design",
+};
 
-/** "hall" → "Hall", "pr" → "Design". */
+/** "hall" → "Hall", "pr"/"design" → "Design" (same desk). */
 export function deskName(slug: string): string {
   const key = slug.toLowerCase();
   return DESK_NAMES[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
@@ -55,7 +58,7 @@ export function verticalLabel(orgId: string): string {
 /** Verticals a procurement can be charged against (everything except finance). */
 export const SPEND_VERTICALS = (
   Object.keys(ORG_IDS) as OrgSlug[]
-).filter((slug) => slug !== "finance");
+).filter((slug) => slug !== "finance" && slug !== "design"); // design ≡ pr
 
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",

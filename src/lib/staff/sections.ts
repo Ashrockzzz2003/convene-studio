@@ -9,10 +9,28 @@ import type {
 
 export type { StaffCategory } from "@/lib/staff/types";
 
+/** Shown when the person holds the PLATFORM `general_admin` role. */
+export const PLATFORM_ORG_LABEL = "Convene platform";
+
+/** Org labels — `pr` and `design` are the same Design desk (prefer `pr`). */
 export function deskName(slug: string): string {
   const key = slug.toLowerCase();
-  if (key === "pr") return "Design";
+  if (key === "pr" || key === "design") return "Design";
   return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+/** Directory / card line — general_admin role → Convene platform. */
+export function staffOrgLine(person: StaffUser, highlightOrg?: OrgSlug | null): string {
+  const memberships = person.orgs
+    .map((o) => {
+      const slug = o.org_slug.toLowerCase();
+      return `${deskName(slug)} · ${roleLabel(o.role)}`;
+    })
+    .join("  ·  ");
+  if (person.is_general_admin) {
+    return memberships ? `${PLATFORM_ORG_LABEL} · ${memberships}` : PLATFORM_ORG_LABEL;
+  }
+  return memberships || (highlightOrg ? deskName(highlightOrg) : "No org");
 }
 
 /** Fallback when the API omits `type` (should be rare — defaults to OTHER). */
@@ -90,17 +108,25 @@ export function normalizeRole(role: string | null | undefined): StaffRole {
 }
 
 export function membershipsOf(user: StaffUser): StaffMembershipDraft[] {
-  const out: StaffMembershipDraft[] = [];
+  const bySlug = new Map<OrgSlug, StaffMembershipDraft>();
   for (const org of user.orgs) {
-    const slug = (org.org_slug?.toLowerCase() || slugForOrgId(org.org_id)) as OrgSlug | undefined;
+    let slug = (org.org_slug?.toLowerCase() || slugForOrgId(org.org_id)) as OrgSlug | undefined;
     if (!slug || !(ORG_SLUGS as readonly string[]).includes(slug)) continue;
-    out.push({
+    // `design` is the same Design desk as `pr` — keep one row on `pr`.
+    if (slug === "design") slug = "pr";
+    const role = normalizeRole(org.role);
+    const prev = bySlug.get(slug);
+    if (prev) {
+      if (role === "admin") prev.role = "admin";
+      continue;
+    }
+    bySlug.set(slug, {
       orgSlug: slug,
-      orgId: org.org_id || ORG_IDS[slug],
-      role: normalizeRole(org.role),
+      orgId: ORG_IDS[slug],
+      role,
     });
   }
-  return out;
+  return [...bySlug.values()];
 }
 
 export function matchesStaff(user: StaffUser, query: string): boolean {
@@ -153,7 +179,7 @@ export function groupStaffByOrg(
   if (!orgFilter && general.length) {
     groups.push({
       key: "general",
-      title: "General admin",
+      title: PLATFORM_ORG_LABEL,
       kind: "general",
       members: general.toSorted((a, b) => a.name.localeCompare(b.name)),
     });
@@ -191,9 +217,10 @@ export function orgsPresent(users: StaffUser[]): OrgSlug[] {
   const set = new Set<OrgSlug>();
   for (const user of users) {
     for (const org of user.orgs) {
-      const slug = (org.org_slug?.toLowerCase() || slugForOrgId(org.org_id)) as OrgSlug | undefined;
+      let slug = (org.org_slug?.toLowerCase() || slugForOrgId(org.org_id)) as OrgSlug | undefined;
+      if (slug === "design") slug = "pr";
       if (slug && (ORG_SLUGS as readonly string[]).includes(slug)) set.add(slug);
     }
   }
-  return ORG_SLUGS.filter((s) => set.has(s));
+  return ORG_SLUGS.filter((s) => s !== "design" && set.has(s));
 }

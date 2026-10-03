@@ -38,8 +38,8 @@ import {
   groupStaffByOrg,
   matchesStaff,
   orgsPresent,
-  roleLabel,
   staffCategory,
+  staffOrgLine,
   type StaffCategory,
 } from "@/lib/staff/sections";
 import {
@@ -332,6 +332,7 @@ function StaffDirectory({ user }: { user: User }) {
                     sessionEmail={user.email}
                     canWrite={canWrite}
                     highlightOrg={group.slug}
+                    platformOrg={group.kind === "general"}
                     orgFilter={orgFilter}
                     onEdit={() => {
                       setEditing(person);
@@ -427,6 +428,7 @@ function PersonCard({
   sessionEmail,
   canWrite,
   highlightOrg,
+  platformOrg,
   orgFilter,
   onEdit,
 }: {
@@ -434,18 +436,17 @@ function PersonCard({
   sessionEmail: string;
   canWrite: boolean;
   highlightOrg?: OrgSlug;
+  /** Section is the general_admin / Convene platform group. */
+  platformOrg?: boolean;
   orgFilter?: OrgSlug;
   onEdit: () => void;
 }) {
   const category = staffCategory(person);
-  const memberships = person.orgs
-    .map((o) => {
-      const slug = o.org_slug.toLowerCase();
-      const role = roleLabel(o.role);
-      return `${deskName(slug)} · ${role}`;
-    })
-    .join("  ·  ");
   const label = labelForPerson(person, sessionEmail);
+  const orgLine =
+    platformOrg || person.is_general_admin
+      ? staffOrgLine({ ...person, is_general_admin: true }, highlightOrg)
+      : staffOrgLine(person, highlightOrg);
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-2xl border bg-card">
@@ -492,13 +493,7 @@ function PersonCard({
                 .join(" · ")}
             </p>
           ) : null}
-          <p className="line-clamp-2 text-xs text-muted-foreground/80">
-            {person.is_general_admin
-              ? memberships
-                ? `General admin · ${memberships}`
-                : "General admin"
-              : memberships || (highlightOrg ? deskName(highlightOrg) : "No org")}
-          </p>
+          <p className="line-clamp-2 text-xs text-muted-foreground/80">{orgLine}</p>
         </Link>
       </div>
       {canWrite && person.demo_password ? (

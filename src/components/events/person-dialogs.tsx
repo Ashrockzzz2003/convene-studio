@@ -10,7 +10,7 @@ import {
   saveErrorMessage,
   useFormDialog,
 } from "@/components/form-dialog";
-import { Skeleton } from "@/components/ui/skeleton";
+import { GuestDirectoryPicker } from "@/components/people/guest-directory-picker";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,19 +24,7 @@ import {
 } from "@/lib/events/queries";
 import type { ConveneEvent, Entry, Speaker } from "@/lib/events/types";
 import { suggestEmail } from "@/lib/email-suggest";
-import {
-  categoryLabel,
-  conferenceRoleLabel,
-  staffCategory,
-} from "@/lib/staff/sections";
-import { useStaffList } from "@/lib/staff/queries";
 import type { StaffUser } from "@/lib/staff/types";
-import { cn } from "cn";
-
-function guestCategoryLabel(guest: StaffUser): string {
-  if (guest.conference_role) return conferenceRoleLabel(guest.conference_role);
-  return categoryLabel(staffCategory(guest));
-}
 
 const inputClass = "h-11 rounded-xl bg-surface text-base md:text-sm";
 
@@ -208,18 +196,12 @@ export function RegistrationDialog({
   );
 }
 
-function isDirectoryGuest(user: StaffUser): boolean {
-  return !user.is_general_admin && user.orgs.length === 0;
-}
-
 function RegistrationForm({ eventId }: { eventId: string }) {
   const { done } = useFormDialog();
   const add = useAddRegistration(eventId);
-  const staffQuery = useStaffList(undefined, true);
   const registrationsQuery = useRegistrations(eventId);
   const [attempt, setAttempt] = useState(0);
-  const [filter, setFilter] = useState("");
-  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<StaffUser | null>(null);
   const [manual, setManual] = useState(false);
   const [another, setAnother] = useState(false);
   const form = useForm<PersonValues>({
@@ -238,26 +220,6 @@ function RegistrationForm({ eventId }: { eventId: string }) {
     return set;
   }, [registrationsQuery.data]);
 
-  const availableGuests = useMemo(() => {
-    const people = (staffQuery.data ?? []).filter(isDirectoryGuest);
-    const open = people.filter((p) => !registeredEmails.has(p.email.trim().toLowerCase()));
-    const q = filter.trim().toLowerCase();
-    const filtered = q
-      ? open.filter((p) => {
-          const category = guestCategoryLabel(p).toLowerCase();
-          return (
-            p.name.toLowerCase().includes(q) ||
-            p.email.toLowerCase().includes(q) ||
-            category.includes(q) ||
-            (p.affiliation?.toLowerCase().includes(q) ?? false)
-          );
-        })
-      : open;
-    return filtered.toSorted((a, b) => a.name.localeCompare(b.name));
-  }, [staffQuery.data, registeredEmails, filter]);
-
-  const picked = availableGuests.find((g) => g.id === pickedId) ?? null;
-
   const registerGuest = (guest: StaffUser, keepOpen: boolean) => {
     add.mutate(
       {
@@ -270,8 +232,7 @@ function RegistrationForm({ eventId }: { eventId: string }) {
         onSuccess: () => {
           toast.success(`${labelForPerson(guest)} registered`);
           if (keepOpen) {
-            setPickedId(null);
-            setFilter("");
+            setPicked(null);
           } else {
             done();
           }
@@ -392,86 +353,16 @@ function RegistrationForm({ eventId }: { eventId: string }) {
       pendingLabel="Registering…"
     >
       <FieldGroup className="gap-4">
-        <Field>
-          <FieldLabel htmlFor="reg-guest-filter">Guests</FieldLabel>
-          <Input
-            id="reg-guest-filter"
-            autoFocus
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value);
-              add.reset();
-            }}
-            placeholder="Search name, email, or category"
-            className={inputClass}
-          />
-        </Field>
-
-        {staffQuery.isPending || registrationsQuery.isPending ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-14 rounded-2xl" />
-            <Skeleton className="h-14 rounded-2xl" />
-          </div>
-        ) : availableGuests.length === 0 ? (
-          <p className="rounded-2xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">
-            {filter.trim()
-              ? "No matching guests left to register."
-              : "Every guest is already registered, or none are in the directory yet."}
-          </p>
-        ) : (
-          <ul className="max-h-64 overflow-y-auto rounded-2xl border">
-            {availableGuests.map((guest) => {
-              const category = guestCategoryLabel(guest);
-              const selected = pickedId === guest.id;
-              return (
-                <li key={guest.id} className="border-b last:border-b-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPickedId(guest.id);
-                      add.reset();
-                    }}
-                    className={cn(
-                      "flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors",
-                      selected ? "bg-foreground text-background" : "hover:bg-muted/60",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "mt-1 size-3.5 shrink-0 rounded-full border",
-                        selected
-                          ? "border-background bg-background"
-                          : "border-muted-foreground/40",
-                      )}
-                      aria-hidden
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="truncate font-medium">{labelForPerson(guest)}</span>
-                        <span
-                          className={cn(
-                            "text-[0.65rem] font-medium tracking-wide uppercase",
-                            selected ? "text-background/70" : "text-muted-foreground",
-                          )}
-                        >
-                          {category}
-                        </span>
-                      </span>
-                      <span
-                        className={cn(
-                          "mt-0.5 block truncate text-sm",
-                          selected ? "text-background/75" : "text-muted-foreground",
-                        )}
-                      >
-                        {[guest.email, guest.affiliation].filter(Boolean).join(" · ")}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <GuestDirectoryPicker
+          selectedId={picked?.id ?? null}
+          excludeEmails={registeredEmails}
+          onSelect={(guest) => {
+            setPicked(guest);
+            add.reset();
+          }}
+          emptyFiltered="No matching guests left to register."
+          emptyAll="Every guest is already registered, or none are in the directory yet."
+        />
 
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           <input
@@ -488,7 +379,7 @@ function RegistrationForm({ eventId }: { eventId: string }) {
           className="text-left text-sm text-primary underline-offset-4 hover:underline"
           onClick={() => {
             setManual(true);
-            setPickedId(null);
+            setPicked(null);
             add.reset();
           }}
         >

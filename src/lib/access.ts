@@ -223,10 +223,18 @@ export const canStaffWriteAnywhere = (user: User) =>
   isGeneral(user) ||
   user.memberships.some((m) => can(user, "staff.write", m.org_id));
 
-/** Verticals the signed-in user may attach/detach on staff create/update. */
+/**
+ * Verticals the signed-in user may attach/detach on staff create/update.
+ * `design` is an alias of `pr` (Design desk) — only expose `pr`.
+ */
 export function staffWritableOrgSlugs(user: User): OrgSlug[] {
-  if (isSuper(user) || isGeneral(user)) return [...ORG_SLUGS];
-  return ORG_SLUGS.filter((slug) => can(user, "staff.write", ORG_IDS[slug]));
+  const raw =
+    isSuper(user) || isGeneral(user)
+      ? [...ORG_SLUGS]
+      : ORG_SLUGS.filter((slug) => can(user, "staff.write", ORG_IDS[slug]));
+  const set = new Set<OrgSlug>(raw.filter((slug) => slug !== "design"));
+  if (raw.includes("design")) set.add("pr");
+  return ORG_SLUGS.filter((slug) => set.has(slug));
 }
 
 /** Only platform admins may create a general-admin account. */

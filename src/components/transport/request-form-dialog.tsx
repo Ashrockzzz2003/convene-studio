@@ -10,6 +10,7 @@ import {
   saveErrorMessage,
   useFormDialog,
 } from "@/components/form-dialog";
+import { GuestDirectoryPicker } from "@/components/people/guest-directory-picker";
 import {
   CampusChips,
   DateTimeFields,
@@ -20,6 +21,8 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { labelForPerson } from "@/lib/auth/types";
+import type { StaffUser } from "@/lib/staff/types";
 import {
   useCreateDeskTransport,
   useCreateSelfTransport,
@@ -116,6 +119,8 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
   const patchDesk = usePatchTransport(mode.kind === "desk-schedule" ? mode.requestId : "");
   const requestStay = useRequestStay();
   const [attempt, setAttempt] = useState(0);
+  const [guestManual, setGuestManual] = useState(false);
+  const [pickedGuestId, setPickedGuestId] = useState<string | null>(null);
 
   const isGuestBook = mode.kind === "guest-book";
   const isDeskCreate = mode.kind === "desk-create";
@@ -319,7 +324,9 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
         ? `Change ${legTitle(scheduleLeg).toLowerCase()}`
         : `Add ${legTitle(scheduleLeg).toLowerCase()}`
       : currentStep === "guest"
-        ? "Who is travelling?"
+        ? guestManual
+          ? "Guest details"
+          : "Who is travelling?"
         : currentStep === "trip"
           ? "Trip type"
           : currentStep === "pickup"
@@ -566,6 +573,18 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
     form.clearErrors("pickupEnabled");
   };
 
+  const pickGuest = (guest: StaffUser) => {
+    setPickedGuestId(guest.id);
+    form.setValue("guestName", guest.name.trim() || labelForPerson(guest), {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    form.setValue("guestEmail", guest.email.trim(), {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
+
   const submitLabel = isCreate
     ? isLastCreateStep
       ? isGuestBook
@@ -603,8 +622,66 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
           <FormAlert message={String(form.formState.errors.pickupEnabled.message)} />
         ) : null}
 
-        {/* Schedule modes keep guest fields off; create wizard shows guest on its step */}
-        {showGuestFields && (!isCreate || currentStep === "guest") ? (
+        {/* Desk create: pick from guest directory or enter name/email. Guest book: locked fields. */}
+        {isDeskCreate && currentStep === "guest" ? (
+          guestManual ? (
+            <>
+              <button
+                type="button"
+                className="text-left text-sm text-primary underline-offset-4 hover:underline"
+                onClick={() => setGuestManual(false)}
+              >
+                ← Choose from guests
+              </button>
+              <Controller
+                control={form.control}
+                name="guestName"
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid || undefined}>
+                    <FieldLabel>Guest name</FieldLabel>
+                    <Input {...field} className="h-11" autoComplete="name" autoFocus />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+              <Controller
+                control={form.control}
+                name="guestEmail"
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid || undefined}>
+                    <FieldLabel>Email</FieldLabel>
+                    <Input {...field} type="email" className="h-11" autoComplete="email" />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+            </>
+          ) : (
+            <>
+              <GuestDirectoryPicker
+                selectedId={pickedGuestId}
+                onSelect={pickGuest}
+                emptyFiltered="No matching guests."
+                emptyAll="No guests in the directory yet — enter someone manually."
+              />
+              {form.formState.errors.guestName || form.formState.errors.guestEmail ? (
+                <FormAlert message="Pick a guest, or enter their name and email." />
+              ) : null}
+              <button
+                type="button"
+                className="text-left text-sm text-primary underline-offset-4 hover:underline"
+                onClick={() => {
+                  setGuestManual(true);
+                  setPickedGuestId(null);
+                }}
+              >
+                Enter name and email instead
+              </button>
+            </>
+          )
+        ) : null}
+
+        {isGuestBook && (!isCreate || currentStep === "guest") ? (
           <>
             <Controller
               control={form.control}
@@ -612,13 +689,7 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid || undefined}>
                   <FieldLabel>Guest name</FieldLabel>
-                  <Input
-                    {...field}
-                    className="h-11"
-                    autoComplete="name"
-                    disabled={isGuestBook}
-                    autoFocus={isDeskCreate}
-                  />
+                  <Input {...field} className="h-11" autoComplete="name" disabled />
                   <FieldError errors={[fieldState.error]} />
                 </Field>
               )}
@@ -629,13 +700,7 @@ function TransportRequestForm({ mode }: { mode: Mode }) {
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid || undefined}>
                   <FieldLabel>Email</FieldLabel>
-                  <Input
-                    {...field}
-                    type="email"
-                    className="h-11"
-                    autoComplete="email"
-                    disabled={isGuestBook}
-                  />
+                  <Input {...field} type="email" className="h-11" autoComplete="email" disabled />
                   <FieldError errors={[fieldState.error]} />
                 </Field>
               )}
