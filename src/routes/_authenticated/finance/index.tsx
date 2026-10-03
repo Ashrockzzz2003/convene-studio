@@ -1,7 +1,7 @@
 import { useDebouncedCallback } from "@tanstack/react-pacer";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
-import { FileText, Plus, Receipt, RotateCw, SearchX, ShieldAlert, X } from "lucide-react";
+import { ChevronRight, FileText, Plus, Receipt, RotateCw, SearchX, ShieldAlert, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { HubBackLink } from "@/components/desk/hub-back-link";
@@ -13,6 +13,9 @@ import {
   StatTiles,
   StatusRail,
   type Tone,
+  ToneDot,
+  toneSurface,
+  toneText,
 } from "@/components/desk/kit";
 import { Amount, workflowTone } from "@/components/finance/bits";
 import { CreateProcurementDialog } from "@/components/finance/create-dialog";
@@ -42,6 +45,7 @@ import { useFinanceList } from "@/lib/finance/queries";
 import {
   flattenBills,
   formatAmountCompact,
+  groupBillsByProcurement,
   groupByStatus,
   matchesBill,
   matchesProcurement,
@@ -138,7 +142,7 @@ function FinanceQueue({ user }: { user: User }) {
   const yourReview = filteredProcurements.filter(needsYou);
   const procurementGroups = groupByStatus(filteredProcurements.filter((p) => !needsYou(p)));
   const billsYours = filteredBills.filter(needsYou);
-  const billGroups = groupByStatus(filteredBills.filter((b) => !needsYou(b)));
+  const billSpendGroups = groupBillsByProcurement(filteredBills.filter((b) => !needsYou(b)));
 
   const inReview = placeFiltered.filter((p) => p.status === "IN_REVIEW");
   const approved = placeFiltered.filter((p) => p.status === "APPROVED");
@@ -367,29 +371,56 @@ function FinanceQueue({ user }: { user: User }) {
           {billsYours.length > 0 ? (
             <QueueSection id="bills-yours" title="Your turn" tone="attention" count={billsYours.length}>
               {billsYours.map((item) => (
-                <BillCard key={item.id} bill={item} parent={item.parent} needsReview place={place} />
-              ))}
-            </QueueSection>
-          ) : null}
-          {billGroups.map((group) => (
-            <QueueSection
-              key={group.status}
-              id={`bills-${group.status}`}
-              title={statusLabel(group.status)}
-              tone={workflowTone(group.status)}
-              count={group.items.length}
-            >
-              {group.items.map((item) => (
                 <BillCard
                   key={item.id}
                   bill={item}
                   parent={item.parent}
-                  needsReview={false}
+                  needsReview
                   place={place}
+                  showParent
                 />
               ))}
             </QueueSection>
-          ))}
+          ) : null}
+          {billSpendGroups.map(({ parent, bills: groupBills }) => {
+            const spendTone = workflowTone(parent.status);
+            return (
+            <section
+              key={parent.id}
+              id={`spend-${parent.id}`}
+              className="flex scroll-mt-24 flex-col gap-2"
+            >
+              <Link
+                to="/finance/procurements/$procurementId/bills"
+                params={{ procurementId: parent.id }}
+                search={placeSearch(place)}
+                className="flex min-w-0 items-center gap-2 px-1 transition-colors hover:text-foreground"
+              >
+                <ToneDot tone={spendTone} />
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate text-sm font-medium tracking-tight">{parent.title}</h2>
+                  <p className="truncate text-xs text-muted-foreground">
+                    <span className={toneText[spendTone]}>{statusLabel(parent.status)}</span>
+                    {` · ${verticalLabel(parent.vertical_org_id)}`}
+                    {` · ${groupBills.length} bill${groupBills.length === 1 ? "" : "s"}`}
+                  </p>
+                </div>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              </Link>
+              <div className="flex flex-col gap-2">
+                {groupBills.map((item) => (
+                  <BillCard
+                    key={item.id}
+                    bill={item}
+                    parent={item.parent}
+                    needsReview={false}
+                    place={place}
+                  />
+                ))}
+              </div>
+            </section>
+            );
+          })}
         </div>
       )}
 
@@ -490,20 +521,24 @@ function ProcurementCard({
   needsReview: boolean;
   place: { venueId?: string; eventId?: string };
 }) {
+  const tone = workflowTone(item.status, needsReview);
   return (
     <Link
       to="/finance/procurements/$procurementId"
       params={{ procurementId: item.id }}
       search={placeSearch(place)}
       className={cn(
-        "relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-card py-3.5 pr-4 pl-5 transition-colors hover:bg-muted/40",
-        needsReview && "border-amber-500/40 bg-amber-500/[0.04]",
+        "relative flex items-center gap-3 overflow-hidden rounded-2xl border py-3.5 pr-4 pl-5 transition-colors hover:brightness-[0.98]",
+        toneSurface[tone],
+        item.status === "CANCELLED" && "opacity-65",
       )}
     >
-      <StatusRail tone={workflowTone(item.status, needsReview)} />
+      <StatusRail tone={tone} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium text-balance">{item.title}</p>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
+          <span className={toneText[tone]}>{statusLabel(item.status)}</span>
+          <span aria-hidden> · </span>
           {verticalLabel(item.vertical_org_id)}
           {item.requested_by_name ? ` · ${item.requested_by_name}` : ""}
           {item.bills.length ? ` · ${item.bills.length} bill${item.bills.length === 1 ? "" : "s"}` : ""}
@@ -522,29 +557,47 @@ function BillCard({
   parent,
   needsReview,
   place,
+  showParent = false,
 }: {
   bill: Bill;
   parent: Procurement;
   needsReview: boolean;
   place: { venueId?: string; eventId?: string };
+  /** When true (Your turn), show spend title; otherwise show bill status. */
+  showParent?: boolean;
 }) {
+  const tone = workflowTone(bill.status, needsReview);
+
   return (
     <Link
       to="/finance/bills/$billId"
       params={{ billId: bill.id }}
       search={{ tab: "bills", ...placeSearch(place) }}
       className={cn(
-        "relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-card py-3.5 pr-4 pl-5 transition-colors hover:bg-muted/40",
-        needsReview && "border-amber-500/40 bg-amber-500/[0.04]",
+        "relative flex items-center gap-3 overflow-hidden rounded-2xl border py-3.5 pr-4 pl-5 transition-colors hover:brightness-[0.98]",
+        toneSurface[tone],
+        bill.status === "CANCELLED" && "opacity-65",
       )}
     >
-      <StatusRail tone={workflowTone(bill.status, needsReview)} />
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+      <StatusRail tone={tone} />
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-background/60">
         <FileText className="size-4 text-muted-foreground" aria-hidden />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{bill.file_name}</p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{parent.title}</p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+          {showParent ? (
+            <>
+              {parent.title}
+              {bill.version > 1 ? ` · v${bill.version}` : ""}
+            </>
+          ) : (
+            <>
+              <span className={toneText[tone]}>{statusLabel(bill.status)}</span>
+              {bill.version > 1 ? ` · v${bill.version}` : ""}
+            </>
+          )}
+        </p>
       </div>
       <Amount
         cents={bill.amount_cents ?? parent.amount_cents}

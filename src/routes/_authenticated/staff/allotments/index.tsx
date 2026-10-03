@@ -391,6 +391,9 @@ function PeoplePlaceHome({ user }: { user: User }) {
                   <li key={item.id}>
                     <AllotmentRow
                       item={item}
+                      venueId={search.venueId}
+                      eventId={search.eventId}
+                      orgSlug={orgSlug}
                       canEdit={canEdit}
                       onEdit={() => setEditing(item)}
                     />
@@ -510,6 +513,9 @@ function PersonWorkCard({
             <AllotmentRow
               item={item}
               nested
+              venueId={venueId}
+              eventId={eventId}
+              orgSlug={orgSlug}
               canEdit={canEdit}
               onEdit={() => onEdit(item)}
             />
@@ -569,11 +575,17 @@ function PersonIdleRow({
 function AllotmentRow({
   item,
   nested = false,
+  venueId,
+  eventId,
+  orgSlug,
   canEdit = false,
   onEdit,
 }: {
   item: StaffAllotment;
   nested?: boolean;
+  venueId?: string;
+  eventId?: string;
+  orgSlug?: OrgSlug;
   canEdit?: boolean;
   onEdit?: () => void;
 }) {
@@ -594,6 +606,7 @@ function AllotmentRow({
       <Link
         to="/staff/allotments/$allotmentId"
         params={{ allotmentId: item.id }}
+        search={{ venueId, eventId, org: orgSlug }}
         className={cn(
           "flex flex-col gap-1 py-3 pr-4 transition-colors hover:bg-muted/40",
           nested ? "pl-4" : "pl-5",

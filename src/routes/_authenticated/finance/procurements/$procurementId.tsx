@@ -1,4 +1,4 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Check,
@@ -10,15 +10,18 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
+import { DeskAtmosphere } from "@/components/desk/atmosphere";
 import {
   ConfirmDialog,
   SectionLabel,
   StatusRail,
   StickyActions,
   ToneDot,
+  toneSurface,
+  toneText,
 } from "@/components/desk/kit";
 import {
   RejectDialog,
@@ -69,10 +72,17 @@ import type { Procurement } from "@/lib/finance/types";
 import { canAttachBill, canCancelProcurement } from "@/lib/finance/types";
 import { placeSearch } from "@/lib/hub-nav";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { cn } from "cn";
 
 const searchSchema = z.object({
   venueId: z.string().optional().catch(undefined),
   eventId: z.string().optional().catch(undefined),
+  /** Open the upload-bill dialog once (from bill detail “Add another”). */
+  addBill: z
+    .union([z.literal(true), z.literal("true")])
+    .optional()
+    .catch(undefined)
+    .transform((v) => (v === true || v === "true" ? true : undefined)),
 });
 
 export const Route = createFileRoute("/_authenticated/finance/procurements/$procurementId")({
@@ -100,7 +110,9 @@ function ProcurementDetailPage() {
   });
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
+    <div className="relative min-h-[100dvh]">
+      <DeskAtmosphere accent="finance" />
+      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
       <nav className="flex items-center gap-1 text-sm text-muted-foreground">
         <Link
           to="/finance"
@@ -126,8 +138,10 @@ function ProcurementDetailPage() {
           refreshing={query.isFetching}
           onRefresh={() => query.refetch()}
           place={place}
+          openAddBill={search.addBill === true}
         />
       )}
+      </div>
     </div>
   );
 }
@@ -191,13 +205,16 @@ function DetailView({
   refreshing,
   onRefresh,
   place,
+  openAddBill = false,
 }: {
   user: User;
   item: Procurement;
   refreshing: boolean;
   onRefresh: () => void;
   place: { venueId?: string; eventId?: string };
+  openAddBill?: boolean;
 }) {
+  const navigate = useNavigate({ from: Route.fullPath });
   const canWrite = canProcurementWrite(user);
   const canComment = canProcurementComment(user);
   const canUpload = canBillWrite(user);
@@ -214,25 +231,40 @@ function DetailView({
 
   const [cancelOpen, setCancelOpen] = useState(false);
 
+  useEffect(() => {
+    if (!openAddBill) return;
+    if (canUpload && canAttachBill(item.status)) {
+      setUploadOpen(true);
+    }
+    void navigate({
+      search: (prev) => ({ ...prev, addBill: undefined }),
+      replace: true,
+    });
+  }, [openAddBill, canUpload, item.status, navigate]);
+
   const hasPrimary =
     ((item.status === "DRAFT" || item.status === "REJECTED") && canWrite) || canApprove;
   const preview = { verticalAdmin: skipsVerticalReview(user, item.vertical_org_id) };
   const waitingOn = currentStep(approvalSteps(item))?.label;
   const feed = buildActivityFeed(item);
+  const tone = workflowTone(item.status, canApprove);
 
   return (
     <>
-      <header className="relative overflow-hidden rounded-3xl border bg-card">
-        <StatusRail
-          tone={workflowTone(item.status, canApprove)}
-          className="inset-y-0 w-1.5 rounded-none"
-        />
+      <header
+        className={cn(
+          "relative overflow-hidden rounded-3xl border",
+          toneSurface[tone],
+          item.status === "CANCELLED" && "opacity-80",
+        )}
+      >
+        <StatusRail tone={tone} className="inset-y-0 w-1.5 rounded-none" />
         <div className="flex flex-col gap-5 p-5 pl-6 sm:p-6 sm:pl-7">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex flex-col gap-1">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <ToneDot tone={workflowTone(item.status)} />
-                <span>{statusLabel(item.status)}</span>
+                <ToneDot tone={tone} />
+                <span className={toneText[tone]}>{statusLabel(item.status)}</span>
                 <span aria-hidden>·</span>
                 <span>{verticalLabel(item.vertical_org_id)}</span>
               </div>
@@ -303,39 +335,24 @@ function DetailView({
             </p>
           )
         ) : (
-          <div className="flex flex-col gap-2">
-            {item.bills.map((bill) => (
-              <Link
-                key={bill.id}
-                to="/finance/bills/$billId"
-                params={{ billId: bill.id }}
-                search={{ tab: "bills", ...place }}
-                className="relative flex items-center gap-3 overflow-hidden rounded-2xl border py-3 pr-4 pl-5 hover:bg-muted/40"
-              >
-                <StatusRail tone={workflowTone(bill.status)} />
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
-                  <FileText className="size-4 text-muted-foreground" aria-hidden />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{bill.file_name}</p>
-                  <p className="text-xs text-muted-foreground">{statusLabel(bill.status)}</p>
-                </div>
-                <Amount cents={bill.amount_cents} className="shrink-0 font-heading text-base" />
-              </Link>
-            ))}
-            {canUpload && canAttachBill(item.status) ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-fit rounded-full"
-                onClick={() => setUploadOpen(true)}
-              >
-                <FileText data-icon="inline-start" />
-                Add another bill
-              </Button>
-            ) : null}
-          </div>
+          <Link
+            to="/finance/procurements/$procurementId/bills"
+            params={{ procurementId: item.id }}
+            search={place}
+            className="relative flex items-center gap-3 overflow-hidden rounded-2xl border py-3.5 pr-4 pl-5 transition-colors hover:bg-muted/40"
+          >
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+              <FileText className="size-4 text-muted-foreground" aria-hidden />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">
+                View {item.bills.length} bill{item.bills.length === 1 ? "" : "s"}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                Swipe between receipts on this spend
+              </p>
+            </div>
+          </Link>
         )}
       </section>
 

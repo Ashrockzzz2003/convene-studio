@@ -93,13 +93,16 @@ export type StatTile = {
   href?: string;
 };
 
-const tileSurface: Record<Tone, string> = {
-  attention: "border-amber-500/25 bg-amber-500/[0.06]",
-  info: "border-sky-500/25 bg-sky-500/[0.06]",
-  success: "border-emerald-500/25 bg-emerald-500/[0.06]",
-  danger: "border-destructive/25 bg-destructive/[0.06]",
-  muted: "border-border bg-card",
+/** Soft fill + border for status-tinted cards and tiles. */
+export const toneSurface: Record<Tone, string> = {
+  attention: "border-amber-500/30 bg-amber-500/[0.07]",
+  info: "border-sky-500/30 bg-sky-500/[0.07]",
+  success: "border-emerald-500/30 bg-emerald-500/[0.07]",
+  danger: "border-destructive/30 bg-destructive/[0.07]",
+  muted: "border-border/80 bg-card",
 };
+
+const tileSurface = toneSurface;
 
 /** At-a-glance counters that double as jump links to their section. */
 export function StatTiles({ tiles }: { tiles: StatTile[] }) {

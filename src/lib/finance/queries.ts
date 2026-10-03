@@ -8,9 +8,11 @@ import {
   deleteBill,
   getBill,
   getProcurement,
+  listBillVersions,
   listProcurements,
   rejectBill,
   rejectProcurement,
+  replaceBillFile,
   submitBill,
   submitProcurement,
   updateBill,
@@ -18,6 +20,7 @@ import {
   uploadBill,
 } from "@/lib/finance/api";
 import type {
+  BillFileReplaceDraft,
   BillUploadDraft,
   Procurement,
   ProcurementDraft,
@@ -29,6 +32,7 @@ export const financeKeys = {
   list: () => [...financeKeys.all, "list"] as const,
   detail: (id: string) => [...financeKeys.all, "detail", id] as const,
   bill: (id: string) => [...financeKeys.all, "bill", id] as const,
+  billVersions: (id: string) => [...financeKeys.all, "bill-versions", id] as const,
 };
 
 export const financeListQuery = () =>
@@ -49,6 +53,12 @@ export const billDetailQuery = (id: string) =>
     queryFn: ({ signal }) => getBill(id, signal),
   });
 
+export const billVersionsQuery = (id: string) =>
+  queryOptions({
+    queryKey: financeKeys.billVersions(id),
+    queryFn: ({ signal }) => listBillVersions(id, signal),
+  });
+
 export function useFinanceList(enabled = true) {
   return useQuery({ ...financeListQuery(), enabled });
 }
@@ -61,6 +71,10 @@ export function useBill(id: string, enabled = true) {
   return useQuery({ ...billDetailQuery(id), enabled });
 }
 
+export function useBillVersions(id: string, enabled = false) {
+  return useQuery({ ...billVersionsQuery(id), enabled: !!id && enabled });
+}
+
 function useInvalidateFinance() {
   const queryClient = useQueryClient();
   return (procurement?: Procurement | null, billId?: string) => {
@@ -71,6 +85,7 @@ function useInvalidateFinance() {
     }
     if (billId) {
       tasks.push(queryClient.invalidateQueries({ queryKey: financeKeys.bill(billId) }));
+      tasks.push(queryClient.invalidateQueries({ queryKey: financeKeys.billVersions(billId) }));
     }
     return Promise.all(tasks);
   };
@@ -139,6 +154,17 @@ export function useUploadBill(procurementId: string) {
     mutationFn: (draft: BillUploadDraft) => uploadBill(procurementId, draft),
     onSuccess: async (bill) => {
       const procurement = await getProcurement(procurementId);
+      return invalidate(procurement, bill.id);
+    },
+  });
+}
+
+export function useReplaceBillFile(billId: string) {
+  const invalidate = useInvalidateFinance();
+  return useMutation({
+    mutationFn: (draft: BillFileReplaceDraft) => replaceBillFile(billId, draft),
+    onSuccess: async (bill) => {
+      const procurement = await getProcurement(bill.procurement_id);
       return invalidate(procurement, bill.id);
     },
   });

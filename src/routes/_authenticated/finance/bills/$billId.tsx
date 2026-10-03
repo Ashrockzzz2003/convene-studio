@@ -2,20 +2,36 @@ import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-ro
 import {
   ArrowLeft,
   Check,
+  ChevronRight,
   FileText,
+  History,
   MessageSquare,
   Pencil,
+  RefreshCw,
   RotateCw,
   Send,
   ShieldAlert,
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
-import { ConfirmDialog, SectionLabel, StatusRail, StickyActions, ToneDot } from "@/components/desk/kit";
-import { EditBillAmountDialog, RejectDialog } from "@/components/finance/action-dialogs";
+import { DeskAtmosphere } from "@/components/desk/atmosphere";
+import {
+  ConfirmDialog,
+  SectionLabel,
+  StatusRail,
+  StickyActions,
+  ToneDot,
+  toneSurface,
+  toneText,
+} from "@/components/desk/kit";
+import {
+  EditBillAmountDialog,
+  RejectDialog,
+  ReplaceBillFileDialog,
+} from "@/components/finance/action-dialogs";
 import { Amount, ReviewPipeline, workflowTone } from "@/components/finance/bits";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,9 +56,11 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
+import { formatRelative } from "@/lib/format";
 import {
   useApproveBill,
   useBill,
+  useBillVersions,
   useDeleteBill,
   useProcurement,
   useSubmitBill,
@@ -55,13 +73,22 @@ import {
   statusLabel,
   verticalLabel,
 } from "@/lib/finance/sections";
-import { canEditBillAmount, type Bill } from "@/lib/finance/types";
+import {
+  billVersionKey,
+  canEditBillAmount,
+  canReplaceBillFile,
+  type Bill,
+} from "@/lib/finance/types";
 import { placeSearch } from "@/lib/hub-nav";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
 
 const searchSchema = z.object({
   tab: z.enum(["procurements", "bills"]).optional().catch(undefined),
+  /** Set when opening a bill from spend / spend bills page so Back returns there. */
+  from: z.enum(["spend", "spendBills"]).optional().catch(undefined),
+  /** Peek this version on open (from list version chips). */
+  version: z.coerce.number().int().positive().optional().catch(undefined),
   venueId: z.string().optional().catch(undefined),
   eventId: z.string().optional().catch(undefined),
 });
@@ -92,9 +119,21 @@ function BillDetailPage() {
   });
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
+    <div className="relative min-h-[100dvh]">
+      <DeskAtmosphere accent="finance" />
+      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
       <nav className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
-        {billQuery.data ? (
+        {search.from === "spendBills" && billQuery.data ? (
+          <Link
+            to="/finance/procurements/$procurementId/bills"
+            params={{ procurementId: billQuery.data.procurement_id }}
+            search={place}
+            className="inline-flex min-w-0 items-center gap-1.5 hover:text-foreground"
+          >
+            <ArrowLeft className="size-4 shrink-0" />
+            <span className="truncate">Bills</span>
+          </Link>
+        ) : search.from === "spend" && billQuery.data ? (
           <Link
             to="/finance/procurements/$procurementId"
             params={{ procurementId: billQuery.data.procurement_id }}
@@ -107,11 +146,11 @@ function BillDetailPage() {
         ) : (
           <Link
             to="/finance"
-            search={{ tab: search.tab ?? "bills", ...place }}
+            search={{ tab: "bills", ...place }}
             className="inline-flex items-center gap-1.5 hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
-            Finance
+            Bills
           </Link>
         )}
       </nav>
@@ -149,12 +188,15 @@ function BillDetailPage() {
         <BillView
           user={user}
           bill={billQuery.data}
+          parentTitle={parentQuery.data?.title}
           parentAmount={parentQuery.data?.amount_cents}
           refreshing={billQuery.isFetching}
           onRefresh={() => billQuery.refetch()}
           place={place}
+          peekVersion={search.version}
         />
       )}
+      </div>
     </div>
   );
 }
@@ -170,12 +212,7 @@ function BudgetBar({ spent, budget }: { spent: number; budget: number }) {
           style={{ width: `${Math.min(ratio, 1) * 100}%` }}
         />
       </div>
-      <p
-        className={cn(
-          "text-xs",
-          over ? "text-destructive" : "text-muted-foreground",
-        )}
-      >
+      <p className={cn("text-xs", over ? "text-destructive" : "text-muted-foreground")}>
         {Math.round(ratio * 100)}% of {formatAmountCompact(budget)}
       </p>
     </div>
@@ -193,22 +230,106 @@ function shortWhen(iso: string) {
   return Number.isNaN(date.getTime()) ? "" : shortWhenFormat.format(date);
 }
 
+function DocumentStage({
+  bill,
+  isLatest,
+  onBackToLatest,
+}: {
+  bill: Bill;
+  isLatest: boolean;
+  onBackToLatest: () => void;
+}) {
+  const previewable =
+    bill.file_type?.startsWith("image/") || !!bill.download_url?.match(/\.(png|jpe?g|gif|webp)$/i);
+  const version = bill.version ?? 1;
+  const chip = (
+    <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
+      <span className="rounded-full bg-background/90 px-2.5 py-1 text-xs font-medium shadow-sm ring-1 ring-border backdrop-blur-sm">
+        v{version}
+        {isLatest ? " · latest" : ""}
+      </span>
+      {!isLatest ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="h-7 rounded-full px-2.5 text-xs shadow-sm"
+          onClick={onBackToLatest}
+        >
+          Back to latest
+        </Button>
+      ) : null}
+    </div>
+  );
+
+  if (previewable && bill.download_url) {
+    return (
+      <div className="relative overflow-hidden rounded-3xl border bg-muted/30 transition-opacity">
+        {chip}
+        <a href={bill.download_url} target="_blank" rel="noreferrer" className="block">
+          <img
+            src={bill.download_url}
+            alt={bill.file_name}
+            className="max-h-96 w-full object-contain"
+          />
+        </a>
+      </div>
+    );
+  }
+
+  if (bill.download_url) {
+    return (
+      <div className="relative overflow-hidden rounded-3xl border">
+        {chip}
+        <a
+          href={bill.download_url}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-3 px-4 py-5 hover:bg-muted/40"
+        >
+          <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
+            <FileText className="size-5 text-muted-foreground" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Open file</p>
+            <p className="truncate text-xs text-muted-foreground">{bill.file_name}</p>
+          </div>
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex items-center gap-3 rounded-3xl border border-dashed px-4 py-5 text-muted-foreground">
+      {chip}
+      <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
+        <FileText className="size-5" />
+      </span>
+      <p className="text-sm">Preview isn&apos;t ready yet — try refresh in a moment.</p>
+    </div>
+  );
+}
+
 function BillView({
   user,
   bill,
+  parentTitle,
   parentAmount,
   refreshing,
   onRefresh,
   place,
+  peekVersion,
 }: {
   user: User;
   bill: Bill;
+  parentTitle?: string | null;
   parentAmount?: number | null;
   refreshing: boolean;
   onRefresh: () => void;
   place: { venueId?: string; eventId?: string };
+  peekVersion?: number;
 }) {
-  const navigate = useNavigate();
+  const navigate = useNavigate({ from: Route.fullPath });
   const canWrite = canBillWrite(user);
   const canApprove = bill.status === "IN_REVIEW" && canActOnFinanceReview(user, bill.reviewers);
   const canReject = canRejectFinance(user, bill);
@@ -219,11 +340,54 @@ function BillView({
   const [rejectOpen, setRejectOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editAmountOpen, setEditAmountOpen] = useState(false);
-  const previewable =
-    bill.file_type?.startsWith("image/") || !!bill.download_url?.match(/\.(png|jpe?g|gif|webp)$/i);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [showVersions, setShowVersions] = useState(
+    () => peekVersion != null && peekVersion < (bill.version ?? 1),
+  );
+  const [previewVersion, setPreviewVersion] = useState<number | null>(() =>
+    peekVersion != null && peekVersion < (bill.version ?? 1) ? peekVersion : null,
+  );
+
+  useEffect(() => {
+    if (peekVersion != null && peekVersion >= 1 && peekVersion < bill.version) {
+      setPreviewVersion(peekVersion);
+      setShowVersions(true);
+    } else {
+      setPreviewVersion(null);
+    }
+  }, [bill.id, bill.version, peekVersion]);
+
+  const setPeek = (version: number | null) => {
+    setPreviewVersion(version);
+    if (version != null) setShowVersions(true);
+    void navigate({
+      search: (s) => ({
+        ...s,
+        version: version != null && version < bill.version ? version : undefined,
+      }),
+      replace: true,
+    });
+  };
+
+  const versionsQuery = useBillVersions(bill.id, showVersions || previewVersion != null);
+  const sortedVersions = useMemo(() => {
+    const rows = versionsQuery.data ?? [];
+    return rows.slice().sort((a, b) => b.version - a.version);
+  }, [versionsQuery.data]);
+
+  const viewing =
+    previewVersion != null
+      ? (sortedVersions.find((v) => v.version === previewVersion) ?? bill)
+      : bill;
+  const isLatest = viewing.version === bill.version;
+  const peeking = !isLatest;
+  const hasVersionHistory = bill.version > 1 || showVersions;
+
   const hasPrimary =
     ((bill.status === "DRAFT" || bill.status === "REJECTED") && canWrite) || canApprove;
-  const canEditAmount = canWrite && canEditBillAmount(bill.status);
+  const canEditAmount = canWrite && canEditBillAmount(bill.status) && isLatest;
+  const canReplace =
+    canWrite && canReplaceBillFile(bill.status) && isLatest;
   const verticalOrgId = bill.vertical_org_id ?? null;
   const preview = {
     verticalAdmin: !!verticalOrgId && skipsVerticalReview(user, verticalOrgId),
@@ -237,23 +401,42 @@ function BillView({
     timeline: bill.timeline,
   });
 
+  const headerTone = workflowTone(bill.status, canApprove);
+
   return (
     <>
-      <header className="relative overflow-hidden rounded-3xl border bg-card">
-        <StatusRail
-          tone={workflowTone(bill.status, canApprove)}
-          className="inset-y-0 w-1.5 rounded-none"
-        />
+      <header
+        className={cn(
+          "relative overflow-hidden rounded-3xl border",
+          toneSurface[headerTone],
+        )}
+      >
+        <StatusRail tone={headerTone} className="inset-y-0 w-1.5 rounded-none" />
         <div className="flex flex-col gap-5 p-5 pl-6 sm:p-6 sm:pl-7">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex flex-col gap-1">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <ToneDot tone={workflowTone(bill.status)} />
-                <span>{statusLabel(bill.status)}</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <ToneDot tone={headerTone} />
+                <span className={toneText[headerTone]}>{statusLabel(bill.status)}</span>
+                {bill.version > 1 ? (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span>v{bill.version}</span>
+                  </>
+                ) : null}
               </div>
               <h1 className="truncate font-heading text-2xl tracking-tight sm:text-3xl">
                 {bill.file_name}
               </h1>
+              <Link
+                to="/finance/procurements/$procurementId"
+                params={{ procurementId: bill.procurement_id }}
+                search={place}
+                className="mt-0.5 inline-flex max-w-full items-center gap-0.5 text-sm text-muted-foreground hover:text-foreground"
+              >
+                <span className="truncate">{parentTitle?.trim() || "Linked spend"}</span>
+                <ChevronRight className="size-4 shrink-0 opacity-70" aria-hidden />
+              </Link>
             </div>
             <Button
               type="button"
@@ -267,6 +450,12 @@ function BillView({
               {refreshing ? <Spinner /> : <RotateCw />}
             </Button>
           </div>
+
+          {peeking ? (
+            <p className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
+              You&apos;re viewing an older file. Actions still use the latest (v{bill.version}).
+            </p>
+          ) : null}
 
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -315,42 +504,96 @@ function BillView({
         </div>
       </header>
 
-      {previewable && bill.download_url ? (
-        <a
-          href={bill.download_url}
-          target="_blank"
-          rel="noreferrer"
-          className="overflow-hidden rounded-3xl border"
-        >
-          <img
-            src={bill.download_url}
-            alt={bill.file_name}
-            className="max-h-96 w-full bg-muted object-contain"
-          />
-        </a>
-      ) : bill.download_url ? (
-        <a
-          href={bill.download_url}
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center gap-3 rounded-2xl border px-4 py-4 hover:bg-muted/40"
-        >
-          <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
-            <FileText className="size-5 text-muted-foreground" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-medium">Open file</p>
-            <p className="truncate text-xs text-muted-foreground">{bill.file_name}</p>
-          </div>
-        </a>
-      ) : (
-        <div className="flex items-center gap-3 rounded-2xl border border-dashed px-4 py-4 text-muted-foreground">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
-            <FileText className="size-5" />
-          </span>
-          <p className="text-sm">Preview isn&apos;t ready yet — try refresh in a moment.</p>
+      <div className="flex flex-col gap-3">
+        <DocumentStage
+          bill={viewing}
+          isLatest={isLatest}
+          onBackToLatest={() => setPeek(null)}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          {canReplace ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => setReplaceOpen(true)}
+            >
+              <RefreshCw data-icon="inline-start" />
+              Replace file
+            </Button>
+          ) : null}
+          {hasVersionHistory ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="rounded-full"
+              onClick={() => setShowVersions((v) => !v)}
+            >
+              <History data-icon="inline-start" />
+              {showVersions ? "Hide versions" : "Versions"}
+            </Button>
+          ) : null}
         </div>
-      )}
+      </div>
+
+      {showVersions ? (
+        <section className="flex flex-col gap-3">
+          <SectionLabel count={sortedVersions.length || undefined}>Version history</SectionLabel>
+          <p className="text-sm text-muted-foreground">
+            Tap an older version to preview its file.
+          </p>
+          {versionsQuery.isPending ? (
+            <Skeleton className="h-24 rounded-2xl" />
+          ) : versionsQuery.error ? (
+            <p className="text-sm text-muted-foreground">Couldn&apos;t load versions.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {sortedVersions.map((version) => {
+                const selected =
+                  (previewVersion == null && version.version === bill.version) ||
+                  previewVersion === version.version;
+                const latest = version.version === bill.version;
+                return (
+                  <li key={billVersionKey(version)}>
+                    <button
+                      type="button"
+                      onClick={() => setPeek(latest ? null : version.version)}
+                      className={cn(
+                        "flex w-full items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition-colors",
+                        selected
+                          ? "border-amber-500/40 bg-amber-500/10"
+                          : "hover:bg-muted/40",
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                          <span>v{version.version}</span>
+                          {latest ? (
+                            <span className="rounded-full bg-foreground/10 px-2 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase">
+                              Latest
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                          {version.file_name}
+                        </p>
+                      </div>
+                      <time
+                        dateTime={version.updated_at || version.created_at}
+                        className="shrink-0 text-xs text-muted-foreground"
+                      >
+                        {formatRelative(version.updated_at || version.created_at)}
+                      </time>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-3">
         <SectionLabel>Activity</SectionLabel>
@@ -412,93 +655,93 @@ function BillView({
       </section>
 
       <StickyActions>
-          {(bill.status === "DRAFT" || bill.status === "REJECTED") && canWrite ? (
-            <>
+        {(bill.status === "DRAFT" || bill.status === "REJECTED") && canWrite ? (
+          <>
+            <Button
+              type="button"
+              className="rounded-full"
+              disabled={submit.isPending}
+              onClick={() =>
+                submit.mutate(
+                  {},
+                  {
+                    onSuccess: () => toast.success(`Sent to ${sendTo}`),
+                    onError: () => toast.error("Couldn't send for approval"),
+                  },
+                )
+              }
+            >
+              <Send data-icon="inline-start" />
+              Send to {sendTo}
+            </Button>
+            {bill.status === "DRAFT" && isLatest ? (
               <Button
                 type="button"
+                variant="ghost"
+                size="icon"
                 className="rounded-full"
-                disabled={submit.isPending}
-                onClick={() =>
-                  submit.mutate(
-                    {},
-                    {
-                      onSuccess: () => toast.success(`Sent to ${sendTo}`),
-                      onError: () => toast.error("Couldn't send for approval"),
-                    },
-                  )
-                }
+                disabled={remove.isPending}
+                aria-label="Delete bill"
+                onClick={() => setDeleteOpen(true)}
               >
-                <Send data-icon="inline-start" />
-                Send to {sendTo}
+                <Trash2 />
               </Button>
-              {bill.status === "DRAFT" ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="rounded-full"
-                  disabled={remove.isPending}
-                  aria-label="Delete bill"
-                  onClick={() => setDeleteOpen(true)}
-                >
-                  <Trash2 />
-                </Button>
-              ) : null}
-            </>
-          ) : null}
+            ) : null}
+          </>
+        ) : null}
 
-          {canApprove ? (
-            <Button
-              type="button"
-              className="rounded-full"
-              disabled={approve.isPending}
-              onClick={() =>
-                approve.mutate(undefined, {
-                  onSuccess: () =>
-                    toast.success(approveGlobally ? "Approved globally" : "Bill approved"),
-                  onError: () => toast.error("Couldn't approve"),
-                })
-              }
-            >
-              <Check data-icon="inline-start" />
-              {approveGlobally ? "Approve globally" : "Approve bill"}
-            </Button>
-          ) : null}
+        {canApprove ? (
+          <Button
+            type="button"
+            className="rounded-full"
+            disabled={approve.isPending}
+            onClick={() =>
+              approve.mutate(undefined, {
+                onSuccess: () =>
+                  toast.success(approveGlobally ? "Approved globally" : "Bill approved"),
+                onError: () => toast.error("Couldn't approve"),
+              })
+            }
+          >
+            <Check data-icon="inline-start" />
+            {approveGlobally ? "Approve globally" : "Approve bill"}
+          </Button>
+        ) : null}
 
-          {canReject ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="rounded-full"
-              onClick={() => setRejectOpen(true)}
-            >
-              <X data-icon="inline-start" />
-              Reject
-            </Button>
-          ) : null}
+        {canReject ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-full"
+            onClick={() => setRejectOpen(true)}
+          >
+            <X data-icon="inline-start" />
+            Reject
+          </Button>
+        ) : null}
 
-          {!hasPrimary && bill.status === "IN_REVIEW" ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <ToneDot tone="attention" pulse />
-              Waiting on {waitingOn ? `${waitingOn} approval` : "review"}
-            </p>
-          ) : null}
+        {!hasPrimary && bill.status === "IN_REVIEW" ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <ToneDot tone="attention" pulse />
+            Waiting on {waitingOn ? `${waitingOn} approval` : "review"}
+          </p>
+        ) : null}
 
-          {canWrite && (bill.status === "APPROVED" || bill.status === "REJECTED") ? (
-            <Button
-              variant="ghost"
-              className="rounded-full"
-              render={
-                <Link
-                  to="/finance/procurements/$procurementId"
-                  params={{ procurementId: bill.procurement_id }}
-                  search={place}
-                />
-              }
-            >
-              Upload another bill
-            </Button>
-          ) : null}
+        {canWrite && (bill.status === "APPROVED" || bill.status === "REJECTED") ? (
+          <Button
+            variant="ghost"
+            className="rounded-full"
+            render={
+              <Link
+                to="/finance/procurements/$procurementId/bills"
+                params={{ procurementId: bill.procurement_id }}
+                search={{ ...place, addBill: true }}
+              />
+            }
+          >
+            Add another bill on this spend
+          </Button>
+        ) : null}
       </StickyActions>
 
       <RejectDialog open={rejectOpen} onOpenChange={setRejectOpen} kind="bill" id={bill.id} />
@@ -509,11 +752,22 @@ function BillView({
           bill={bill}
         />
       ) : null}
+      {canReplace ? (
+        <ReplaceBillFileDialog
+          open={replaceOpen}
+          onOpenChange={setReplaceOpen}
+          bill={bill}
+          onReplaced={() => {
+            setPeek(null);
+            setShowVersions(true);
+          }}
+        />
+      ) : null}
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title="Delete this bill?"
-        description="Removes the draft receipt from this spend."
+        description="Deletes this receipt and every older file version. This can’t be undone."
         confirmLabel="Delete"
         pending={remove.isPending}
         onConfirm={() =>

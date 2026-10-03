@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   useRejectBill,
   useRejectProcurement,
+  useReplaceBillFile,
   useUpdateBill,
   useUploadBill,
 } from "@/lib/finance/queries";
@@ -105,14 +106,35 @@ export function UploadBillDialog({
   open,
   onOpenChange,
   procurementId,
+  from = "spend",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   procurementId: string;
+  /** Where bill detail Back should return after upload. */
+  from?: "spend" | "spendBills";
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange}>
-      {open ? <UploadForm procurementId={procurementId} /> : null}
+      {open ? <UploadForm procurementId={procurementId} from={from} /> : null}
+    </FormDialog>
+  );
+}
+
+export function ReplaceBillFileDialog({
+  open,
+  onOpenChange,
+  bill,
+  onReplaced,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  bill: Bill;
+  onReplaced?: () => void;
+}) {
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange}>
+      {open ? <ReplaceBillFileForm bill={bill} onReplaced={onReplaced} /> : null}
     </FormDialog>
   );
 }
@@ -217,7 +239,185 @@ function formatFileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function UploadForm({ procurementId }: { procurementId: string }) {
+function takeReceiptFile(
+  next: File | null | undefined,
+  setFile: (file: File | null) => void,
+) {
+  if (!next) {
+    setFile(null);
+    return;
+  }
+  const okType =
+    next.type.startsWith("image/") ||
+    next.type === "application/pdf" ||
+    /\.(pdf|png|jpe?g|gif|webp)$/i.test(next.name);
+  if (!okType) {
+    toast.error("Use a PDF or image");
+    return;
+  }
+  if (next.size > BILL_UPLOAD_MAX_BYTES) {
+    toast.error("File is too large (max 25 MB)");
+    return;
+  }
+  setFile(next);
+}
+
+function FileDropzone({
+  file,
+  dragging,
+  setDragging,
+  onFile,
+  inputId,
+}: {
+  file: File | null;
+  dragging: boolean;
+  setDragging: (v: boolean) => void;
+  onFile: (file: File | null | undefined) => void;
+  inputId: string;
+}) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={inputId}>Receipt</FieldLabel>
+      <label
+        htmlFor={inputId}
+        onDragEnter={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          onFile(event.dataTransfer.files?.[0]);
+        }}
+        className={cn(
+          "flex cursor-pointer flex-col items-center gap-2 rounded-2xl border border-dashed px-4 py-8 text-center transition-colors",
+          dragging
+            ? "border-foreground/40 bg-muted/50"
+            : "hover:border-foreground/25 hover:bg-muted/30",
+          file && "border-solid border-border bg-muted/20",
+        )}
+      >
+        <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
+          {file ? (
+            <FileText className="size-5 text-foreground/70" />
+          ) : (
+            <Upload className="size-5 text-muted-foreground" />
+          )}
+        </span>
+        {file ? (
+          <>
+            <span className="max-w-full truncate text-sm font-medium">{file.name}</span>
+            <span className="text-xs text-muted-foreground">
+              {formatFileSize(file.size)} · tap to change
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="text-sm font-medium">Drop a PDF or image</span>
+            <span className="text-xs text-muted-foreground">or tap to browse · max 25 MB</span>
+          </>
+        )}
+      </label>
+      <input
+        id={inputId}
+        type="file"
+        accept="image/*,application/pdf"
+        className="sr-only"
+        onChange={(event) => onFile(event.target.files?.[0])}
+      />
+    </Field>
+  );
+}
+
+function ReplaceBillFileForm({
+  bill,
+  onReplaced,
+}: {
+  bill: Bill;
+  onReplaced?: () => void;
+}) {
+  const { done } = useFormDialog();
+  const replace = useReplaceBillFile(bill.id);
+  const fileInputId = useId();
+  const [attempt, setAttempt] = useState(0);
+  const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const reopens = bill.status !== "DRAFT";
+
+  return (
+    <FormDialogBody
+      title="Replace file"
+      description={
+        reopens
+          ? "Uploads a new version and returns this bill to draft so it can be reviewed again."
+          : "Swap the file for this receipt. Amount stays the same unless you edit it."
+      }
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!file) {
+          toast.error("Choose a file first");
+          return;
+        }
+        const reader = new FileReader();
+        reader.addEventListener("load", () => {
+          const result = String(reader.result ?? "");
+          const base64 = result.includes(",") ? result.split(",")[1]! : "";
+          replace.mutate(
+            {
+              fileName: file.name,
+              fileType: file.type || "application/octet-stream",
+              sizeBytes: file.size,
+              bytesBase64: base64,
+            },
+            {
+              onError: () => setAttempt((n) => n + 1),
+              onSuccess: () => {
+                toast.success(
+                  reopens ? "File replaced — bill is a draft again" : "File replaced",
+                );
+                onReplaced?.();
+                done();
+              },
+            },
+          );
+        });
+        reader.readAsDataURL(file);
+      }}
+      dirty={!!file}
+      pending={replace.isPending}
+      submitLabel={reopens ? "Replace & reopen" : "Replace"}
+      pendingLabel="Uploading…"
+    >
+      <FieldGroup className="gap-4">
+        <FormAlert
+          message={saveErrorMessage(
+            replace.error,
+            "You don't have permission to replace this file.",
+            "Couldn't replace the file.",
+          )}
+          attempt={attempt}
+        />
+        <FileDropzone
+          file={file}
+          dragging={dragging}
+          setDragging={setDragging}
+          onFile={(next) => takeReceiptFile(next, setFile)}
+          inputId={fileInputId}
+        />
+      </FieldGroup>
+    </FormDialogBody>
+  );
+}
+
+function UploadForm({
+  procurementId,
+  from,
+}: {
+  procurementId: string;
+  from: "spend" | "spendBills";
+}) {
   const { done } = useFormDialog();
   const navigate = useNavigate();
   const upload = useUploadBill(procurementId);
@@ -238,30 +438,10 @@ function UploadForm({ procurementId }: { procurementId: string }) {
     defaultValues: { amount: "" },
   });
 
-  function takeFile(next: File | null | undefined) {
-    if (!next) {
-      setFile(null);
-      return;
-    }
-    const okType =
-      next.type.startsWith("image/") ||
-      next.type === "application/pdf" ||
-      /\.(pdf|png|jpe?g|gif|webp)$/i.test(next.name);
-    if (!okType) {
-      toast.error("Use a PDF or image");
-      return;
-    }
-    if (next.size > BILL_UPLOAD_MAX_BYTES) {
-      toast.error("File is too large (max 25 MB)");
-      return;
-    }
-    setFile(next);
-  }
-
   return (
     <FormDialogBody
       title="Upload bill"
-      description="Attach the receipt. It starts as a draft — you'll send it for the same desk → finance approvals next."
+      description="Adds a new receipt on this spend. It starts as a draft — send it for desk → finance approvals next."
       onSubmit={form.handleSubmit((values) => {
         if (!file) {
           toast.error("Choose a file first");
@@ -292,6 +472,7 @@ function UploadForm({ procurementId }: { procurementId: string }) {
                 void navigate({
                   to: "/finance/bills/$billId",
                   params: { billId: bill.id },
+                  search: { from },
                 });
               },
             },
@@ -314,56 +495,13 @@ function UploadForm({ procurementId }: { procurementId: string }) {
           attempt={attempt}
         />
 
-        <Field>
-          <FieldLabel htmlFor={fileInputId}>Receipt</FieldLabel>
-          <label
-            htmlFor={fileInputId}
-            onDragEnter={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragOver={(event) => event.preventDefault()}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-              event.preventDefault();
-              setDragging(false);
-              takeFile(event.dataTransfer.files?.[0]);
-            }}
-            className={cn(
-              "flex cursor-pointer flex-col items-center gap-2 rounded-2xl border border-dashed px-4 py-8 text-center transition-colors",
-              dragging
-                ? "border-foreground/40 bg-muted/50"
-                : "hover:border-foreground/25 hover:bg-muted/30",
-              file && "border-solid border-border bg-muted/20",
-            )}
-          >
-            <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
-              {file ? (
-                <FileText className="size-5 text-foreground/70" />
-              ) : (
-                <Upload className="size-5 text-muted-foreground" />
-              )}
-            </span>
-            {file ? (
-              <>
-                <span className="max-w-full truncate text-sm font-medium">{file.name}</span>
-                <span className="text-xs text-muted-foreground">{formatFileSize(file.size)} · tap to change</span>
-              </>
-            ) : (
-              <>
-                <span className="text-sm font-medium">Drop a PDF or image</span>
-                <span className="text-xs text-muted-foreground">or tap to browse · max 25 MB</span>
-              </>
-            )}
-          </label>
-          <input
-            id={fileInputId}
-            type="file"
-            accept="image/*,application/pdf"
-            className="sr-only"
-            onChange={(event) => takeFile(event.target.files?.[0])}
-          />
-        </Field>
+        <FileDropzone
+          file={file}
+          dragging={dragging}
+          setDragging={setDragging}
+          onFile={(next) => takeReceiptFile(next, setFile)}
+          inputId={fileInputId}
+        />
 
         <Controller
           control={form.control}

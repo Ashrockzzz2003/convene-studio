@@ -32,6 +32,7 @@ import { Route as AuthenticatedStaffAllotmentsIndexRouteImport } from './routes/
 import { Route as AuthenticatedStaffAllotmentsAllotmentIdRouteImport } from './routes/_authenticated/staff/allotments/$allotmentId'
 import { Route as AuthenticatedStatusTargetTypeTargetIdRouteImport } from './routes/_authenticated/status/$targetType.$targetId'
 import { Route as AuthenticatedStayPoolsPoolIdRouteImport } from './routes/_authenticated/stay/pools/$poolId'
+import { Route as AuthenticatedFinanceProcurementsProcurementIdBillsRouteImport } from './routes/_authenticated/finance/procurements/$procurementId_.bills'
 import { Route as AuthenticatedHubVenuesVenueIdIndexRouteImport } from './routes/_authenticated/hub/venues/$venueId/index'
 import { Route as AuthenticatedHubVenuesVenueIdEventsEventIdRouteImport } from './routes/_authenticated/hub/venues/$venueId/events/$eventId'
 import { Route as AuthenticatedStayPoolsPoolIdRoomsRoomIdRouteImport } from './routes/_authenticated/stay/pools/$poolId_.rooms.$roomId'
@@ -159,6 +160,12 @@ const AuthenticatedStayPoolsPoolIdRoute =
     path: '/stay/pools/$poolId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedFinanceProcurementsProcurementIdBillsRoute =
+  AuthenticatedFinanceProcurementsProcurementIdBillsRouteImport.update({
+    id: '/finance/procurements/$procurementId_/bills',
+    path: '/finance/procurements/$procurementId/bills',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedHubVenuesVenueIdIndexRoute =
   AuthenticatedHubVenuesVenueIdIndexRouteImport.update({
     id: '/hub/venues/$venueId/',
@@ -200,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
   '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
   '/staff/allotments/': typeof AuthenticatedStaffAllotmentsIndexRoute
+  '/finance/procurements/$procurementId/bills': typeof AuthenticatedFinanceProcurementsProcurementIdBillsRoute
   '/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
   '/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
   '/stay/pools/$poolId/rooms/$roomId': typeof AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute
@@ -226,6 +234,7 @@ export interface FileRoutesByTo {
   '/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
   '/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
   '/staff/allotments': typeof AuthenticatedStaffAllotmentsIndexRoute
+  '/finance/procurements/$procurementId/bills': typeof AuthenticatedFinanceProcurementsProcurementIdBillsRoute
   '/hub/venues/$venueId': typeof AuthenticatedHubVenuesVenueIdIndexRoute
   '/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
   '/stay/pools/$poolId/rooms/$roomId': typeof AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute
@@ -255,6 +264,7 @@ export interface FileRoutesById {
   '/_authenticated/status/$targetType/$targetId': typeof AuthenticatedStatusTargetTypeTargetIdRoute
   '/_authenticated/stay/pools/$poolId': typeof AuthenticatedStayPoolsPoolIdRoute
   '/_authenticated/staff/allotments/': typeof AuthenticatedStaffAllotmentsIndexRoute
+  '/_authenticated/finance/procurements/$procurementId_/bills': typeof AuthenticatedFinanceProcurementsProcurementIdBillsRoute
   '/_authenticated/hub/venues/$venueId/': typeof AuthenticatedHubVenuesVenueIdIndexRoute
   '/_authenticated/hub/venues/$venueId/events/$eventId': typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
   '/_authenticated/stay/pools/$poolId_/rooms/$roomId': typeof AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute
@@ -283,6 +293,7 @@ export interface FileRouteTypes {
     | '/status/$targetType/$targetId'
     | '/stay/pools/$poolId'
     | '/staff/allotments/'
+    | '/finance/procurements/$procurementId/bills'
     | '/hub/venues/$venueId/'
     | '/hub/venues/$venueId/events/$eventId'
     | '/stay/pools/$poolId/rooms/$roomId'
@@ -309,6 +320,7 @@ export interface FileRouteTypes {
     | '/status/$targetType/$targetId'
     | '/stay/pools/$poolId'
     | '/staff/allotments'
+    | '/finance/procurements/$procurementId/bills'
     | '/hub/venues/$venueId'
     | '/hub/venues/$venueId/events/$eventId'
     | '/stay/pools/$poolId/rooms/$roomId'
@@ -337,6 +349,7 @@ export interface FileRouteTypes {
     | '/_authenticated/status/$targetType/$targetId'
     | '/_authenticated/stay/pools/$poolId'
     | '/_authenticated/staff/allotments/'
+    | '/_authenticated/finance/procurements/$procurementId_/bills'
     | '/_authenticated/hub/venues/$venueId/'
     | '/_authenticated/hub/venues/$venueId/events/$eventId'
     | '/_authenticated/stay/pools/$poolId_/rooms/$roomId'
@@ -511,6 +524,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStayPoolsPoolIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/finance/procurements/$procurementId_/bills': {
+      id: '/_authenticated/finance/procurements/$procurementId_/bills'
+      path: '/finance/procurements/$procurementId/bills'
+      fullPath: '/finance/procurements/$procurementId/bills'
+      preLoaderRoute: typeof AuthenticatedFinanceProcurementsProcurementIdBillsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/hub/venues/$venueId/': {
       id: '/_authenticated/hub/venues/$venueId/'
       path: '/hub/venues/$venueId'
@@ -553,6 +573,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedStatusTargetTypeTargetIdRoute: typeof AuthenticatedStatusTargetTypeTargetIdRoute
   AuthenticatedStayPoolsPoolIdRoute: typeof AuthenticatedStayPoolsPoolIdRoute
   AuthenticatedStaffAllotmentsIndexRoute: typeof AuthenticatedStaffAllotmentsIndexRoute
+  AuthenticatedFinanceProcurementsProcurementIdBillsRoute: typeof AuthenticatedFinanceProcurementsProcurementIdBillsRoute
   AuthenticatedHubVenuesVenueIdIndexRoute: typeof AuthenticatedHubVenuesVenueIdIndexRoute
   AuthenticatedHubVenuesVenueIdEventsEventIdRoute: typeof AuthenticatedHubVenuesVenueIdEventsEventIdRoute
   AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute: typeof AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute
@@ -580,6 +601,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedStayPoolsPoolIdRoute: AuthenticatedStayPoolsPoolIdRoute,
   AuthenticatedStaffAllotmentsIndexRoute:
     AuthenticatedStaffAllotmentsIndexRoute,
+  AuthenticatedFinanceProcurementsProcurementIdBillsRoute:
+    AuthenticatedFinanceProcurementsProcurementIdBillsRoute,
   AuthenticatedHubVenuesVenueIdIndexRoute:
     AuthenticatedHubVenuesVenueIdIndexRoute,
   AuthenticatedHubVenuesVenueIdEventsEventIdRoute:

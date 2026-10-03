@@ -346,4 +346,36 @@ describe("finance access", () => {
     expect(skipsVerticalReview(general, ORG_IDS.hall)).toBe(false);
     expect(skipsVerticalReview(platformAlsoHall, ORG_IDS.hall)).toBe(true);
   });
+
+  it("groups bills by procurement, newest spend first", async () => {
+    const { groupBillsByProcurement } = await import("@/lib/finance/sections");
+    const older = {
+      id: "p-old",
+      title: "Older",
+      updated_at: "2026-01-01T00:00:00Z",
+      vertical_org_id: ORG_IDS.hall,
+    } as never;
+    const newer = {
+      id: "p-new",
+      title: "Newer",
+      updated_at: "2026-06-01T00:00:00Z",
+      vertical_org_id: ORG_IDS.food,
+    } as never;
+    const bill = (id: string, procurementId: string, parent: never) =>
+      ({
+        id,
+        procurement_id: procurementId,
+        file_name: `${id}.pdf`,
+        status: "DRAFT",
+        version: 1,
+        parent,
+      }) as never;
+    const groups = groupBillsByProcurement([
+      bill("b1", "p-old", older),
+      bill("b2", "p-new", newer),
+      bill("b3", "p-old", older),
+    ]);
+    expect(groups.map((g) => g.parent.id)).toEqual(["p-new", "p-old"]);
+    expect(groups[1]!.bills.map((b) => b.id)).toEqual(["b1", "b3"]);
+  });
 });

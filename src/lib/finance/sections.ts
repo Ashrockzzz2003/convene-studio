@@ -303,6 +303,18 @@ export function buildActivityFeed(item: {
         },
       ];
     }
+    if (event.kind === "VERSION_UPLOADED") {
+      return [
+        {
+          id: `e-${event.id}`,
+          kind: "event" as const,
+          at: event.occurred_at,
+          body: "New file uploaded",
+          author,
+          detail: event.detail?.trim() || undefined,
+        },
+      ];
+    }
     return [
       {
         id: `e-${event.id}`,
@@ -370,6 +382,27 @@ export function groupByStatus<T extends { status: WorkflowStatus }>(
 
 export function flattenBills(procurements: Procurement[]): Array<Bill & { parent: Procurement }> {
   return procurements.flatMap((p) => p.bills.map((b) => ({ ...b, parent: p })));
+}
+
+export type BillWithParent = Bill & { parent: Procurement };
+
+/** Group flattened bills by parent spend, newest parents first. */
+export function groupBillsByProcurement(
+  items: BillWithParent[],
+): Array<{ parent: Procurement; bills: BillWithParent[] }> {
+  const byId = new Map<string, { parent: Procurement; bills: BillWithParent[] }>();
+  for (const bill of items) {
+    const existing = byId.get(bill.procurement_id);
+    if (existing) {
+      existing.bills.push(bill);
+    } else {
+      byId.set(bill.procurement_id, { parent: bill.parent, bills: [bill] });
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) =>
+      new Date(b.parent.updated_at).getTime() - new Date(a.parent.updated_at).getTime(),
+  );
 }
 
 export function countNeedsReview(

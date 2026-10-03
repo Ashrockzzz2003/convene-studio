@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 import { SectionLabel, StatusRail, ToneDot, toneText } from "@/components/desk/kit";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { EditAllotmentDialog } from "@/components/staff/allotment-dialog";
@@ -40,6 +41,7 @@ import {
   canStaffWriteAnywhere,
   needsWork,
   slugForOrgId,
+  type OrgSlug,
 } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
@@ -65,7 +67,16 @@ import { useStaffList } from "@/lib/staff/queries";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
 
+const searchSchema = z.object({
+  venueId: z.string().optional().catch(undefined),
+  eventId: z.string().optional().catch(undefined),
+  org: z.string().optional().catch(undefined),
+  /** When opened from a person profile, return there instead of the People list. */
+  userId: z.string().optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/_authenticated/staff/allotments/$allotmentId")({
+  validateSearch: searchSchema,
   beforeLoad: ({ context }) => {
     if (!needsWork(context.user) && !canStaffWriteAnywhere(context.user)) {
       throw redirect({ to: "/home", replace: true });
@@ -76,6 +87,7 @@ export const Route = createFileRoute("/_authenticated/staff/allotments/$allotmen
 
 function AllotmentDetailPage() {
   const { allotmentId } = Route.useParams();
+  const search = Route.useSearch();
   const user = useSession();
   const query = useStaffAllotment(allotmentId);
   useDocumentTitle(query.data?.title ?? "Work item");
@@ -115,6 +127,7 @@ function AllotmentDetailPage() {
           <AllotmentDetail
             user={user}
             allotment={query.data}
+            back={search}
             onRefresh={() => query.refetch()}
             refreshing={query.isFetching}
           />
@@ -144,11 +157,18 @@ function primaryWorkflowAction(
 function AllotmentDetail({
   user,
   allotment,
+  back,
   onRefresh,
   refreshing,
 }: {
   user: User;
   allotment: StaffAllotment;
+  back: {
+    venueId?: string;
+    eventId?: string;
+    org?: string;
+    userId?: string;
+  };
   onRefresh: () => void;
   refreshing: boolean;
 }) {
@@ -174,11 +194,18 @@ function AllotmentDetail({
     assignee?.id === user.id ||
     (mineQuery.data?.some((row) => row.id === allotment.id) ?? false);
   const canUpdateStatus = canWrite || isAssignee;
-  const orgSlug = slugForOrgId(allotment.org_id);
+  const orgSlug = (back.org as OrgSlug | undefined) || slugForOrgId(allotment.org_id);
   const windowLabel = allotmentWindowLabel(allotment.start_at, allotment.end_at);
   const tone = allotmentTone(allotment.status);
   const primary = canUpdateStatus ? primaryWorkflowAction(allotment.status) : null;
-  const showWorkBack = needsWork(user);
+  const fromPlace = !!(back.venueId || back.eventId);
+  const fromPerson = !!back.userId;
+  const showWorkBack = needsWork(user) && !fromPlace && !fromPerson && !canStaffWriteAnywhere(user);
+  const placeSearch = {
+    venueId: back.venueId,
+    eventId: back.eventId,
+    org: orgSlug,
+  };
   const assigneeLabel = assignee
     ? labelForPerson(assignee, user.email)
     : isAssignee
@@ -202,13 +229,43 @@ function AllotmentDetail({
       <header className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <Link
-              to={showWorkBack ? "/staff/work" : "/staff"}
-              className="-ml-2 mb-2 flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <ArrowLeft className="size-4" />
-              {showWorkBack ? "Work" : "People"}
-            </Link>
+            {fromPerson ? (
+              <Link
+                to="/staff/$userId"
+                params={{ userId: back.userId! }}
+                search={{ ...placeSearch, tab: "work" }}
+                className="-ml-2 mb-2 flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <ArrowLeft className="size-4" />
+                Person
+              </Link>
+            ) : fromPlace ? (
+              <Link
+                to="/staff/allotments"
+                search={placeSearch}
+                className="-ml-2 mb-2 flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <ArrowLeft className="size-4" />
+                People
+              </Link>
+            ) : showWorkBack ? (
+              <Link
+                to="/staff/work"
+                className="-ml-2 mb-2 flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <ArrowLeft className="size-4" />
+                Work
+              </Link>
+            ) : (
+              <Link
+                to="/staff"
+                search={orgSlug ? { org: orgSlug } : {}}
+                className="-ml-2 mb-2 flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <ArrowLeft className="size-4" />
+                People
+              </Link>
+            )}
             <DeskEyebrow accent="staff" earlyAccess className="mb-1">
               {showWorkBack ? "Work" : "Assignment"} · {targetLabel(allotment.target_type)}
             </DeskEyebrow>
@@ -290,7 +347,7 @@ function AllotmentDetail({
                     <Link
                       to="/staff/$userId"
                       params={{ userId: assignee.id }}
-                      search={orgSlug ? { org: orgSlug } : {}}
+                      search={{ ...placeSearch, tab: "work" }}
                       className="font-medium text-foreground underline-offset-2 hover:underline"
                     >
                       {assigneeLabel}

@@ -12,6 +12,11 @@ import {
 import type { Reviewer, ReviewSummary, WorkflowStatus } from "@/lib/finance/types";
 import { cn } from "cn";
 
+/**
+ * Workflow → desk tone.
+ * Amber = action on you · Sky = waiting on review · Emerald = approved ·
+ * Red = rejected · Quiet = draft / cancelled.
+ */
 export function workflowTone(status: WorkflowStatus, needsReview = false): Tone {
   if (needsReview) return "attention";
   switch (status) {
@@ -21,6 +26,8 @@ export function workflowTone(status: WorkflowStatus, needsReview = false): Tone 
       return "success";
     case "REJECTED":
       return "danger";
+    case "DRAFT":
+    case "CANCELLED":
     default:
       return "muted";
   }

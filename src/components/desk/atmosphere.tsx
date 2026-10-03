@@ -14,10 +14,11 @@ const ACCENT = {
     eyebrow: "text-blue-800/80 dark:text-blue-300/80",
     badge: "bg-blue-900/10 text-blue-900/70 dark:bg-blue-300/15 dark:text-blue-200/80",
   },
+  // Money green — leave amber for “your turn” / attention only.
   finance: {
-    wash: "rgba(251,188,4,0.14)",
-    eyebrow: "text-amber-900/80 dark:text-amber-200/80",
-    badge: "bg-amber-900/10 text-amber-950/70 dark:bg-amber-300/15 dark:text-amber-100/80",
+    wash: "rgba(16,185,129,0.11)",
+    eyebrow: "text-emerald-900/80 dark:text-emerald-300/80",
+    badge: "bg-emerald-900/10 text-emerald-950/70 dark:bg-emerald-300/15 dark:text-emerald-100/80",
   },
   stay: {
     wash: "rgba(15,118,110,0.12)",
@@ -100,7 +101,7 @@ export function accentSurface(accent: DeskAccent): string {
     case "transport":
       return "border-blue-500/15 bg-blue-500/[0.04]";
     case "finance":
-      return "border-amber-500/20 bg-amber-500/[0.05]";
+      return "border-emerald-500/20 bg-emerald-500/[0.05]";
     case "stay":
     case "pr":
       return "border-teal-500/15 bg-teal-500/[0.04]";

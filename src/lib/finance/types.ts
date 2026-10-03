@@ -25,6 +25,7 @@ export const TIMELINE_KINDS = [
   "REVIEW_RECORDED",
   "BILL_ADDED",
   "BILL_EDITED",
+  "VERSION_UPLOADED",
 ] as const;
 
 export const reviewerSchema = z.object({
@@ -71,6 +72,11 @@ export const timelineSchema = z.object({
 
 export const billSchema = z.object({
   id: z.string(),
+  /** Same as `id` for heads — lineage id used in routes. */
+  lineage_id: z.string().optional(),
+  version: z.number().int().positive().catch(1),
+  /** Concrete DB row id for this version (distinct across versions). */
+  version_row_id: z.string().optional(),
   procurement_id: z.string(),
   org_id: z.string().optional(),
   vertical_org_id: z.string().optional(),
@@ -125,6 +131,11 @@ export const billListSchema = z.union([
   z.object({ bills: z.array(billSchema).default([]) }).transform((v) => v.bills),
 ]);
 
+export const billVersionListSchema = z.union([
+  z.array(billSchema),
+  z.object({ versions: z.array(billSchema).default([]) }).transform((v) => v.versions),
+]);
+
 export const commentListSchema = z.object({
   comments: z.array(commentSchema).default([]),
 });
@@ -154,6 +165,12 @@ export const presignSchema = z.object({
   method: z.string().default("PUT"),
   headers: presignHeadersSchema,
   expires_at: z.string(),
+});
+
+/** Replace-file presign also returns lineage + next version. */
+export const filePresignSchema = presignSchema.extend({
+  lineage_id: z.string().optional(),
+  version: z.number().int().positive().optional(),
 });
 
 export type Reviewer = z.infer<typeof reviewerSchema>;
@@ -186,6 +203,14 @@ export interface BillUploadDraft {
   bytesBase64?: string;
 }
 
+/** Replace file on an existing lineage — amount stays on head unless patched separately. */
+export interface BillFileReplaceDraft {
+  fileName: string;
+  fileType: string;
+  sizeBytes: number;
+  bytesBase64?: string;
+}
+
 export function isTerminal(status: WorkflowStatus) {
   return status === "CANCELLED";
 }
@@ -212,9 +237,19 @@ export function canEditBillAmount(_status: WorkflowStatus) {
   return true;
 }
 
+/** Replace file on a lineage unless cancelled. */
+export function canReplaceBillFile(status: WorkflowStatus) {
+  return status !== "CANCELLED";
+}
+
 /** Max object size accepted by bill confirm on the API. */
 export const BILL_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
 
 export function isOpenSlot(reviewer: Reviewer) {
   return !reviewer.user_id;
+}
+
+/** Stable key for a version row in lists (all versions share lineage `id`). */
+export function billVersionKey(bill: Pick<Bill, "version_row_id" | "version" | "id">) {
+  return bill.version_row_id || `${bill.id}-v${bill.version}`;
 }

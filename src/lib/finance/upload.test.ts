@@ -54,13 +54,28 @@ describe("canAttachBill", () => {
   });
 });
 
-describe("canCancelProcurement", () => {
-  it("allows cancel through approved, not cancelled", async () => {
-    const { canCancelProcurement } = await import("@/lib/finance/types");
-    expect(canCancelProcurement("DRAFT")).toBe(true);
-    expect(canCancelProcurement("IN_REVIEW")).toBe(true);
-    expect(canCancelProcurement("REJECTED")).toBe(true);
-    expect(canCancelProcurement("APPROVED")).toBe(true);
-    expect(canCancelProcurement("CANCELLED")).toBe(false);
+describe("canReplaceBillFile", () => {
+  it("allows replace except cancelled", async () => {
+    const { canReplaceBillFile } = await import("@/lib/finance/types");
+    expect(canReplaceBillFile("DRAFT")).toBe(true);
+    expect(canReplaceBillFile("IN_REVIEW")).toBe(true);
+    expect(canReplaceBillFile("APPROVED")).toBe(true);
+    expect(canReplaceBillFile("REJECTED")).toBe(true);
+    expect(canReplaceBillFile("CANCELLED")).toBe(false);
+  });
+});
+
+describe("billSchema versioning", () => {
+  it("defaults version to 1 when omitted", async () => {
+    const { billSchema } = await import("@/lib/finance/types");
+    const parsed = billSchema.parse({
+      id: "b1",
+      procurement_id: "p1",
+      file_name: "a.pdf",
+      status: "DRAFT",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    expect(parsed.version).toBe(1);
   });
 });

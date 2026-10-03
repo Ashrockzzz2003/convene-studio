@@ -17,10 +17,18 @@ export function WorkAllotmentCard({
   item,
   canEdit,
   onEdit,
+  back,
 }: {
   item: StaffAllotment;
   canEdit?: boolean;
   onEdit?: () => void;
+  /** Preserve place / person context so detail Back returns in order. */
+  back?: {
+    venueId?: string;
+    eventId?: string;
+    org?: string;
+    userId?: string;
+  };
 }) {
   const windowLabel = allotmentWindowLabel(item.start_at, item.end_at);
   const tone = allotmentTone(item.status);
@@ -32,6 +40,7 @@ export function WorkAllotmentCard({
       <Link
         to="/staff/allotments/$allotmentId"
         params={{ allotmentId: item.id }}
+        search={back}
         className="flex flex-col gap-2 py-3.5 pr-4 pl-5"
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

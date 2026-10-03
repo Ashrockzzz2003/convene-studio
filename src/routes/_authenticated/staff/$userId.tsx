@@ -347,6 +347,12 @@ function PersonView({
                             item={item}
                             canEdit={canEdit}
                             onEdit={() => setEditingAllotment(item)}
+                            back={{
+                              venueId,
+                              eventId,
+                              org: peopleBackSearch.org,
+                              userId: person.id,
+                            }}
                           />
                         </li>
                       ))}

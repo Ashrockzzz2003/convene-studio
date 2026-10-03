@@ -6,14 +6,17 @@ import type { User } from "@/lib/auth/types";
 import {
   type Bill,
   BILL_UPLOAD_MAX_BYTES,
+  type BillFileReplaceDraft,
   type Reviewer,
   type ReviewSummary,
   type BillUploadDraft,
   billListSchema,
   billSchema,
+  billVersionListSchema,
   type Comment,
   commentListSchema,
   commentSchema,
+  filePresignSchema,
   type Procurement,
   type ProcurementDraft,
   procurementListSchema,
@@ -167,32 +170,7 @@ export async function uploadBill(procurementId: string, draft: BillUploadDraft) 
     },
     schema: presignSchema,
   });
-  const binary = Uint8Array.from(atob(draft.bytesBase64), (c) => c.charCodeAt(0));
-  const putHeaders: Record<string, string> = { ...presign.headers };
-  if (!Object.keys(putHeaders).some((k) => k.toLowerCase() === "content-type")) {
-    putHeaders["Content-Type"] = fileType;
-  }
-  let putResponse: Response;
-  try {
-    putResponse = await fetch(presign.url, {
-      method: presign.method || "PUT",
-      headers: putHeaders,
-      body: binary,
-    });
-  } catch {
-    throw new ApiError({
-      failure: "network",
-      status: 0,
-      serverMessage: "Couldn't reach object storage to upload the file.",
-    });
-  }
-  if (!putResponse.ok) {
-    throw new ApiError({
-      failure: "server",
-      status: putResponse.status,
-      serverMessage: `Object upload failed (${putResponse.status}).`,
-    });
-  }
+  await putPresignedObject(presign, fileType, draft.bytesBase64);
   return apiRequest(path(procurementId, "/bills/confirm"), {
     method: "POST",
     body: {
@@ -233,7 +211,103 @@ export async function deleteBill(billId: string) {
   await apiRequest(billPath(billId), { method: "DELETE", schema: z.unknown() });
 }
 
+export async function listBillVersions(lineageId: string, signal?: AbortSignal) {
+  if (USE_MOCK_API) return mock.listBillVersions(lineageId);
+  return apiRequest(billPath(lineageId, "/versions"), {
+    schema: billVersionListSchema,
+    signal,
+  });
+}
+
+export async function getBillVersion(
+  lineageId: string,
+  version: number,
+  signal?: AbortSignal,
+) {
+  if (USE_MOCK_API) return mock.getBillVersion(lineageId, version);
+  return apiRequest(billPath(lineageId, `/versions/${version}`), {
+    schema: billSchema,
+    signal,
+  });
+}
+
+async function putPresignedObject(
+  presign: { url: string; method?: string; headers: Record<string, string> },
+  fileType: string,
+  bytesBase64: string,
+) {
+  const binary = Uint8Array.from(atob(bytesBase64), (c) => c.charCodeAt(0));
+  const putHeaders: Record<string, string> = {};
+  for (const [name, value] of Object.entries(presign.headers)) {
+    // Browsers forbid setting Host; rustfs also signs Content-Type only.
+    if (name.toLowerCase() === "host") continue;
+    putHeaders[name] = value;
+  }
+  if (!Object.keys(putHeaders).some((k) => k.toLowerCase() === "content-type")) {
+    putHeaders["Content-Type"] = fileType;
+  }
+  let putResponse: Response;
+  try {
+    putResponse = await fetch(presign.url, {
+      method: presign.method || "PUT",
+      headers: putHeaders,
+      body: binary,
+    });
+  } catch {
+    throw new ApiError({
+      failure: "network",
+      status: 0,
+      serverMessage: "Couldn't reach object storage to upload the file.",
+    });
+  }
+  if (!putResponse.ok) {
+    throw new ApiError({
+      failure: "server",
+      status: putResponse.status,
+      serverMessage: `Object upload failed (${putResponse.status}).`,
+    });
+  }
+}
+
+export async function replaceBillFile(lineageId: string, draft: BillFileReplaceDraft) {
+  if (USE_MOCK_API) return mock.replaceBillFile(lineageId, draft);
+  if (!draft.bytesBase64) {
+    throw new ApiError({
+      failure: "invalid",
+      status: 400,
+      serverMessage: "Choose a file to upload.",
+    });
+  }
+  if (draft.sizeBytes > BILL_UPLOAD_MAX_BYTES) {
+    throw new ApiError({
+      failure: "invalid",
+      status: 400,
+      serverMessage: "File is too large (max 25 MB).",
+    });
+  }
+  const fileType = draft.fileType || "application/octet-stream";
+  const presign = await apiRequest(billPath(lineageId, "/file/presign"), {
+    method: "POST",
+    body: {
+      file_name: draft.fileName,
+      file_type: fileType,
+    },
+    schema: filePresignSchema,
+  });
+  await putPresignedObject(presign, fileType, draft.bytesBase64);
+  return apiRequest(billPath(lineageId, "/file/confirm"), {
+    method: "POST",
+    body: {
+      bill_id: presign.bill_id,
+      file_name: draft.fileName,
+      file_type: fileType,
+    },
+    schema: billSchema,
+  });
+}
+
 const MOCK_KEY = "convene.mock-finance.v2";
+const MOCK_BILL_VERSIONS_KEY = "convene.mock-finance-bill-versions.v1";
 const now = () => new Date().toISOString();
 const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 const wait = () => new Promise((r) => setTimeout(r, 280));
@@ -241,6 +315,29 @@ const notFound = () => new ApiError({ failure: "not-found", status: 404 });
 const invalid = (message: string) =>
   new ApiError({ failure: "invalid", status: 400, serverMessage: message });
 
+function loadBillVersions(): Record<string, Bill[]> {
+  try {
+    const raw = sessionStorage.getItem(MOCK_BILL_VERSIONS_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Record<string, Bill[]>;
+  } catch {
+    return {};
+  }
+}
+
+function saveBillVersions(map: Record<string, Bill[]>) {
+  sessionStorage.setItem(MOCK_BILL_VERSIONS_KEY, JSON.stringify(map));
+}
+
+function rememberBillVersion(bill: Bill) {
+  const lineage = bill.lineage_id || bill.id;
+  const map = loadBillVersions();
+  const rows = map[lineage] ?? [];
+  const next = rows.filter((b) => b.version !== bill.version);
+  next.push(bill);
+  map[lineage] = next.toSorted((a, b) => a.version - b.version);
+  saveBillVersions(map);
+}
 function sessionUser(): { id: string; name: string; email: string } {
   try {
     const raw = sessionStorage.getItem("convene.mock-session");
@@ -513,6 +610,9 @@ function seedProcurements(): Procurement[] {
       bills: [
         {
           id: "mock-bill-draft",
+          lineage_id: "mock-bill-draft",
+          version: 1,
+          version_row_id: "mock-bill-draft-v1",
           procurement_id: "mock-proc-vertical-pending",
           org_id: finance,
           vertical_org_id: transport,
@@ -606,6 +706,9 @@ function seedProcurements(): Procurement[] {
       bills: [
         {
           id: "mock-bill-approved",
+          lineage_id: "mock-bill-approved",
+          version: 1,
+          version_row_id: "mock-bill-approved-v1",
           procurement_id: "mock-proc-approved",
           org_id: finance,
           vertical_org_id: ORG_IDS.food,
@@ -937,8 +1040,12 @@ const mock = {
     const current = load().find((p) => p.id === procurementId);
     if (!current) throw notFound();
     const actor = sessionUser();
+    const lineageId = `mock-bill-${crypto.randomUUID().slice(0, 8)}`;
     const bill: Bill = {
-      id: `mock-bill-${crypto.randomUUID().slice(0, 8)}`,
+      id: lineageId,
+      lineage_id: lineageId,
+      version: 1,
+      version_row_id: `${lineageId}-v1`,
       procurement_id: procurementId,
       org_id: ORG_IDS.finance,
       vertical_org_id: current.vertical_org_id,
@@ -964,6 +1071,7 @@ const mock = {
         },
       ],
     };
+    rememberBillVersion(bill);
     replaceProcurement({
       ...current,
       bills: [bill, ...current.bills],
@@ -980,6 +1088,95 @@ const mock = {
       ],
     });
     return bill;
+  },
+  async listBillVersions(lineageId: string) {
+    await wait();
+    const found = findBill(lineageId);
+    if (!found) throw notFound();
+    const map = loadBillVersions();
+    const rows = map[lineageId];
+    if (rows?.length) return rows.toSorted((a, b) => b.version - a.version);
+    rememberBillVersion(found.bill);
+    return [found.bill];
+  },
+  async getBillVersion(lineageId: string, version: number) {
+    await wait();
+    const versions = await this.listBillVersions(lineageId);
+    const found = versions.find((b) => b.version === version);
+    if (!found) throw notFound();
+    return found;
+  },
+  async replaceBillFile(lineageId: string, draft: BillFileReplaceDraft) {
+    await wait();
+    const found = findBill(lineageId);
+    if (!found) throw notFound();
+    if (found.bill.status === "CANCELLED") throw invalid("cannot replace file on cancelled bill");
+    const actor = sessionUser();
+    const fromStatus = found.bill.status;
+    const reopens = fromStatus !== "DRAFT";
+    const nextVersion = (found.bill.version ?? 1) + 1;
+    const billEvents: TimelineEvent[] = [
+      ...(reopens
+        ? [
+            {
+              id: crypto.randomUUID(),
+              kind: "STATUS_CHANGED",
+              message: "Status changed",
+              detail: `${fromStatus} → DRAFT`,
+              actor_user_id: actor.id,
+              actor_name: actor.name,
+              actor_email: actor.email,
+              occurred_at: now(),
+            },
+          ]
+        : []),
+      {
+        id: crypto.randomUUID(),
+        kind: "VERSION_UPLOADED",
+        message: "Bill file replaced",
+        detail: draft.fileName,
+        actor_user_id: actor.id,
+        actor_name: actor.name,
+        actor_email: actor.email,
+        occurred_at: now(),
+      },
+    ];
+    // Keep prior head snapshot in history with its old status.
+    rememberBillVersion(found.bill);
+    const next: Bill = {
+      ...found.bill,
+      version: nextVersion,
+      version_row_id: `${lineageId}-v${nextVersion}`,
+      file_name: draft.fileName,
+      file_type: draft.fileType,
+      size_bytes: draft.sizeBytes,
+      download_url: draft.fileType.startsWith("image/")
+        ? "https://placehold.co/600x800/png?text=v" + nextVersion
+        : null,
+      status: "DRAFT",
+      rejection_reason: null,
+      updated_at: now(),
+      reviewers: reopens ? [] : found.bill.reviewers,
+      review_summary: reopens ? null : found.bill.review_summary,
+      timeline: [...billEvents, ...(found.bill.timeline ?? [])],
+    };
+    rememberBillVersion(next);
+    replaceProcurement({
+      ...found.procurement,
+      bills: found.procurement.bills.map((b) => (b.id === lineageId ? next : b)),
+      updated_at: now(),
+      timeline: [
+        ...found.procurement.timeline,
+        {
+          id: crypto.randomUUID(),
+          kind: "BILL_EDITED",
+          message: "Bill file replaced",
+          actor_user_id: actor.id,
+          occurred_at: now(),
+        },
+      ],
+    });
+    return next;
   },
   async submitBill(billId: string, _body: unknown) {
     await wait();
@@ -1059,5 +1256,8 @@ const mock = {
     if (found.bill.status !== "DRAFT") throw invalid("Only draft bills can be deleted.");
     const bills = found.procurement.bills.filter((b) => b.id !== billId);
     replaceProcurement({ ...found.procurement, bills, updated_at: now() });
+    const map = loadBillVersions();
+    delete map[billId];
+    saveBillVersions(map);
   },
 };
