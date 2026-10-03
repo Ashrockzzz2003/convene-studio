@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  normalizeConferenceRole,
+  normalizeStaffCategory,
+  type ConferenceRole,
+  type StaffCategory,
+} from "@/lib/staff/types";
 
 /** Mirrors backend `internal/models/transport` and Android `TransportModels.kt`. */
 
@@ -63,20 +69,32 @@ export const legSchema = z.object({
   change_request: changeRequestSchema.nullish(),
 });
 
-export const transportRequestSchema = z.object({
-  id: z.string(),
-  org_id: z.string().optional(),
-  derived_status: z.enum(DERIVED_STATUSES),
-  requester_user_id: z.string().nullish(),
-  guest_name: z.string(),
-  guest_email: z.string(),
-  notes: z.string().nullish(),
-  pickup: legSchema.nullish(),
-  drop: legSchema.nullish(),
-  provisional_password: z.string().nullish(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
+export const transportRequestSchema = z
+  .object({
+    id: z.string(),
+    org_id: z.string().optional(),
+    derived_status: z.enum(DERIVED_STATUSES),
+    requester_user_id: z.string().nullish(),
+    guest_name: z.string(),
+    guest_email: z.string(),
+    /** Joined from user by guest_email — omitted when no matching account. */
+    type: z.string().nullish(),
+    conference_role: z.string().nullish(),
+    notes: z.string().nullish(),
+    pickup: legSchema.nullish(),
+    drop: legSchema.nullish(),
+    provisional_password: z.string().nullish(),
+    created_at: z.string(),
+    updated_at: z.string(),
+  })
+  .transform((request) => {
+    const { type: wire, conference_role, ...rest } = request;
+    return {
+      ...rest,
+      type: wire ? (normalizeStaffCategory(wire) as StaffCategory) : null,
+      conference_role: normalizeConferenceRole(conference_role) as ConferenceRole | null,
+    };
+  });
 
 export const transportListSchema = z.object({
   requests: z.array(transportRequestSchema).default([]),

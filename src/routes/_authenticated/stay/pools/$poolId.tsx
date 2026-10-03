@@ -208,7 +208,9 @@ function PoolView({
               className="flex flex-col items-center gap-1.5 rounded-2xl border border-dashed px-4 py-8 text-center transition-colors hover:border-foreground/25 hover:bg-muted/30"
             >
               <span className="text-sm font-medium">Add the first room</span>
-              <span className="text-xs text-muted-foreground">Beds start empty until you assign guests.</span>
+              <span className="text-xs text-muted-foreground">
+                Rooms stay empty until you assign guests.
+              </span>
             </button>
           ) : (
             <p className="rounded-2xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">
@@ -269,7 +271,7 @@ function PoolView({
         open={deletingPool}
         onOpenChange={setDeletingPool}
         title={`Delete ${pool.name}?`}
-        description="Removes this pool if the API allows it."
+        description="Removes this pool and its rooms. Unassign guests first."
         confirmLabel="Delete"
         pending={removePool.isPending}
         onConfirm={() =>

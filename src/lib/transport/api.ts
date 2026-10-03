@@ -213,6 +213,8 @@ function seedRequests(): TransportRequest[] {
       derived_status: "OPEN",
       guest_name: "Ananya Iyer",
       guest_email: "guest1@gmail.com",
+      type: "faculty",
+      conference_role: "PAPER_AUTHOR",
       notes: "Flight AI 482 — meet at arrivals.",
       pickup: {
         status: "SCHEDULED",
@@ -230,6 +232,8 @@ function seedRequests(): TransportRequest[] {
       derived_status: "OPEN",
       guest_name: "Rohan Mehta",
       guest_email: "rohan@example.com",
+      type: "industry",
+      conference_role: "SPONSORSHIP_INDUSTRY_CHAIR",
       notes: null,
       pickup: {
         status: "ALLOTTED",
@@ -263,6 +267,8 @@ function seedRequests(): TransportRequest[] {
       derived_status: "COMPLETED",
       guest_name: "Priya Nair",
       guest_email: "priya@example.com",
+      type: "student",
+      conference_role: null,
       notes: null,
       pickup: {
         status: "DONE",
@@ -288,6 +294,8 @@ function seedRequests(): TransportRequest[] {
       derived_status: "COMPLETED",
       guest_name: "Vikram Shah",
       guest_email: "vikram@example.com",
+      type: "faculty",
+      conference_role: "PROGRAM_CHAIR",
       notes: null,
       pickup: {
         status: "DONE",
@@ -353,6 +361,8 @@ const mock = (() => {
         derived_status: "OPEN",
         guest_name: body.guest_name,
         guest_email: email,
+        type: null,
+        conference_role: null,
         notes: body.notes,
         pickup: body.pickup ? scheduleFromBody(body.pickup) : null,
         drop: body.drop ? scheduleFromBody(body.drop) : null,
@@ -443,6 +453,8 @@ const mock = (() => {
         derived_status: "OPEN",
         guest_name: body.guest_name,
         guest_email: body.guest_email,
+        type: null,
+        conference_role: null,
         notes: body.notes,
         pickup: body.pickup ? scheduleFromBody(body.pickup) : null,
         drop: body.drop ? scheduleFromBody(body.drop) : null,

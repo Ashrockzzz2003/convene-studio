@@ -81,7 +81,9 @@ function MyWorkHome({ user }: { user: User }) {
       id: user.id,
       name: user.email,
       email: user.email,
-      type: "college",
+      type: "faculty",
+      conference_role: null,
+      affiliation: null,
       is_general_admin: user.is_general_admin,
       demo_password: false,
       orgs: user.memberships.map((m) => ({

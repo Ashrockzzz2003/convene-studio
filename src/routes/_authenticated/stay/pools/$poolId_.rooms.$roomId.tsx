@@ -4,7 +4,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, SectionLabel, StatusRail, StickyActions } from "@/components/desk/kit";
 import { StatusLinkButton } from "@/components/status/status-link";
-import { BedStrip } from "@/components/stay/bits";
 import { AssignGuestDialog, RoomFormDialog } from "@/components/stay/dialogs";
 import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
 import { Button } from "@/components/ui/button";
@@ -170,23 +169,10 @@ function RoomView({
             </div>
           </div>
 
-          <div className="flex flex-col gap-3">
-            <p className="text-sm text-muted-foreground">
-              {open} open bed{open === 1 ? "" : "s"} of {room.capacity}
-            </p>
-            <BedStrip
-              capacity={room.capacity}
-              filled={room.allotments.length}
-              onOpenSlot={
-                canAllot && open > 0
-                  ? () => setAssignOpen(true)
-                  : undefined
-              }
-            />
-            {canAllot && open > 0 ? (
-              <p className="text-xs text-muted-foreground">Tap an open bed to assign a guest.</p>
-            ) : null}
-          </div>
+          <p className="text-sm tabular-nums text-muted-foreground">
+            {room.allotments.length}/{room.capacity} people
+            {open > 0 ? ` · ${open} open` : " · full"}
+          </p>
 
           {room.notes ? (
             <p className="text-sm text-pretty text-muted-foreground">{room.notes}</p>

@@ -3,7 +3,7 @@ import { useDebouncedCallback } from "@tanstack/react-pacer";
 import { useNavigate } from "@tanstack/react-router";
 import { ImageIcon, Upload } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { FormAlert } from "@/components/auth/form-alert";
@@ -26,8 +26,11 @@ import {
   useUpdatePoster,
   useUploadArtwork,
 } from "@/lib/poster/queries";
+import { audienceTypeLabel } from "@/lib/poster/sections";
 import {
   ARTWORK_UPLOAD_MAX_BYTES,
+  AUDIENCE_TYPES,
+  type AudienceType,
   type Person,
   type Poster,
   POSTER_TYPES,
@@ -84,23 +87,38 @@ function PosterForm({
   const update = useUpdatePoster(poster?.id ?? "");
   const mutation = poster ? update : create;
   const [attempt, setAttempt] = useState(0);
-  const schema = z.object({
-    title: z.string().trim().min(1, "Name the artwork.").max(200),
-    details: z.string().max(4000),
-    posterType: z.enum(POSTER_TYPES),
-    venueId: z.string(),
-    eventId: z.string(),
-  });
+  const schema = z
+    .object({
+      title: z.string().trim().min(1, "Name the artwork.").max(200),
+      details: z.string().max(4000),
+      posterType: z.enum(POSTER_TYPES),
+      audienceType: z.union([z.enum(AUDIENCE_TYPES), z.literal("")]),
+      venueId: z.string(),
+      eventId: z.string(),
+    })
+    .superRefine((value, ctx) => {
+      if (value.posterType === "ID_CARD" && !value.audienceType) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["audienceType"],
+          message: "Pick who this ID card is for.",
+        });
+      }
+    });
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: {
       title: poster?.title ?? "",
       details: poster?.details ?? "",
       posterType: poster?.poster_type ?? "BANNER",
+      audienceType: poster?.audience_type ?? "",
       venueId: poster?.venue_id ?? venueId ?? "",
       eventId: poster?.event_id ?? eventId ?? "",
     },
   });
+
+  const posterType = useWatch({ control: form.control, name: "posterType" });
+  const audienceType = useWatch({ control: form.control, name: "audienceType" });
 
   const fromHub = !poster && (!!venueId || !!eventId);
   const lockedHint = fromHub
@@ -122,6 +140,10 @@ function PosterForm({
           title: values.title,
           details: values.details.trim(),
           posterType: values.posterType as PosterType,
+          audienceType:
+            values.posterType === "ID_CARD"
+              ? (values.audienceType as AudienceType)
+              : null,
           venueId: values.venueId || null,
           eventId: values.eventId || null,
         };
@@ -174,7 +196,13 @@ function PosterForm({
                   <button
                     key={type}
                     type="button"
-                    onClick={() => field.onChange(type)}
+                    onClick={() => {
+                      field.onChange(type);
+                      if (type !== "ID_CARD") {
+                        form.setValue("audienceType", "", { shouldDirty: true });
+                        form.clearErrors("audienceType");
+                      }
+                    }}
                     className={cn(
                       "rounded-full px-2.5 py-1 text-xs ring-1 transition-colors",
                       field.value === type
@@ -189,6 +217,34 @@ function PosterForm({
             </Field>
           )}
         />
+        {posterType === "ID_CARD" ? (
+          <Field data-invalid={form.formState.errors.audienceType ? true : undefined}>
+            <FieldLabel>Category</FieldLabel>
+            <div className="flex flex-wrap gap-1.5">
+              {AUDIENCE_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() =>
+                    form.setValue("audienceType", type, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                  className={cn(
+                    "rounded-full px-2.5 py-1 text-xs ring-1 transition-colors",
+                    audienceType === type
+                      ? "bg-foreground text-background ring-foreground"
+                      : "bg-muted/50 text-muted-foreground ring-border hover:bg-muted",
+                  )}
+                >
+                  {audienceTypeLabel(type)}
+                </button>
+              ))}
+            </div>
+            <FieldError errors={[form.formState.errors.audienceType]} />
+          </Field>
+        ) : null}
         <VenueEventFields
           control={form.control}
           setValue={form.setValue}
@@ -418,7 +474,7 @@ function AddReviewersForm({
   return (
     <FormDialogBody
       title="Add optional reviewers"
-      description="They can chip-approve without flipping the poster. PR admin approval is still required."
+      description="They can chip-approve without flipping the poster. Design admin approval is still required."
       onSubmit={(event) => {
         event.preventDefault();
         if (picked.length === 0) return;

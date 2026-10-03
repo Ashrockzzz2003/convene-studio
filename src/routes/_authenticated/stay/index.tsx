@@ -67,7 +67,7 @@ function StayHome({ user }: { user: User }) {
   const canWrite = canStayPoolWrite(user);
   const canRequest = canStayRequest(user);
   const poolsQuery = useStayPools();
-  const selfQuery = useStaySelf(true);
+  const selfQuery = useStaySelf(canRequest);
   const [query, setQuery] = useState(search.q ?? "");
   const [creating, setCreating] = useState(false);
   const [requesting, setRequesting] = useState(false);
@@ -108,7 +108,7 @@ function StayHome({ user }: { user: User }) {
               </DeskEyebrow>
               <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Stay</h1>
               <p className="mt-1 max-w-md text-sm text-pretty text-muted-foreground">
-                Beds, not bookings — still a work in progress, so expect rough edges.
+                Hostels and guest houses, organised as pools of rooms.
               </p>
             </div>
             <Button
@@ -118,16 +118,16 @@ function StayHome({ user }: { user: User }) {
               className="shrink-0 rounded-full"
               onClick={() => {
                 void poolsQuery.refetch();
-                void selfQuery.refetch();
+                if (canRequest) void selfQuery.refetch();
               }}
-              disabled={poolsQuery.isFetching || selfQuery.isFetching}
+              disabled={poolsQuery.isFetching || (canRequest && selfQuery.isFetching)}
               aria-label="Refresh"
             >
               {poolsQuery.isFetching || selfQuery.isFetching ? <Spinner /> : <RotateCw />}
             </Button>
           </div>
 
-          {self ? (
+          {canRequest && self ? (
             <section className="overflow-hidden rounded-[1.75rem] border border-teal-900/10 bg-gradient-to-br from-slate-900 to-teal-950 text-slate-50 shadow-sm">
               <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6">
                 <div className="min-w-0">
@@ -144,7 +144,7 @@ function StayHome({ user }: { user: User }) {
                     </p>
                   ) : self.state === "REQUESTED" ? (
                     <p className="mt-1 text-sm text-teal-100/80">
-                      Waiting for a bed{windowLabel ? ` · ${windowLabel}` : ""}
+                      Waiting for a room{windowLabel ? ` · ${windowLabel}` : ""}
                     </p>
                   ) : (
                     <p className="mt-1 text-sm text-teal-100/70">
@@ -152,7 +152,7 @@ function StayHome({ user }: { user: User }) {
                     </p>
                   )}
                 </div>
-                {canRequest && self.state === "NOT_REQUESTED" ? (
+                {self.state === "NOT_REQUESTED" ? (
                   <Button
                     type="button"
                     className="rounded-full bg-teal-50 text-slate-900 hover:bg-white"
@@ -167,8 +167,8 @@ function StayHome({ user }: { user: User }) {
 
           {!poolsQuery.isPending && pools.length > 0 ? (
             <p className="text-sm tabular-nums text-muted-foreground">
-              {stats.openBeds} open bed{stats.openBeds === 1 ? "" : "s"} across {stats.pools} pool
-              {stats.pools === 1 ? "" : "s"}
+              {stats.openBeds} open spot{stats.openBeds === 1 ? "" : "s"} across {stats.pools}{" "}
+              pool{stats.pools === 1 ? "" : "s"}
               {stats.filling ? ` · ${stats.filling} filling fast` : ""}
               {stats.full ? ` · ${stats.full} full` : ""}
             </p>
@@ -237,7 +237,7 @@ function StayHome({ user }: { user: User }) {
                 {search.q
                   ? "Try another search."
                   : canWrite
-                    ? "Add a hostel or guest house to start filling beds."
+                    ? "Add a hostel or guest house, then its rooms."
                     : "Nothing to show yet."}
               </EmptyDescription>
             </EmptyHeader>
@@ -291,7 +291,7 @@ function StayHome({ user }: { user: User }) {
           if (!open) setDeleting(null);
         }}
         title={deleting ? `Delete ${deleting.name}?` : "Delete pool?"}
-        description="Removes the pool and its rooms. Guests must be unassigned first if the API rejects a full house."
+        description="Removes the pool and its rooms. Unassign guests from every room first."
         confirmLabel="Delete"
         pending={removePool.isPending}
         onConfirm={() => {

@@ -40,7 +40,13 @@ import { useSession } from "@/lib/auth/session";
 import { emailsMatch, labelForPerson, type User } from "@/lib/auth/types";
 import { getStaff } from "@/lib/staff/api";
 import { staffKeys, useStaffList } from "@/lib/staff/queries";
-import { categoryLabel, deskName, roleLabel, staffCategory } from "@/lib/staff/sections";
+import {
+  categoryLabel,
+  conferenceRoleLabel,
+  deskName,
+  roleLabel,
+  staffCategory,
+} from "@/lib/staff/sections";
 import type { StaffUser } from "@/lib/staff/types";
 import { useStaffAllotments } from "@/lib/staff-allotment/queries";
 import {
@@ -221,6 +227,16 @@ function PersonView({
               {labelForPerson(person, user.email)}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{person.email}</p>
+            {person.affiliation || person.conference_role ? (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {[
+                  person.affiliation,
+                  person.conference_role ? conferenceRoleLabel(person.conference_role) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            ) : null}
           </div>
           <Button
             type="button"

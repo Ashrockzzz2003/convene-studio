@@ -1,5 +1,6 @@
 import { ORG_IDS, ORG_SLUGS, type OrgSlug, slugForOrgId } from "@/lib/access";
 import type {
+  ConferenceRole,
   StaffCategory,
   StaffMembershipDraft,
   StaffRole,
@@ -10,7 +11,7 @@ export type { StaffCategory } from "@/lib/staff/types";
 
 export function deskName(slug: string): string {
   const key = slug.toLowerCase();
-  if (key === "pr") return "PR";
+  if (key === "pr") return "Design";
   return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
@@ -32,7 +33,7 @@ export function inferStaffCategory(email: string): StaffCategory {
     normalized.endsWith(".ac.in") ||
     normalized.includes("amrita")
   ) {
-    return "college";
+    return "faculty";
   }
   return "other";
 }
@@ -47,13 +48,37 @@ export function staffCategory(user: {
 
 export function categoryLabel(category: StaffCategory): string {
   switch (category) {
-    case "college":
-      return "College Staff";
+    case "faculty":
+      return "Faculty";
     case "student":
       return "Student";
+    case "industry":
+      return "Industry";
     case "other":
       return "Other";
   }
+}
+
+const CONFERENCE_ROLE_LABELS: Record<ConferenceRole, string> = {
+  PAPER_AUTHOR: "Paper author",
+  WORKING_GROUP: "Working group",
+  KEYNOTE_SPEAKER: "Keynote speaker",
+  CONFERENCE_CHAIR: "Conference chair",
+  PROGRAM_CHAIR: "Program chair",
+  LOCAL_ORGANIZING_CHAIR: "Local organizing chair",
+  PUBLICATION_CHAIR: "Publication chair",
+  SPONSORSHIP_INDUSTRY_CHAIR: "Sponsorship / industry chair",
+  WORKSHOP_CHAIR: "Workshop chair",
+  WORKING_GROUP_CHAIR: "Working group chair",
+  POSTERS_CHAIR: "Posters chair",
+  WEBSITE_CHAIR: "Website chair",
+  OUTREACH_SOCIAL_MEDIA_CHAIR: "Outreach / social media chair",
+  LOCAL_ORGANIZING_COMMITTEE: "Local organizing committee",
+  STEERING_COMMITTEE: "Steering committee",
+};
+
+export function conferenceRoleLabel(role: ConferenceRole): string {
+  return CONFERENCE_ROLE_LABELS[role];
 }
 
 export function roleLabel(role: string | null | undefined): string {

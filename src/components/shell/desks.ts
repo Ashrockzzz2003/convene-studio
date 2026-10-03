@@ -2,10 +2,10 @@ import {
   BedDouble,
   CarFront,
   ClipboardList,
+  IndianRupee,
   LayoutGrid,
   type LucideIcon,
   Megaphone,
-  Wallet,
 } from "lucide-react";
 import type { Desk } from "@/lib/access";
 
@@ -23,6 +23,6 @@ export const DESK_META: Record<
   hub: { label: "Hub", icon: LayoutGrid, to: "/hub", earlyAccess: true },
   transport: { label: "Transport", icon: CarFront, to: "/transport" },
   stay: { label: "Stay", icon: BedDouble, to: "/stay", earlyAccess: true },
-  finance: { label: "Finance", icon: Wallet, to: "/finance", earlyAccess: true },
-  pr: { label: "PR", icon: Megaphone, to: "/pr", earlyAccess: true },
+  finance: { label: "Finance", icon: IndianRupee, to: "/finance", earlyAccess: true },
+  pr: { label: "Design", icon: Megaphone, to: "/pr", earlyAccess: true },
 };

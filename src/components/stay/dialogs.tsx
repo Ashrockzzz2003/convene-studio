@@ -96,7 +96,7 @@ function PoolForm({ pool }: { pool: Pool | null }) {
     <FormDialogBody
       title={pool ? "Edit pool" : "New stay pool"}
       description={
-        pool ? "Update the name or location." : "A hostel or guest house with rooms and beds."
+        pool ? "Update the name or location." : "A hostel or guest house — add rooms next."
       }
       onSubmit={form.handleSubmit((values) => {
         mutation.mutate(values, {
@@ -188,7 +188,7 @@ function RequestStayForm() {
       description={
         step === "intent"
           ? "Step 1 of 2 — tell the desk you need accommodation."
-          : "Step 2 of 2 — the desk will allot a bed for these nights."
+          : "Step 2 of 2 — the desk will allot a room for these nights."
       }
       onSubmit={form.handleSubmit((values) => {
         if (step === "intent") {
@@ -233,7 +233,7 @@ function RequestStayForm() {
         />
         {step === "intent" ? (
           <p className="rounded-2xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-            Tell the desk when you need a room. They’ll allot a bed once your request is in.
+            Tell the desk when you need a room. They’ll assign you once your request is in.
           </p>
         ) : (
           <>
@@ -294,7 +294,7 @@ function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
     number: z.string().trim().min(1, "Add a room number.").max(40),
     floor: z.string().trim().min(1, "Add a floor.").max(40),
     roomType: z.enum(ROOM_TYPES),
-    capacity: z.number().int().min(1, "At least one bed.").max(40),
+    capacity: z.number().int().min(1, "At least one person.").max(40),
     notes: z.string().max(2000),
   });
   const form = useForm<z.infer<typeof schema>>({
@@ -311,7 +311,7 @@ function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
   return (
     <FormDialogBody
       title={room ? "Edit room" : "Add room"}
-      description="Capacity is the number of beds."
+      description="People is how many guests this room can hold."
       onSubmit={form.handleSubmit((values) => {
         mutation.mutate(
           {
@@ -399,7 +399,7 @@ function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
           name="capacity"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel>Beds</FieldLabel>
+              <FieldLabel>People</FieldLabel>
               <Input
                 name={field.name}
                 ref={field.ref}
@@ -491,7 +491,7 @@ function AssignGuestForm({
   return (
     <FormDialogBody
       title="Assign guest"
-      description="Fills an open bed. New emails get a one-time password."
+      description="Fills an open spot in this room. New guests get a temporary password to sign in."
       onSubmit={form.handleSubmit((values) => {
         const checkInAt = fromLocalDateTimeValue(values.checkIn);
         const checkOutAt = fromLocalDateTimeValue(values.checkOut);
@@ -532,7 +532,7 @@ function AssignGuestForm({
         <FormAlert
           message={saveErrorMessage(
             allot.error,
-            "You don't have permission to assign beds.",
+            "You don't have permission to assign guests.",
             "Couldn't assign the guest.",
           )}
           attempt={attempt}

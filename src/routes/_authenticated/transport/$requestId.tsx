@@ -62,6 +62,7 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
+import { categoryLabel, conferenceRoleLabel } from "@/lib/staff/sections";
 import { usePatchTransport, useTransport } from "@/lib/transport/queries";
 import {
   changeIntentLabel,
@@ -256,6 +257,18 @@ function DetailView({
             <h1 className="truncate font-heading text-2xl tracking-tight sm:text-3xl">
               {request.guest_name}
             </h1>
+            {request.type || request.conference_role ? (
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                {[
+                  request.type ? categoryLabel(request.type) : null,
+                  request.conference_role
+                    ? conferenceRoleLabel(request.conference_role)
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            ) : null}
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
               <ToneDot tone={statusTone} />
               {derivedStatusLabel(request.derived_status)}
@@ -438,6 +451,10 @@ function LegPanel({
   const tone = legTone(trip, now);
   const open = trip.status === "SCHEDULED" || trip.status === "ALLOTTED";
   const cr = trip.change_request;
+  const legChip =
+    leg === "pickup"
+      ? "bg-teal-500/15 text-teal-900 dark:text-teal-200"
+      : "bg-violet-500/15 text-violet-900 dark:text-violet-200";
 
   return (
     <section
@@ -450,7 +467,12 @@ function LegPanel({
 
       <header className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-2">
-          <span className="w-fit rounded bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+          <span
+            className={cn(
+              "w-fit rounded px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase",
+              legChip,
+            )}
+          >
             {legTitle(leg)}
           </span>
           <TimeBlock iso={trip.expected_at} now={now} tone={tone} />

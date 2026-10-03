@@ -1,7 +1,7 @@
 /**
  * UI E2E: bill document versioning against local API (:8080) + Vite (:5173).
  * Usage: node scripts/e2e-bill-versioning.mjs
- * Prefers seeded state from /tmp/convene-bill-e2e/state.json; creates fresh data if missing.
+ * Prefers seeded state from /tmp/convene-bill-e2e/state.json; syncs live version from API.
  */
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -22,6 +22,7 @@ const PASS = "acmamrita";
 const EMAIL = "finance.admin@example.com";
 const FILES = "/tmp/convene-bill-e2e";
 const STATE_PATH = path.join(FILES, "state.json");
+const COOKIE = path.join(FILES, "ui-cookie.txt");
 
 function log(step, detail = "") {
   console.log(`✓ ${step}${detail ? ` — ${detail}` : ""}`);
@@ -53,11 +54,72 @@ function loadState() {
   return JSON.parse(fs.readFileSync(STATE_PATH, "utf8"));
 }
 
+function apiLogin() {
+  spawnSync(
+    "curl",
+    [
+      "-s",
+      "-c",
+      COOKIE,
+      "-X",
+      "POST",
+      `${API}/auth/login`,
+      "-H",
+      "Content-Type: application/json",
+      "-d",
+      JSON.stringify({ email: EMAIL, password: PASS }),
+    ],
+    { encoding: "utf8" },
+  );
+}
+
+function apiGet(urlPath) {
+  const r = spawnSync("curl", ["-s", "-b", COOKIE, `${API}${urlPath}`], {
+    encoding: "utf8",
+  });
+  try {
+    return JSON.parse(r.stdout || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function syncLiveBill(state) {
+  apiLogin();
+  const wrap = apiGet(`/procurement/bill/${state.versionedLineage}`);
+  const bill = wrap.data ?? wrap;
+  if (!bill?.id) {
+    fail("API sync", `bill ${state.versionedLineage} not found`);
+    return null;
+  }
+  const next = {
+    ...state,
+    versionedFile: bill.file_name ?? state.versionedFile,
+    versionedStatus: bill.status ?? state.versionedStatus,
+    version: bill.version ?? state.version ?? 1,
+  };
+  fs.writeFileSync(STATE_PATH, JSON.stringify(next, null, 2));
+  return next;
+}
+
 async function main() {
-  const state = loadState();
+  let state = loadState();
   if (!state?.versionedLineage || !state?.procurementId) {
     fail("seed state", `missing ${STATE_PATH} — run API contract seed first`);
     return;
+  }
+
+  state = syncLiveBill(state);
+  if (!state) return;
+
+  const currentVersion = Number(state.version) || 1;
+  const currentFile = state.versionedFile || `v${currentVersion}-receipt.png`;
+  const nextVersion = currentVersion + 1;
+  const nextFile = `v${nextVersion}-receipt.png`;
+  const nextPath = path.join(FILES, nextFile);
+  if (!fs.existsSync(nextPath)) {
+    const src = path.join(FILES, "v2-receipt.png");
+    fs.copyFileSync(fs.existsSync(src) ? src : path.join(FILES, "v1-receipt.png"), nextPath);
   }
 
   const browser = await chromium.launch({ headless: true });
@@ -68,17 +130,18 @@ async function main() {
   try {
     await signIn(page);
     log("signed in", EMAIL);
+    log("live bill", `${currentFile} · v${currentVersion} · ${state.versionedStatus}`);
 
     // --- From Bills list: open versioned bill, Back → Bills ---
     await page.goto(`${BASE}/finance?tab=bills`, { waitUntil: "networkidle" });
     const billLink = page.locator(`a[href*="/finance/bills/${state.versionedLineage}"]`).first();
     await billLink.waitFor({ timeout: 15000 });
-    // list should show v2
     const cardText = await billLink.innerText();
-    if (!/v2/i.test(cardText)) {
-      fail("list vN chip", `expected v2 on card, got: ${cardText.slice(0, 120)}`);
+    const versionRe = new RegExp(`v${currentVersion}`, "i");
+    if (currentVersion > 1 && !versionRe.test(cardText)) {
+      fail("list vN chip", `expected v${currentVersion} on card, got: ${cardText.slice(0, 120)}`);
     } else {
-      log("list shows v2", cardText.replace(/\s+/g, " ").slice(0, 80));
+      log(`list shows v${currentVersion}`, cardText.replace(/\s+/g, " ").slice(0, 80));
     }
     await billLink.click();
     await page.waitForURL(new RegExp(`/finance/bills/${state.versionedLineage}`), {
@@ -97,37 +160,49 @@ async function main() {
       log("Back → Bills", page.url());
     }
 
-    // --- From spend: Back → spend ---
+    // --- Spend → bills carousel → detail (from=spendBills) ---
     await page.goto(`${BASE}/finance/procurements/${state.procurementId}`, {
       waitUntil: "networkidle",
     });
+    const viewBills = page.getByRole("link", { name: /view \d+ bills?/i }).first();
+    await viewBills.waitFor({ timeout: 15000 });
+    await viewBills.click();
+    await page.waitForURL(
+      new RegExp(`/finance/procurements/${state.procurementId}/bills`),
+      { timeout: 15000 },
+    );
+    log("opened spend bills carousel");
+
     const fromSpend = page
       .locator(`a[href*="/finance/bills/${state.versionedLineage}"]`)
       .first();
+    await fromSpend.waitFor({ timeout: 15000 });
     await fromSpend.click();
     await page.waitForURL(new RegExp(`/finance/bills/${state.versionedLineage}`), {
       timeout: 15000,
     });
     const urlFromSpend = new URL(page.url());
-    if (urlFromSpend.searchParams.get("from") !== "spend") {
-      fail("from=spend search", page.url());
+    if (urlFromSpend.searchParams.get("from") !== "spendBills") {
+      fail("from=spendBills search", page.url());
     } else {
-      log("opened from spend with from=spend");
+      log("opened from carousel with from=spendBills");
     }
     await page.waitForTimeout(500);
     await pageBack().click();
-    await page.waitForURL(new RegExp(`/finance/procurements/${state.procurementId}`), {
-      timeout: 10000,
-    });
-    log("Back → spend", page.url());
+    await page.waitForURL(
+      new RegExp(`/finance/procurements/${state.procurementId}/bills`),
+      { timeout: 10000 },
+    );
+    log("Back → spend bills", page.url());
 
     // --- Bill detail: document stage, versions, peek ---
     await page.goto(
-      `${BASE}/finance/bills/${state.versionedLineage}?tab=bills&from=spend`,
+      `${BASE}/finance/bills/${state.versionedLineage}?tab=bills&from=spendBills`,
       { waitUntil: "networkidle" },
     );
-    await page.getByRole("heading", { name: /v2-receipt/i }).waitFor({ timeout: 10000 });
-    await page.getByText(/v2/).first().waitFor({ timeout: 5000 });
+    const fileHeading = new RegExp(currentFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    await page.getByRole("heading", { name: fileHeading }).waitFor({ timeout: 10000 });
+    await page.getByText(versionRe).first().waitFor({ timeout: 5000 });
     log("detail shows latest file + version");
 
     const replaceBtn = page.getByRole("button", { name: /replace file/i });
@@ -140,9 +215,8 @@ async function main() {
     await page.getByText(/latest/i).first().waitFor({ timeout: 5000 });
     log("Versions panel open");
 
-    // Peek older version
+    // Peek older version (v1 if still present)
     const older = page.locator("button, a, [role='button']").filter({ hasText: /v1/i }).first();
-    // Prefer history row click: rows often are buttons
     const v1Row = page.locator("li, button, a").filter({ hasText: /v1-receipt/i }).first();
     if (await v1Row.count()) {
       await v1Row.click();
@@ -150,7 +224,6 @@ async function main() {
       await older.click();
     }
     await page.getByText(/viewing an older file/i).waitFor({ timeout: 8000 });
-    // Replace should hide while peeking
     if (await replaceBtn.isVisible().catch(() => false)) {
       fail("peek-safe Replace", "Replace still visible while peeking");
     } else {
@@ -165,67 +238,57 @@ async function main() {
     const dialog = page.getByRole("dialog");
     await dialog.waitFor({ timeout: 5000 });
     const fileInput = dialog.locator('input[type="file"]');
-    // Use a distinct third file so we can see v3
-    const v3 = path.join(FILES, "v3-receipt.png");
-    if (!fs.existsSync(v3)) {
-      fs.copyFileSync(path.join(FILES, "v2-receipt.png"), v3);
-    }
-    await fileInput.setInputFiles(v3);
+    await fileInput.setInputFiles(nextPath);
     await dialog.getByRole("button", { name: /replace/i }).click();
+    const nextFileRe = new RegExp(nextFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
     await Promise.race([
       page.getByText(/file replaced/i).waitFor({ timeout: 30000 }),
-      page.getByRole("heading", { name: /v3-receipt/i }).waitFor({ timeout: 30000 }),
+      page.getByRole("heading", { name: nextFileRe }).waitFor({ timeout: 30000 }),
     ]);
     log("Replace succeeded");
     const body = await page.locator("body").innerText();
-    if (!/v3-receipt/i.test(body)) {
-      fail("after replace UI", "expected v3-receipt filename on detail");
+    if (!nextFileRe.test(body)) {
+      fail("after replace UI", `expected ${nextFile} on detail`);
       await shot("after-replace-fail");
     } else {
       log("detail updated after replace");
     }
     await shot("after-replace");
 
+    // Persist live state for the next run
+    fs.writeFileSync(
+      STATE_PATH,
+      JSON.stringify(
+        {
+          ...state,
+          versionedFile: nextFile,
+          versionedStatus: "DRAFT",
+          version: nextVersion,
+        },
+        null,
+        2,
+      ),
+    );
+
     // Activity: New file uploaded
     if (/new file uploaded/i.test(body)) {
       log("activity VERSION_UPLOADED label");
     } else {
-      // may need scroll; soft check via API timeline
-      const cookie = path.join(FILES, "ui-cookie.txt");
-      spawnSync(
-        "curl",
-        [
-          "-s",
-          "-c",
-          cookie,
-          "-X",
-          "POST",
-          `${API}/auth/login`,
-          "-H",
-          "Content-Type: application/json",
-          "-d",
-          JSON.stringify({ email: EMAIL, password: PASS }),
-        ],
-        { encoding: "utf8" },
-      );
-      const tl = spawnSync(
-        "curl",
-        ["-s", "-b", cookie, `${API}/procurement/bill/${state.versionedLineage}/timeline`],
-        { encoding: "utf8" },
-      );
-      const kinds = JSON.stringify(tl.stdout);
+      apiLogin();
+      const tl = apiGet(`/procurement/bill/${state.versionedLineage}/timeline`);
+      const kinds = JSON.stringify(tl);
       if (/VERSION_UPLOADED/.test(kinds)) log("timeline has VERSION_UPLOADED (API)");
       else fail("VERSION_UPLOADED", kinds.slice(0, 200));
     }
 
-    // --- Add another bill on spend (second lineage already exists — open spend check) ---
-    await page.goto(`${BASE}/finance/procurements/${state.procurementId}?from=spend`, {
+    // --- Multi lineage on spend bills page ---
+    await page.goto(`${BASE}/finance/procurements/${state.procurementId}/bills`, {
       waitUntil: "networkidle",
     });
     const billCards = page.locator('a[href*="/finance/bills/"]');
     const n = await billCards.count();
     if (n < 2) fail("multi lineage on spend", `expected ≥2 bill cards, got ${n}`);
-    else log("spend shows multiple bill lineages", String(n));
+    else log("spend bills shows multiple lineages", String(n));
 
     // Approved bill should not show Delete on detail
     await page.goto(`${BASE}/finance/bills/${state.approvedLineage}?tab=bills`, {

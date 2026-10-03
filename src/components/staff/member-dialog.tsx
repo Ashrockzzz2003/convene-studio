@@ -27,6 +27,7 @@ import { useSession } from "@/lib/auth/session";
 import { useCreateStaff, useDeleteStaff, useUpdateStaff } from "@/lib/staff/queries";
 import {
   categoryLabel,
+  conferenceRoleLabel,
   deskName,
   inferStaffCategory,
   membershipsOf,
@@ -34,7 +35,9 @@ import {
   staffCategory,
 } from "@/lib/staff/sections";
 import {
+  CONFERENCE_ROLES,
   STAFF_CATEGORIES,
+  type ConferenceRole,
   type StaffCategory,
   type StaffMembershipDraft,
   type StaffRole,
@@ -100,6 +103,8 @@ function StaffMemberForm({
       email: z.string().trim().email("Enter a valid email."),
       phone: z.string().max(40),
       category: z.enum(STAFF_CATEGORIES),
+      conferenceRole: z.union([z.enum(CONFERENCE_ROLES), z.literal("")]),
+      affiliation: z.string().max(200),
       isGeneralAdmin: z.boolean(),
       demoPassword: z.boolean(),
       memberships: z.array(
@@ -127,6 +132,8 @@ function StaffMemberForm({
       email: editing?.email ?? "",
       phone: editing?.phone ?? "",
       category: editing ? staffCategory(editing) : "other",
+      conferenceRole: editing?.conference_role ?? "",
+      affiliation: editing?.affiliation ?? "",
       isGeneralAdmin: editing?.is_general_admin ?? false,
       demoPassword: true,
       memberships: editing ? membershipsOf(editing) : [],
@@ -194,11 +201,18 @@ function StaffMemberForm({
         onSubmit={form.handleSubmit(async (values) => {
           setSubmitError(null);
           try {
+            const conferenceRole =
+              values.conferenceRole === ""
+                ? null
+                : (values.conferenceRole as ConferenceRole);
+            const affiliation = values.affiliation.trim() || null;
             if (editing) {
               await update.mutateAsync({
                 name: values.name,
                 phone: values.phone.trim() || null,
                 type: values.category,
+                conferenceRole,
+                affiliation,
                 memberships: values.memberships,
               });
               toast.success("Saved");
@@ -209,6 +223,8 @@ function StaffMemberForm({
                 email: values.email,
                 phone: values.phone.trim() || null,
                 type: values.category,
+                conferenceRole,
+                affiliation,
                 isGeneralAdmin: values.isGeneralAdmin,
                 demoPassword: values.demoPassword,
                 memberships: values.memberships,
@@ -297,6 +313,31 @@ function StaffMemberForm({
                 </button>
               ))}
             </div>
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="staff-conference-role">Conference role (optional)</FieldLabel>
+            <select
+              id="staff-conference-role"
+              className="h-9 w-full rounded-xl border bg-background px-3 text-sm"
+              {...form.register("conferenceRole")}
+            >
+              <option value="">None</option>
+              {CONFERENCE_ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {conferenceRoleLabel(role)}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="staff-affiliation">Affiliation (optional)</FieldLabel>
+            <Input
+              id="staff-affiliation"
+              placeholder="University or organization"
+              {...form.register("affiliation")}
+            />
           </Field>
 
           {allowGeneral ? (

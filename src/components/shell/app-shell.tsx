@@ -1,16 +1,32 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
-import { Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { PanelLeftClose, PanelLeftOpen, Users } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { DottedLogo } from "@/components/brand/dotted-logo";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { DESK_META } from "@/components/shell/desks";
 import { canStaffWriteAnywhere, type Desk, visibleDesks } from "@/lib/access";
 import type { User } from "@/lib/auth/types";
 
+const SIDEBAR_COLLAPSED_KEY = "convene.sidebar-collapsed";
+
+function useSidebarCollapsed() {
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  });
+
+  useEffect(() => {
+    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+  }, [collapsed]);
+
+  return [collapsed, setCollapsed] as const;
+}
+
 /**
- * Signed-in frame. Desktop: 248px sidebar with desks + account. Below `lg`: a slim
- * top bar; desks move to a bottom bar only when there's more than one live desk.
+ * Signed-in frame. Desktop: sidebar with desks + account (collapsible to icons).
+ * Below `lg`: a slim top bar; desks move to a bottom bar only when there's more
+ * than one live desk.
  */
 export function AppShell({ user, children }: { user: User; children: ReactNode }) {
   const desks = visibleDesks(user);
@@ -18,46 +34,104 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
   const showPeople = canStaffWriteAnywhere(user);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const peopleActive = isPeoplePath(pathname);
+  const [collapsed, setCollapsed] = useSidebarCollapsed();
   const liveDesks = desks.flatMap((desk) => {
     const meta = DESK_META[desk];
     return meta.to ? [{ desk, ...meta, to: meta.to }] : [];
   });
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r bg-sidebar lg:flex">
-        <Link to="/" className="mx-3 mt-4 mb-6 flex items-center gap-2.5 rounded-lg px-2 py-1.5">
-          <DottedLogo size={30} />
-          <span className="font-heading text-lg tracking-tight">Convene</span>
-        </Link>
+    <div
+      className={cn(
+        "min-h-dvh lg:grid",
+        collapsed
+          ? "lg:grid-cols-[72px_minmax(0,1fr)]"
+          : "lg:grid-cols-[248px_minmax(0,1fr)]",
+      )}
+    >
+      <aside
+        className={cn(
+          "sticky top-0 hidden h-dvh flex-col border-r bg-sidebar lg:flex",
+          collapsed && "items-center",
+        )}
+      >
+        <div
+          className={cn(
+            "mt-4 mb-6 flex items-center",
+            collapsed ? "w-full flex-col gap-1" : "mx-3 justify-between gap-1",
+          )}
+        >
+          <Link
+            to="/"
+            className={cn(
+              "flex items-center rounded-xl",
+              collapsed ? "size-10 justify-center" : "gap-2.5 px-2 py-1.5",
+            )}
+            title="Convene"
+          >
+            <DottedLogo size={collapsed ? 28 : 30} />
+            {!collapsed ? (
+              <span className="font-heading text-lg tracking-tight">Convene</span>
+            ) : null}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setCollapsed((value) => !value)}
+            className={cn(
+              "flex shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              collapsed ? "size-10" : "size-8",
+            )}
+            aria-label={collapsed ? "Expand sidebar" : "Minimize sidebar"}
+            title={collapsed ? "Expand sidebar" : "Minimize sidebar"}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="size-4" />
+            ) : (
+              <PanelLeftClose className="size-4" />
+            )}
+          </button>
+        </div>
 
         {desks.length > 0 ? (
-          <nav aria-label="Desks" className="flex flex-1 flex-col gap-0.5 px-3">
+          <nav
+            aria-label="Desks"
+            className={cn(
+              "flex flex-1 flex-col gap-0.5",
+              collapsed ? "w-full items-center" : "px-3",
+            )}
+          >
             {desks.map((desk) => (
-              <DeskLink key={desk} desk={desk} pathname={pathname} />
+              <DeskLink key={desk} desk={desk} pathname={pathname} collapsed={collapsed} />
             ))}
           </nav>
         ) : (
           <div className="flex-1" />
         )}
 
-        <div className="flex flex-col gap-1 border-t p-3">
+        <div
+          className={cn(
+            "flex flex-col gap-1 border-t",
+            collapsed ? "w-full items-center py-3" : "p-3",
+          )}
+        >
           {showPeople ? (
             <Link
               to="/staff"
               activeOptions={{ exact: true }}
+              title="People"
               className={cn(
-                "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors [&_svg]:size-[18px]",
+                "flex items-center rounded-xl text-sm font-medium transition-colors [&_svg]:size-[18px]",
+                collapsed ? "size-10 justify-center" : "h-10 gap-3 px-3",
                 peopleActive
                   ? "bg-sidebar-accent text-sidebar-accent-foreground"
                   : "text-sidebar-foreground/80 hover:bg-muted hover:text-foreground",
               )}
             >
               <Users />
-              People
+              {!collapsed ? "People" : null}
             </Link>
           ) : null}
-          <AccountMenu user={user} variant="sidebar" />
+          <AccountMenu user={user} variant={collapsed ? "compact" : "sidebar"} />
         </div>
       </aside>
 
@@ -132,10 +206,20 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
   );
 }
 
-function DeskLink({ desk, pathname }: { desk: Desk; pathname: string }) {
+function DeskLink({
+  desk,
+  pathname,
+  collapsed,
+}: {
+  desk: Desk;
+  pathname: string;
+  collapsed: boolean;
+}) {
   const { label, icon: Icon, to, earlyAccess } = DESK_META[desk];
-  const base =
-    "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors [&_svg]:size-[18px]";
+  const base = cn(
+    "flex items-center rounded-xl text-sm font-medium transition-colors [&_svg]:size-[18px]",
+    collapsed ? "size-10 justify-center" : "h-10 gap-3 px-3",
+  );
 
   if (!to) {
     return (
@@ -145,10 +229,14 @@ function DeskLink({ desk, pathname }: { desk: Desk; pathname: string }) {
         title={`${label} isn't on the web yet`}
       >
         <Icon />
-        <span className="flex-1">{label}</span>
-        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase">
-          Soon
-        </span>
+        {!collapsed ? (
+          <>
+            <span className="flex-1">{label}</span>
+            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase">
+              Soon
+            </span>
+          </>
+        ) : null}
       </span>
     );
   }
@@ -158,7 +246,13 @@ function DeskLink({ desk, pathname }: { desk: Desk; pathname: string }) {
   return (
     <Link
       to={to}
-      title={earlyAccess ? `${label} · Early access — still being shaped` : undefined}
+      title={
+        earlyAccess
+          ? `${label} · Early access — still being shaped`
+          : collapsed
+            ? label
+            : undefined
+      }
       className={cn(
         base,
         active
@@ -167,11 +261,15 @@ function DeskLink({ desk, pathname }: { desk: Desk; pathname: string }) {
       )}
     >
       <Icon />
-      <span className="flex-1">{label}</span>
-      {earlyAccess ? (
-        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-          Early
-        </span>
+      {!collapsed ? (
+        <>
+          <span className="flex-1">{label}</span>
+          {earlyAccess ? (
+            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+              Early
+            </span>
+          ) : null}
+        </>
       ) : null}
     </Link>
   );

@@ -496,7 +496,7 @@ function seedProcurements(): Procurement[] {
         {
           id: "mock-t1",
           kind: "CREATED",
-          message: "Procurement created",
+          message: "Spend created",
           actor_user_id: "mock-requester-1",
           occurred_at: ago(20),
         },
@@ -656,7 +656,7 @@ function seedProcurements(): Procurement[] {
         {
           id: "mock-t3",
           kind: "CREATED",
-          message: "Procurement created",
+          message: "Spend created",
           actor_user_id: "mock-user",
           occurred_at: ago(4),
         },
@@ -810,7 +810,7 @@ const mock = {
         {
           id: crypto.randomUUID(),
           kind: "CREATED",
-          message: "Procurement created",
+          message: "Spend created",
           actor_user_id: user.id,
           occurred_at: now(),
         },

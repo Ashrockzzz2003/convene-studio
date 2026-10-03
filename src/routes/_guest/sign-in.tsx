@@ -84,7 +84,7 @@ function SignInPage() {
           icon={
             USE_MOCK_API ? (
               <Badge variant="secondary" className="mb-1 w-fit">
-                Mock API
+                Demo mode
               </Badge>
             ) : undefined
           }

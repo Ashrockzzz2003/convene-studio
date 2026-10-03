@@ -1,4 +1,4 @@
-import type { User } from "@/lib/auth/types";
+import { isGuest, type User } from "@/lib/auth/types";
 
 /**
  * UX-only mirror of backend `config/acl/roles.yaml` (and android `AccessRules.kt`).
@@ -208,8 +208,8 @@ export const canStayRoomWrite = (user: User) =>
 export const canStayAllot = (user: User) =>
   can(user, "accommodation.allot", ORG_IDS.accommodation);
 
-/** Self request is open to any signed-in user; desk nav still uses needsStay. */
-export const canStayRequest = (user: User) => !!user?.id;
+/** Self stay request is for guests only — desk staff manage pools and rooms. */
+export const canStayRequest = (user: User) => isGuest(user);
 
 /** Directory read: platform/general, or any membership with staff.read. */
 export const canStaffReadAnywhere = (user: User) =>

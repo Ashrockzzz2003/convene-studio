@@ -182,7 +182,7 @@ function FinanceQueue({ user }: { user: User }) {
   return (
     <div className="relative min-h-[100dvh]">
       <DeskAtmosphere accent="finance" />
-      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6 lg:py-10">
+      <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-8 sm:px-6 lg:py-10">
       <div className="flex flex-col gap-3">
         <HubBackLink
           venueId={search.venueId ?? eventQuery.data?.venue_id}
@@ -295,9 +295,10 @@ function FinanceQueue({ user }: { user: User }) {
       </div>
 
       {isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-16 rounded-2xl" />
-          <Skeleton className="h-16 rounded-2xl" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
         </div>
       ) : error && procurements.length === 0 ? (
         <Empty className="rounded-3xl border bg-card">
@@ -407,7 +408,7 @@ function FinanceQueue({ user }: { user: User }) {
                 </div>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               </Link>
-              <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {groupBills.map((item) => (
                   <BillCard
                     key={item.id}
@@ -467,7 +468,7 @@ function QueueSection({
       <SectionLabel tone={tone} count={count}>
         {title}
       </SectionLabel>
-      <div className="flex flex-col gap-2">{children}</div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
     </section>
   );
 }
@@ -528,27 +529,45 @@ function ProcurementCard({
       params={{ procurementId: item.id }}
       search={placeSearch(place)}
       className={cn(
-        "relative flex items-center gap-3 overflow-hidden rounded-2xl border py-3.5 pr-4 pl-5 transition-colors hover:brightness-[0.98]",
+        "group relative flex h-full flex-col overflow-hidden rounded-2xl border transition-colors hover:brightness-[0.98]",
         toneSurface[tone],
         item.status === "CANCELLED" && "opacity-65",
       )}
     >
-      <StatusRail tone={tone} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-balance">{item.title}</p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-          <span className={toneText[tone]}>{statusLabel(item.status)}</span>
-          <span aria-hidden> · </span>
+      <StatusRail tone={tone} className="inset-y-auto top-3 left-0 h-10" />
+      <div className="flex flex-1 flex-col gap-3 px-4 py-4 pl-5">
+        <div className="flex items-start justify-between gap-2">
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-[0.65rem] font-medium",
+              toneText[tone],
+              "bg-background/70 ring-1 ring-border/60",
+            )}
+          >
+            {statusLabel(item.status)}
+          </span>
+          <Amount
+            cents={item.amount_cents}
+            className="shrink-0 font-heading text-xl tracking-tight"
+          />
+        </div>
+        <p className="line-clamp-2 font-medium text-balance">{item.title}</p>
+        <p className="mt-auto truncate text-xs text-muted-foreground">
           {verticalLabel(item.vertical_org_id)}
           {item.requested_by_name ? ` · ${item.requested_by_name}` : ""}
-          {item.bills.length ? ` · ${item.bills.length} bill${item.bills.length === 1 ? "" : "s"}` : ""}
+          {item.bills.length
+            ? ` · ${item.bills.length} bill${item.bills.length === 1 ? "" : "s"}`
+            : ""}
         </p>
       </div>
-      <Amount
-        cents={item.amount_cents}
-        className="shrink-0 font-heading text-lg tracking-tight"
-      />
     </Link>
+  );
+}
+
+function isImageBill(bill: Bill) {
+  return (
+    !!bill.file_type?.startsWith("image/") ||
+    !!bill.download_url?.match(/\.(png|jpe?g|gif|webp)(\?|$)/i)
   );
 }
 
@@ -567,6 +586,7 @@ function BillCard({
   showParent?: boolean;
 }) {
   const tone = workflowTone(bill.status, needsReview);
+  const image = isImageBill(bill);
 
   return (
     <Link
@@ -574,35 +594,48 @@ function BillCard({
       params={{ billId: bill.id }}
       search={{ tab: "bills", ...placeSearch(place) }}
       className={cn(
-        "relative flex items-center gap-3 overflow-hidden rounded-2xl border py-3.5 pr-4 pl-5 transition-colors hover:brightness-[0.98]",
+        "group relative flex h-full flex-col overflow-hidden rounded-2xl border transition-colors hover:brightness-[0.98]",
         toneSurface[tone],
         bill.status === "CANCELLED" && "opacity-65",
       )}
     >
-      <StatusRail tone={tone} />
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-background/60">
-        <FileText className="size-4 text-muted-foreground" aria-hidden />
+      <StatusRail tone={tone} className="inset-y-auto top-3 left-0 h-10" />
+      <div className="relative aspect-[4/3] bg-background/50">
+        {image && bill.download_url ? (
+          <img
+            src={bill.download_url}
+            alt=""
+            className="size-full object-contain group-hover:brightness-[0.98]"
+          />
+        ) : (
+          <div className="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-background/70 ring-1 ring-border/60">
+              <FileText className="size-5" aria-hidden />
+            </span>
+          </div>
+        )}
+        {bill.version > 1 ? (
+          <span className="absolute top-2.5 right-2.5 rounded-full bg-background/90 px-2 py-0.5 text-[0.65rem] font-medium shadow-sm ring-1 ring-border backdrop-blur-sm">
+            v{bill.version}
+          </span>
+        ) : null}
       </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{bill.file_name}</p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+      <div className="flex min-w-0 flex-col gap-0.5 px-3.5 py-3 pl-5">
+        <div className="flex items-start justify-between gap-2">
+          <p className="min-w-0 truncate font-medium">{bill.file_name}</p>
+          <Amount
+            cents={bill.amount_cents ?? parent.amount_cents}
+            className="shrink-0 font-heading text-base tracking-tight"
+          />
+        </div>
+        <p className="truncate text-xs text-muted-foreground">
           {showParent ? (
-            <>
-              {parent.title}
-              {bill.version > 1 ? ` · v${bill.version}` : ""}
-            </>
+            parent.title
           ) : (
-            <>
-              <span className={toneText[tone]}>{statusLabel(bill.status)}</span>
-              {bill.version > 1 ? ` · v${bill.version}` : ""}
-            </>
+            <span className={toneText[tone]}>{statusLabel(bill.status)}</span>
           )}
         </p>
       </div>
-      <Amount
-        cents={bill.amount_cents ?? parent.amount_cents}
-        className="shrink-0 font-heading text-lg tracking-tight"
-      />
     </Link>
   );
 }

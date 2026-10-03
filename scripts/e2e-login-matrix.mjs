@@ -33,7 +33,7 @@ const VENUE = new Set(["hall", "food", "pr", "design", "sponsor"]);
 
 /** Mirrors `visibleDesks` in src/lib/access.ts */
 function expectedDesks(kind, slug, role) {
-  if (kind === "platform") return ["Hub", "Transport", "Stay", "Finance", "PR"];
+  if (kind === "platform") return ["Hub", "Transport", "Stay", "Finance", "Design"];
   if (kind === "guest") return [];
   const desks = [];
   // Work is members-only.
@@ -43,8 +43,8 @@ function expectedDesks(kind, slug, role) {
   if (slug === "accommodation") desks.push("Stay");
   // Any desk membership opens Finance.
   desks.push("Finance");
-  // PR nav requires pr vertical membership (or platform); venue desks open PR via Hub filters.
-  if (slug === "pr") desks.push("PR");
+  // Design nav requires pr vertical membership (or platform); venue desks open Design via Hub filters.
+  if (slug === "pr") desks.push("Design");
   return desks;
 }
 

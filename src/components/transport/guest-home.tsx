@@ -351,7 +351,7 @@ function GuestStayCard({ stay }: { stay: SelfStatus }) {
             </p>
           ) : (
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Waiting for a bed{windowLabel ? ` · ${windowLabel}` : ""}
+              Waiting for a room{windowLabel ? ` · ${windowLabel}` : ""}
             </p>
           )}
         </div>

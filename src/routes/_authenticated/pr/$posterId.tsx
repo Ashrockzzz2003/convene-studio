@@ -31,6 +31,7 @@ import {
   statusLabel,
   workflowTone,
 } from "@/components/pr/bits";
+import { audienceTypeLabel } from "@/lib/poster/sections";
 import {
   AddReviewersDialog,
   PosterFormDialog,
@@ -125,7 +126,7 @@ function PosterDetailPage() {
             className="inline-flex items-center gap-1.5 hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
-            PR
+            Design
           </Link>
         </nav>
 
@@ -304,6 +305,12 @@ function DetailView({
               </h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 <span>{posterTypeLabel(poster.poster_type)}</span>
+                {poster.poster_type === "ID_CARD" && poster.audience_type ? (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span>{audienceTypeLabel(poster.audience_type)}</span>
+                  </>
+                ) : null}
                 <span aria-hidden>·</span>
                 <PosterPlaceLinks poster={poster} />
                 {!isLatest || poster.version > 1 ? (

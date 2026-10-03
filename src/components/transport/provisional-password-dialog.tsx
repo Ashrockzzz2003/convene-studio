@@ -48,7 +48,7 @@ export function ProvisionalPasswordDialog({
           <DialogDescription>
             {demo
               ? `Demo login — shared password is ${STAFF_DEMO_PASSWORD}. Copy or email it now.`
-              : "Share this one-time password now — it won't be shown again."}
+              : "Share this temporary password now — it won't be shown again."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">

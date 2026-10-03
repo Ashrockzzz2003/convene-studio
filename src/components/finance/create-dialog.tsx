@@ -85,7 +85,7 @@ function CreateForm({
   return (
     <FormDialogBody
       title="New spend"
-      description="Draft a procurement for approval."
+      description="Draft a spend request for approval."
       onSubmit={form.handleSubmit((values) => {
         const amountCents = parseRupees(values.amount);
         if (values.amount.trim() && amountCents == null) {
@@ -124,7 +124,7 @@ function CreateForm({
         <FormAlert
           message={saveErrorMessage(
             create.error,
-            "You don't have permission to create procurements.",
+            "You don't have permission to create spend requests.",
             "Couldn't create the draft.",
           )}
           attempt={attempt}

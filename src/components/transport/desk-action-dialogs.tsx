@@ -131,12 +131,12 @@ function AllotForm({
         </div>
         {(
           [
-            ["driverName", "Driver name"],
-            ["driverContact", "Driver phone"],
-            ["registrationNumber", "Registration"],
-            ["carModel", "Car model"],
+            ["driverName", "Driver name", "e.g. Ravi Kumar"],
+            ["driverContact", "Driver phone", "e.g. +91 98765 43210"],
+            ["registrationNumber", "Registration", "e.g. KL-07-AB-4421"],
+            ["carModel", "Car model", "e.g. Innova Crysta"],
           ] as const
-        ).map(([name, label]) => (
+        ).map(([name, label, placeholder]) => (
           <Controller
             key={name}
             control={form.control}
@@ -144,7 +144,7 @@ function AllotForm({
             render={({ field, fieldState }) => (
               <Field data-invalid={fieldState.invalid || undefined}>
                 <FieldLabel>{label}</FieldLabel>
-                <Input {...field} autoComplete="off" />
+                <Input {...field} autoComplete="off" placeholder={placeholder} />
                 <FieldError errors={[fieldState.error]} />
               </Field>
             )}

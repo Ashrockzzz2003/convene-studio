@@ -33,6 +33,7 @@ import type { User } from "@/lib/auth/types";
 import { useStaffList } from "@/lib/staff/queries";
 import {
   categoryLabel,
+  conferenceRoleLabel,
   deskName,
   groupStaffByOrg,
   matchesStaff,
@@ -41,13 +42,22 @@ import {
   staffCategory,
   type StaffCategory,
 } from "@/lib/staff/sections";
-import type { StaffUser } from "@/lib/staff/types";
+import {
+  CONFERENCE_ROLES,
+  type ConferenceRole,
+  type StaffUser,
+} from "@/lib/staff/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
-  type: z.enum(["college", "student", "other"]).optional().catch(undefined),
+  type: z
+    .enum(["faculty", "student", "industry", "other", "college"])
+    .optional()
+    .catch(undefined)
+    .transform((v) => (v === "college" ? "faculty" : v)),
+  role: z.enum(CONFERENCE_ROLES).optional().catch(undefined),
   org: z.string().optional().catch(undefined),
 });
 
@@ -94,13 +104,15 @@ function StaffDirectory({ user }: { user: User }) {
   );
 
   const typeFilter = search.type as StaffCategory | undefined;
+  const roleFilter = search.role as ConferenceRole | undefined;
   const orgFilter = (search.org as OrgSlug | undefined) || undefined;
 
   const filtered = useMemo(() => {
     let list = people.filter((p) => matchesStaff(p, search.q ?? ""));
     if (typeFilter) list = list.filter((p) => staffCategory(p) === typeFilter);
+    if (roleFilter) list = list.filter((p) => p.conference_role === roleFilter);
     return list;
-  }, [people, search.q, typeFilter]);
+  }, [people, search.q, typeFilter, roleFilter]);
 
   const groups = useMemo(
     () => groupStaffByOrg(filtered, orgFilter ?? null),
@@ -142,7 +154,7 @@ function StaffDirectory({ user }: { user: User }) {
   return (
     <div className="relative min-h-[100dvh]">
       <DeskAtmosphere accent="staff" />
-      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
+      <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
       <nav className="flex items-center gap-1 text-sm text-muted-foreground">
         <Link to="/home" className="inline-flex items-center gap-1.5 hover:text-foreground">
           <ArrowLeft className="size-4" />
@@ -197,8 +209,9 @@ function StaffDirectory({ user }: { user: User }) {
         <FilterRow
           label="Type"
           options={[
-            { id: "college", label: "College Staff" },
+            { id: "faculty", label: "Faculty" },
             { id: "student", label: "Student" },
+            { id: "industry", label: "Industry" },
             { id: "other", label: "Other" },
           ]}
           selected={typeFilter}
@@ -207,6 +220,24 @@ function StaffDirectory({ user }: { user: User }) {
               search: (s) => ({
                 ...s,
                 type: id === typeFilter ? undefined : (id as StaffCategory),
+              }),
+              replace: true,
+            })
+          }
+        />
+
+        <FilterRow
+          label="Role"
+          options={CONFERENCE_ROLES.map((role) => ({
+            id: role,
+            label: conferenceRoleLabel(role),
+          }))}
+          selected={roleFilter}
+          onSelect={(id) =>
+            navigate({
+              search: (s) => ({
+                ...s,
+                role: id === roleFilter ? undefined : (id as ConferenceRole),
               }),
               replace: true,
             })
@@ -232,10 +263,10 @@ function StaffDirectory({ user }: { user: User }) {
       </div>
 
       {isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-16 rounded-2xl" />
-          <Skeleton className="h-16 rounded-2xl" />
-          <Skeleton className="h-16 rounded-2xl" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
         </div>
       ) : error && people.length === 0 ? (
         <Empty className="rounded-3xl border bg-card">
@@ -293,7 +324,7 @@ function StaffDirectory({ user }: { user: User }) {
               >
                 {group.title}
               </SectionLabel>
-              <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {group.members.map((person) => (
                   <PersonCard
                     key={`${group.key}-${person.id}`}
@@ -416,53 +447,59 @@ function PersonCard({
     .join("  ·  ");
   const label = labelForPerson(person, sessionEmail);
 
-  const body = (
-    <>
-      <Initials name={label} tone={person.is_general_admin ? "danger" : "info"} />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <p className="truncate font-medium">{label}</p>
-          <span className="text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-            {categoryLabel(category)}
-          </span>
-          {person.demo_password ? (
-            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[0.65rem] font-medium tracking-wide text-amber-900 uppercase dark:text-amber-200">
-              Demo login
-            </span>
-          ) : null}
-        </div>
-        <p className="truncate text-sm text-muted-foreground">{person.email}</p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground/80">
-          {person.is_general_admin
-            ? memberships
-              ? `General admin · ${memberships}`
-              : "General admin"
-            : memberships || (highlightOrg ? deskName(highlightOrg) : "No org")}
-        </p>
-      </div>
-    </>
-  );
-
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl border bg-card">
-      <div className="flex items-stretch gap-1">
-        <Link
-          to="/staff/$userId"
-          params={{ userId: person.id }}
-          search={orgFilter ? { org: orgFilter } : {}}
-          className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
-        >
-          {body}
-        </Link>
+    <div className="flex h-full flex-col overflow-hidden rounded-2xl border bg-card">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {canWrite ? (
           <button
             type="button"
             onClick={onEdit}
-            className="shrink-0 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+            className="absolute top-2.5 right-2.5 z-10 rounded-full border bg-background/90 px-2.5 py-1 text-[0.65rem] font-medium text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-muted hover:text-foreground"
           >
             Edit
           </button>
         ) : null}
+        <Link
+          to="/staff/$userId"
+          params={{ userId: person.id }}
+          search={orgFilter ? { org: orgFilter } : {}}
+          className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-4 transition-colors hover:bg-muted/40"
+        >
+          <div className="flex items-start gap-3">
+            <Initials name={label} tone={person.is_general_admin ? "danger" : "info"} />
+            <div className="min-w-0 flex-1 pr-10">
+              <p className="truncate font-medium">{label}</p>
+              <p className="truncate text-sm text-muted-foreground">{person.email}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-full border px-2 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+              {categoryLabel(category)}
+            </span>
+            {person.demo_password ? (
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[0.65rem] font-medium tracking-wide text-amber-900 uppercase dark:text-amber-200">
+                Demo login
+              </span>
+            ) : null}
+          </div>
+          {person.affiliation || person.conference_role ? (
+            <p className="truncate text-xs text-muted-foreground/80">
+              {[
+                person.affiliation,
+                person.conference_role ? conferenceRoleLabel(person.conference_role) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : null}
+          <p className="line-clamp-2 text-xs text-muted-foreground/80">
+            {person.is_general_admin
+              ? memberships
+                ? `General admin · ${memberships}`
+                : "General admin"
+              : memberships || (highlightOrg ? deskName(highlightOrg) : "No org")}
+          </p>
+        </Link>
       </div>
       {canWrite && person.demo_password ? (
         <div className="border-t border-amber-500/20 bg-amber-500/5 px-4 py-2.5">

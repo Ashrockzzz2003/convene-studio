@@ -106,7 +106,7 @@ describe("approval path", () => {
       },
     });
     expect(steps.map((s) => [s.label, s.state])).toEqual([
-      ["PR", "skipped"],
+      ["Design", "skipped"],
       ["Finance", "current"],
     ]);
     expect(verticalSkipped(steps)).toBe(true);

@@ -18,6 +18,7 @@ const basePoster = (overrides: Partial<Poster> = {}): Poster => ({
   title: "Entrance banner",
   details: "Teal welcome",
   poster_type: "BANNER",
+  audience_type: null,
   status: "IN_REVIEW",
   venue_name: "Main Hall",
   event_name: null,
@@ -34,6 +35,7 @@ describe("poster sections", () => {
   it("labels statuses and types", () => {
     expect(statusLabel("IN_REVIEW")).toBe("In review");
     expect(posterTypeLabel("DIGITAL_DISPLAY")).toBe("Digital display");
+    expect(posterTypeLabel("ID_CARD")).toBe("ID card");
     expect(workflowTone("APPROVED")).toBe("success");
     expect(workflowTone("IN_REVIEW", true)).toBe("attention");
   });
@@ -186,7 +188,7 @@ describe("poster sections", () => {
       ],
     });
     expect(feed.some((e) => e.body === "Approved" && e.kind === "note")).toBe(true);
-    expect(feed.some((e) => e.body === "PR admin approved")).toBe(false);
+    expect(feed.some((e) => e.body === "Design admin approved")).toBe(false);
     expect(feed.some((e) => e.body === "Approved" && e.kind === "event")).toBe(true);
     expect(feed.some((e) => e.body?.includes("IN_REVIEW"))).toBe(false);
   });

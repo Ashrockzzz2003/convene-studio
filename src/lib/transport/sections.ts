@@ -1,3 +1,4 @@
+import type { ConferenceRole, StaffCategory } from "@/lib/staff/types";
 import {
   type CampusLocation,
   type ChangeIntent,
@@ -36,6 +37,14 @@ export function tripsOf(request: TransportRequest): TripItem[] {
     });
   }
   return items;
+}
+
+/** Card rows: Pickup first, Drop second (stable if a leg is missing). */
+export function byPickupThenDrop(legs: TripItem[]): TripItem[] {
+  return legs.toSorted((a, b) => {
+    const rank = (leg: TransportLeg) => (leg === "pickup" ? 0 : 1);
+    return rank(a.leg) - rank(b.leg);
+  });
 }
 
 export function legNoun(leg: TransportLeg) {
@@ -88,6 +97,20 @@ export function legStatusLabel(status: LegStatus): string {
       return "Cab assigned";
     case "DONE":
       return "Completed";
+    case "CANCELLED":
+      return "Cancelled";
+  }
+}
+
+/** Short chip labels for desk filters. */
+export function legStatusFilterLabel(status: LegStatus): string {
+  switch (status) {
+    case "SCHEDULED":
+      return "Needs cab";
+    case "ALLOTTED":
+      return "Assigned";
+    case "DONE":
+      return "Done";
     case "CANCELLED":
       return "Cancelled";
   }
@@ -257,6 +280,57 @@ export type GuestQueueItem = {
   needsDrop: boolean;
 };
 
+export type GuestQueueFilters = {
+  leg?: TransportLeg;
+  status?: LegStatus;
+  /** Directory category — only matches when API joined a user type. */
+  type?: StaffCategory;
+  role?: ConferenceRole;
+};
+
+/** Whether a guest card matches leg / cab-status / Directory chips. */
+export function guestMatchesFilters(
+  item: GuestQueueItem,
+  filters: GuestQueueFilters,
+): boolean {
+  const { leg, status, type, role } = filters;
+  if (!leg && !status && !type && !role) return true;
+
+  if (type && item.request.type !== type) return false;
+  if (role && item.request.conference_role !== role) return false;
+
+  if (!leg && !status) return true;
+
+  const legs = item.legs.filter((l) => !leg || l.leg === leg);
+  if (status) {
+    if (legs.some((l) => l.trip.status === status)) return true;
+    // “Needs cab” on Drop also covers guests waiting for a drop booking.
+    if (status === "SCHEDULED" && item.needsDrop && (!leg || leg === "drop")) return true;
+    return false;
+  }
+
+  if (leg === "drop" && item.needsDrop) return true;
+  return legs.length > 0;
+}
+
+/** Legs (and needs-drop placeholder) to show under active filters. */
+export function guestLegsForFilters(
+  item: GuestQueueItem,
+  filters: GuestQueueFilters,
+): { legs: TripItem[]; showNeedsDrop: boolean } {
+  const { leg, status } = filters;
+  let legs = item.legs;
+  if (leg) legs = legs.filter((l) => l.leg === leg);
+  if (status) legs = legs.filter((l) => l.trip.status === status);
+
+  const showNeedsDrop =
+    item.needsDrop &&
+    (!leg || leg === "drop") &&
+    (!status || status === "SCHEDULED");
+
+  return { legs, showNeedsDrop };
+}
+
 function guestUrgency(request: TransportRequest, now: number): GuestQueueUrgency {
   const legs = tripsOf(request).map((t) => t.trip);
   if (legs.some((t) => isOverdue(t, now))) return "overdue";
@@ -301,10 +375,8 @@ export function guestQueue(
       if (tab === "upcoming") {
         if (openLegs.length === 0 && !needsDrop) return null;
         // Show open legs; include settled ones so the card tells the full story.
-        const legs = [...openLegs, ...settledLegs].toSorted(
-          (a, b) =>
-            new Date(a.trip.expected_at).getTime() - new Date(b.trip.expected_at).getTime(),
-        );
+        // Always Pickup row then Drop — not by clock time.
+        const legs = byPickupThenDrop([...openLegs, ...settledLegs]);
         return {
           request,
           legs,
@@ -319,10 +391,7 @@ export function guestQueue(
       if (settledLegs.length === 0) return null;
       return {
         request,
-        legs: settledLegs.toSorted(
-          (a, b) =>
-            new Date(b.trip.expected_at).getTime() - new Date(a.trip.expected_at).getTime(),
-        ),
+        legs: byPickupThenDrop(settledLegs),
         sortAt: guestSortAt(request),
         urgency: "settled",
         needsDrop: false,

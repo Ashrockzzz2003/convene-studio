@@ -5,6 +5,7 @@ import type { Tone } from "@/components/desk/kit";
 import { toneBg } from "@/components/desk/kit";
 import type { Attachment, Poster, Reviewer } from "@/lib/poster/types";
 import {
+  audienceTypeLabel,
   findGlobalApproval,
   globalApprovalBanner,
   isGlobalApprovalReason,
@@ -199,7 +200,7 @@ export function ReviewerChips({
       ) : waiting ? (
         <p className="inline-flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-300">
           <Shield className="size-3.5" />
-          Needs PR admin approval
+          Needs Design admin approval
         </p>
       ) : null}
       {poster.reviewers.length === 0 && !waiting && !global ? (
@@ -245,7 +246,7 @@ function ReviewerChip({
       : reviewer.status === "APPROVED" && global
         ? "global"
         : reviewer.kind === "PR_ADMIN"
-          ? "PR"
+          ? "Design"
           : "opt";
 
   return (
@@ -284,6 +285,9 @@ export function PosterMetaLine({
 }) {
   const bits = [
     posterTypeLabel(poster.poster_type),
+    poster.poster_type === "ID_CARD" && poster.audience_type
+      ? audienceTypeLabel(poster.audience_type)
+      : null,
     poster.venue_name || null,
     poster.event_name || null,
     showVersion ? `v${poster.version}` : null,

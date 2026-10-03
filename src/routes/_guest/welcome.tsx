@@ -17,7 +17,7 @@ const DESKS = [
   { label: "Transport", icon: CarFront, tone: "text-brand-blue" },
   { label: "Stay", icon: BedDouble, tone: "text-brand-green" },
   { label: "Finance", icon: Wallet, tone: "text-brand-yellow" },
-  { label: "PR", icon: Megaphone, tone: "text-brand-red" },
+  { label: "Design", icon: Megaphone, tone: "text-brand-red" },
   { label: "Hub", icon: Building2, tone: "text-muted-foreground" },
 ];
 

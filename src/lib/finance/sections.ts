@@ -39,9 +39,9 @@ export function statusLabel(status: WorkflowStatus): string {
   }
 }
 
-const DESK_NAMES: Partial<Record<string, string>> = { pr: "PR" };
+const DESK_NAMES: Partial<Record<string, string>> = { pr: "Design" };
 
-/** "hall" → "Hall", "pr" → "PR". */
+/** "hall" → "Hall", "pr" → "Design". */
 export function deskName(slug: string): string {
   const key = slug.toLowerCase();
   return DESK_NAMES[key] ?? key.charAt(0).toUpperCase() + key.slice(1);

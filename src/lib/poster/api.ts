@@ -26,6 +26,7 @@ export type ListPosterFilters = {
   eventId?: string;
   status?: string;
   posterType?: string;
+  audienceType?: string;
   q?: string;
 };
 
@@ -36,6 +37,7 @@ export async function listPosters(filters: ListPosterFilters = {}, signal?: Abor
   if (filters.eventId) params.event_id = filters.eventId;
   if (filters.status) params.status = filters.status;
   if (filters.posterType) params.poster_type = filters.posterType;
+  if (filters.audienceType) params.audience_type = filters.audienceType;
   if (filters.q?.trim()) params.q = filters.q.trim();
   return apiRequest("/poster", { schema: posterListSchema, params, signal });
 }
@@ -45,11 +47,17 @@ export async function getPoster(id: string, signal?: AbortSignal) {
   return apiRequest(path(id), { schema: posterSchema, signal });
 }
 
+function audienceTypeForDraft(draft: Pick<PosterDraft, "posterType" | "audienceType">) {
+  if (draft.posterType !== "ID_CARD") return null;
+  return draft.audienceType ?? null;
+}
+
 export async function createPoster(draft: PosterDraft) {
   const body = {
     title: draft.title.trim(),
     details: draft.details?.trim() ?? "",
     poster_type: draft.posterType,
+    audience_type: audienceTypeForDraft(draft),
     venue_id: draft.venueId || null,
     event_id: draft.eventId || null,
     assigned_designer: draft.assignedDesigner?.trim() || null,
@@ -64,6 +72,15 @@ export async function updatePoster(id: string, draft: Partial<PosterDraft>) {
   if (draft.title !== undefined) body.title = draft.title.trim();
   if (draft.details !== undefined) body.details = draft.details.trim();
   if (draft.posterType !== undefined) body.poster_type = draft.posterType;
+  if (draft.posterType !== undefined || draft.audienceType !== undefined) {
+    // Clear when not ID_CARD; empty string clears on backends that treat key-present.
+    const posterType = draft.posterType;
+    if (posterType !== undefined && posterType !== "ID_CARD") {
+      body.audience_type = "";
+    } else if (draft.audienceType !== undefined || posterType === "ID_CARD") {
+      body.audience_type = draft.audienceType ?? "";
+    }
+  }
   if (draft.assignedDesigner !== undefined) {
     body.assigned_designer = draft.assignedDesigner?.trim() || null;
   }
@@ -246,6 +263,7 @@ function seedPosters(): Poster[] {
       title: "Main entrance banner",
       details: "Welcome week · teal + slate, venue name large.",
       poster_type: "BANNER",
+      audience_type: null,
       status: "IN_REVIEW",
       venue_name: "Main Hall",
       event_name: null,
@@ -343,6 +361,7 @@ actor_email: "you@example.com",
       title: "Opening night standee",
       details: "Portrait 3×6 · sponsors strip at bottom.",
       poster_type: "STANDEE",
+      audience_type: null,
       status: "DRAFT",
       venue_name: "Main Hall",
       event_name: "Opening night",
@@ -418,9 +437,17 @@ const mock = {
       if (filters.eventId && p.event_id !== filters.eventId) return false;
       if (filters.status && p.status !== filters.status) return false;
       if (filters.posterType && p.poster_type !== filters.posterType) return false;
+      if (filters.audienceType && p.audience_type !== filters.audienceType) return false;
       if (filters.q?.trim()) {
         const q = filters.q.trim().toLowerCase();
-        const hay = [p.title, p.details, p.venue_name, p.event_name, p.poster_type]
+        const hay = [
+          p.title,
+          p.details,
+          p.venue_name,
+          p.event_name,
+          p.poster_type,
+          p.audience_type,
+        ]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
@@ -438,12 +465,14 @@ const mock = {
     title: string;
     details: string;
     poster_type: string;
+    audience_type?: string | null;
     venue_id: string | null;
     event_id: string | null;
     assigned_designer: string | null;
     due_at: string | null;
   }) {
     const id = uuid();
+    const posterType = (body.poster_type as Poster["poster_type"]) || "BANNER";
     const poster: Poster = {
       id,
       version: 1,
@@ -452,7 +481,11 @@ const mock = {
       event_id: body.event_id,
       title: body.title,
       details: body.details,
-      poster_type: (body.poster_type as Poster["poster_type"]) || "BANNER",
+      poster_type: posterType,
+      audience_type:
+        posterType === "ID_CARD"
+          ? ((body.audience_type as Poster["audience_type"]) ?? null)
+          : null,
       status: "DRAFT",
       venue_name: body.venue_id ? "Main Hall" : "",
       event_name: body.event_id ? "Linked event" : null,
@@ -500,13 +533,24 @@ actor_email: "you@example.com",
     const eventId = links
       ? ((body.event_id as string | null) ?? null)
       : poster.event_id;
+    const nextType =
+      typeof body.poster_type === "string"
+        ? (body.poster_type as Poster["poster_type"])
+        : poster.poster_type;
+    let nextAudience = poster.audience_type;
+    if (body.audience_type !== undefined) {
+      const raw = body.audience_type;
+      nextAudience =
+        raw === null || raw === ""
+          ? null
+          : (raw as Poster["audience_type"]);
+    }
+    if (nextType !== "ID_CARD") nextAudience = null;
     const next = bump(poster, {
       title: typeof body.title === "string" ? body.title : poster.title,
       details: typeof body.details === "string" ? body.details : poster.details,
-      poster_type:
-        typeof body.poster_type === "string"
-          ? (body.poster_type as Poster["poster_type"])
-          : poster.poster_type,
+      poster_type: nextType,
+      audience_type: nextAudience,
       assigned_designer:
         body.assigned_designer === undefined
           ? poster.assigned_designer

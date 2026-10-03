@@ -8,12 +8,14 @@ import {
 } from "@/lib/access";
 import {
   categoryLabel,
+  conferenceRoleLabel,
   groupStaffByOrg,
   inferStaffCategory,
   matchesStaff,
   staffCategory,
 } from "@/lib/staff/sections";
 import {
+  normalizeConferenceRole,
   normalizeStaffCategory,
   staffUserSchema,
   toApiStaffType,
@@ -43,6 +45,8 @@ const member = (slug: keyof typeof ORG_IDS, role: "admin" | "member") => ({
 const staff = (partial: Partial<StaffUser> & Pick<StaffUser, "id" | "name" | "email">): StaffUser => ({
   phone: null,
   type: "other",
+  conference_role: null,
+  affiliation: null,
   state: "active",
   is_general_admin: false,
   demo_password: false,
@@ -85,28 +89,57 @@ describe("staff access", () => {
 describe("staff sections", () => {
   it("infers category from email", () => {
     expect(inferStaffCategory("a@student.amrita.edu")).toBe("student");
-    expect(inferStaffCategory("meera@amrita.edu")).toBe("college");
+    expect(inferStaffCategory("meera@amrita.edu")).toBe("faculty");
     expect(inferStaffCategory("x@vendor.example")).toBe("other");
-    expect(categoryLabel("college")).toBe("College Staff");
+    expect(categoryLabel("faculty")).toBe("Faculty");
+    expect(categoryLabel("industry")).toBe("Industry");
   });
 
   it("prefers stored category over email inference", () => {
-    expect(staffCategory({ email: "a@student.amrita.edu", type: "college" })).toBe("college");
+    expect(staffCategory({ email: "a@student.amrita.edu", type: "faculty" })).toBe("faculty");
     expect(staffCategory({ email: "a@student.amrita.edu" })).toBe("student");
   });
 
   it("maps API type wire values", () => {
-    expect(normalizeStaffCategory("COLLEGE")).toBe("college");
+    expect(normalizeStaffCategory("COLLEGE")).toBe("faculty");
+    expect(normalizeStaffCategory("FACULTY")).toBe("faculty");
     expect(normalizeStaffCategory("STUDENT")).toBe("student");
+    expect(normalizeStaffCategory("INDUSTRY")).toBe("industry");
     expect(normalizeStaffCategory("OTHER")).toBe("other");
-    expect(toApiStaffType("college")).toBe("COLLEGE");
-    expect(staffUserSchema.parse({
-      id: "1",
-      name: "Ada",
-      email: "ada@example.com",
-      type: "STUDENT",
-      orgs: [],
-    }).type).toBe("student");
+    expect(toApiStaffType("faculty")).toBe("FACULTY");
+    expect(toApiStaffType("industry")).toBe("INDUSTRY");
+    expect(
+      staffUserSchema.parse({
+        id: "1",
+        name: "Ada",
+        email: "ada@example.com",
+        type: "STUDENT",
+        orgs: [],
+      }).type,
+    ).toBe("student");
+    expect(
+      staffUserSchema.parse({
+        id: "2",
+        name: "Bob",
+        email: "bob@example.com",
+        type: "COLLEGE",
+        conference_role: "PROGRAM_CHAIR",
+        affiliation: "  Amrita  ",
+        orgs: [],
+      }),
+    ).toMatchObject({
+      type: "faculty",
+      conference_role: "PROGRAM_CHAIR",
+      affiliation: "Amrita",
+    });
+  });
+
+  it("normalizes conference roles", () => {
+    expect(normalizeConferenceRole("program_chair")).toBe("PROGRAM_CHAIR");
+    expect(normalizeConferenceRole("PAPER_AUTHOR")).toBe("PAPER_AUTHOR");
+    expect(normalizeConferenceRole("")).toBeNull();
+    expect(normalizeConferenceRole("NOT_A_ROLE")).toBeNull();
+    expect(conferenceRoleLabel("PROGRAM_CHAIR")).toBe("Program chair");
   });
 
   it("groups general admins and orgs", () => {

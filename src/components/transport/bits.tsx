@@ -65,6 +65,59 @@ function offCampusLabel(trip: TripLeg) {
   return trip.location === "GOOGLE_MAPS_URL" ? "Map pin" : locationLabel(trip.location);
 }
 
+function isMapsPin(place: LegLocation | CampusLocation) {
+  return place === "GOOGLE_MAPS_URL";
+}
+
+/** Official Google Maps pin (Wikimedia Commons, 2026 icon). */
+export function GoogleMapsGlyph({ className }: { className?: string }) {
+  return (
+    <img
+      src="/brand/google-maps.png"
+      alt=""
+      width={20}
+      height={20}
+      decoding="async"
+      className={cn("size-3.5 object-contain", className)}
+      aria-hidden
+    />
+  );
+}
+
+/**
+ * Opens the pin URL. Rendered as a button so it works inside queue card <Link>s.
+ */
+export function GoogleMapsLink({
+  href,
+  compact = false,
+  className,
+}: {
+  href: string;
+  compact?: boolean;
+  className?: string;
+}) {
+  const label = compact ? "Google Maps" : "Open in Google Maps";
+  return (
+    <button
+      type="button"
+      aria-label="Open in Google Maps"
+      title="Open in Google Maps"
+      className={cn(
+        "inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm text-left font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300",
+        className,
+      )}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.open(href, "_blank", "noopener,noreferrer");
+      }}
+    >
+      <GoogleMapsGlyph className="size-3.5 shrink-0" />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
 function endpoints(trip: TripLeg, leg: TransportLeg) {
   const off = { place: trip.location, label: offCampusLabel(trip), href: trip.maps_url };
   const campus = {
@@ -73,6 +126,28 @@ function endpoints(trip: TripLeg, leg: TransportLeg) {
     href: null as string | null | undefined,
   };
   return leg === "pickup" ? [off, campus] : [campus, off];
+}
+
+function RouteEndpoint({
+  point,
+  compact,
+}: {
+  point: {
+    place: LegLocation | CampusLocation;
+    label: string;
+    href?: string | null;
+  };
+  compact?: boolean;
+}) {
+  if (isMapsPin(point.place) && point.href) {
+    return <GoogleMapsLink href={point.href} compact={compact} />;
+  }
+  return (
+    <>
+      <PlaceIcon location={point.place} className="size-3.5 shrink-0 opacity-70" />
+      <span className="truncate">{point.label}</span>
+    </>
+  );
 }
 
 /** Icon-led "from → to" on one line, for list rows. */
@@ -88,11 +163,9 @@ export function RouteInline({
   const [from, to] = endpoints(trip, leg);
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
-      <PlaceIcon location={from!.place} className="size-3.5 shrink-0 opacity-70" />
-      <span className="truncate">{from!.label}</span>
+      <RouteEndpoint point={from!} compact />
       <span aria-hidden className="h-px w-3 shrink-0 bg-current opacity-40" />
-      <PlaceIcon location={to!.place} className="size-3.5 shrink-0 opacity-70" />
-      <span className="truncate">{to!.label}</span>
+      <RouteEndpoint point={to!} compact />
     </span>
   );
 }
@@ -101,36 +174,34 @@ export function RouteInline({
 export function Journey({ trip, leg }: { trip: TripLeg; leg: TransportLeg }) {
   const [from, to] = endpoints(trip, leg);
   const node = (point: typeof from) => {
-    const content = (
-      <>
+    if (isMapsPin(point!.place) && point!.href) {
+      return (
+        <div className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+          <span className="flex size-10 items-center justify-center rounded-2xl bg-muted">
+            <GoogleMapsGlyph className="size-5" />
+          </span>
+          <GoogleMapsLink href={point!.href} className="text-xs" />
+        </div>
+      );
+    }
+    return (
+      <div className="flex min-w-0 flex-col items-center gap-1.5">
         <span className="flex size-10 items-center justify-center rounded-2xl bg-muted">
           <PlaceIcon location={point!.place} className="size-5 text-foreground/80" />
         </span>
         <span className="max-w-full truncate text-xs text-muted-foreground">{point!.label}</span>
-      </>
-    );
-    return point!.href ? (
-      <a
-        href={point!.href}
-        target="_blank"
-        rel="noreferrer"
-        className="flex min-w-0 flex-col items-center gap-1.5 hover:text-foreground"
-      >
-        {content}
-      </a>
-    ) : (
-      <div className="flex min-w-0 flex-col items-center gap-1.5">{content}</div>
+      </div>
     );
   };
   return (
     <div className="flex items-start gap-2">
-      <div className="w-24 shrink-0">{node(from)}</div>
+      <div className="w-28 shrink-0">{node(from)}</div>
       <div className="relative mt-5 flex flex-1 items-center">
         <span aria-hidden className="h-px flex-1 border-t border-dashed border-muted-foreground/40" />
         <CarFront className="mx-1.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span aria-hidden className="h-px flex-1 border-t border-dashed border-muted-foreground/40" />
       </div>
-      <div className="w-24 shrink-0">{node(to)}</div>
+      <div className="w-28 shrink-0">{node(to)}</div>
     </div>
   );
 }

@@ -8,9 +8,9 @@ import { useOnline } from "@/lib/use-online";
 
 const DESKS = [
   { name: "Transport", detail: "Cab requests, pickups and drops", color: "bg-brand-blue" },
-  { name: "Stay", detail: "Hostel pools, rooms and beds", color: "bg-brand-green" },
-  { name: "Finance", detail: "Procurements, bills and approvals", color: "bg-brand-yellow" },
-  { name: "PR", detail: "Posters and their review", color: "bg-brand-red" },
+  { name: "Stay", detail: "Hostel pools and rooms", color: "bg-brand-green" },
+  { name: "Finance", detail: "Spend, bills and approvals", color: "bg-brand-yellow" },
+  { name: "Design", detail: "Posters and their review", color: "bg-brand-red" },
   { name: "Hub", detail: "Venues, and the way into everything else", color: "bg-muted-foreground" },
 ];
 

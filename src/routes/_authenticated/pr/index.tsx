@@ -38,18 +38,28 @@ import { eventKeys } from "@/lib/events/queries";
 import { placeSearch } from "@/lib/hub-nav";
 import { usePosters } from "@/lib/poster/queries";
 import {
+  audienceTypeLabel,
   deskStats,
   groupPostersByStatus,
   matchesPoster,
   needsPrAdmin,
+  posterTypeLabel,
 } from "@/lib/poster/sections";
-import type { Poster } from "@/lib/poster/types";
+import {
+  AUDIENCE_TYPES,
+  type AudienceType,
+  type Poster,
+  POSTER_TYPES,
+  type PosterType,
+} from "@/lib/poster/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { venueDetailQuery } from "@/lib/venues/queries";
 import { cn } from "cn";
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
+  type: z.enum(POSTER_TYPES).optional().catch(undefined),
+  audience: z.enum(AUDIENCE_TYPES).optional().catch(undefined),
   venueId: z.string().optional().catch(undefined),
   eventId: z.string().optional().catch(undefined),
 });
@@ -63,7 +73,7 @@ export const Route = createFileRoute("/_authenticated/pr/")({
 });
 
 function PrHomePage() {
-  useDocumentTitle("PR");
+  useDocumentTitle("Design");
   const user = useSession();
   return user ? <PrHome user={user} /> : null;
 }
@@ -73,9 +83,16 @@ function PrHome({ user }: { user: User }) {
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
   const canWrite = canPosterWrite(user);
-  const filters = search.eventId
-    ? { eventId: search.eventId, q: search.q }
-    : { venueId: search.venueId, q: search.q };
+  const typeFilter = search.type as PosterType | undefined;
+  const audienceFilter = search.audience as AudienceType | undefined;
+  const filters = {
+    ...(search.eventId
+      ? { eventId: search.eventId }
+      : { venueId: search.venueId }),
+    q: search.q,
+    posterType: typeFilter,
+    audienceType: audienceFilter,
+  };
   const postersQuery = usePosters(filters);
   const venueQuery = useQuery({
     ...venueDetailQuery(search.venueId ?? ""),
@@ -104,6 +121,7 @@ function PrHome({ user }: { user: User }) {
   );
 
   const posters = postersQuery.data ?? [];
+  // API already applies poster_type / audience_type / q; keep a local pass for soft matching.
   const filtered = useMemo(
     () => posters.filter((p) => matchesPoster(p, search.q ?? "")),
     [posters, search.q],
@@ -114,7 +132,7 @@ function PrHome({ user }: { user: User }) {
   return (
     <div className="relative min-h-[100dvh]">
       <DeskAtmosphere accent="pr" />
-      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8 pb-28 sm:px-6 lg:py-10">
+      <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 pb-28 sm:px-6 lg:py-10">
         <header className="flex flex-col gap-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -126,9 +144,9 @@ function PrHome({ user }: { user: User }) {
               <DeskEyebrow accent="pr" earlyAccess>
                 Desk
               </DeskEyebrow>
-              <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">PR</h1>
+              <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Design</h1>
               <p className="mt-1 max-w-md text-sm text-pretty text-muted-foreground">
-                Artwork under review — posters, banners, and standees waiting on a PR admin.
+                Artwork under review — banners, ID cards, and standees waiting on a Design admin.
               </p>
             </div>
             <Button
@@ -174,33 +192,79 @@ function PrHome({ user }: { user: User }) {
           ) : null}
         </header>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <SearchField
-            label="Search posters"
-            value={query}
-            onChange={(value) => {
-              setQuery(value);
-              writeQuery(value);
-            }}
-            placeholder="Search title, venue, type"
-            className="flex-1"
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <SearchField
+              label="Search posters"
+              value={query}
+              onChange={(value) => {
+                setQuery(value);
+                writeQuery(value);
+              }}
+              placeholder="Search title, venue, type"
+              className="flex-1"
+            />
+            {canWrite ? (
+              <Button
+                type="button"
+                className="rounded-full"
+                onClick={() => setCreating(true)}
+              >
+                <Plus data-icon="inline-start" />
+                New poster
+              </Button>
+            ) : null}
+          </div>
+
+          <FilterRow
+            label="Type"
+            options={POSTER_TYPES.map((type) => ({
+              id: type,
+              label: posterTypeLabel(type),
+            }))}
+            selected={typeFilter}
+            onSelect={(id) =>
+              navigate({
+                search: (s) => {
+                  const nextType = id === typeFilter ? undefined : (id as PosterType);
+                  return {
+                    ...s,
+                    type: nextType,
+                    audience: nextType === "ID_CARD" ? s.audience : undefined,
+                  };
+                },
+                replace: true,
+              })
+            }
           />
-          {canWrite ? (
-            <Button
-              type="button"
-              className="rounded-full"
-              onClick={() => setCreating(true)}
-            >
-              <Plus data-icon="inline-start" />
-              New poster
-            </Button>
+
+          {typeFilter === "ID_CARD" || audienceFilter ? (
+            <FilterRow
+              label="Category"
+              options={AUDIENCE_TYPES.map((type) => ({
+                id: type,
+                label: audienceTypeLabel(type),
+              }))}
+              selected={audienceFilter}
+              onSelect={(id) =>
+                navigate({
+                  search: (s) => ({
+                    ...s,
+                    type: "ID_CARD",
+                    audience: id === audienceFilter ? undefined : (id as AudienceType),
+                  }),
+                  replace: true,
+                })
+              }
+            />
           ) : null}
         </div>
 
         {postersQuery.isPending ? (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-24 rounded-3xl" />
-            <Skeleton className="h-24 rounded-3xl" />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Skeleton className="h-56 rounded-3xl" />
+            <Skeleton className="h-56 rounded-3xl" />
+            <Skeleton className="h-56 rounded-3xl sm:col-span-2 lg:col-span-1" />
           </div>
         ) : postersQuery.error ? (
           <Empty className="rounded-3xl border bg-card/80 backdrop-blur">
@@ -212,7 +276,7 @@ function PrHome({ user }: { user: User }) {
                 {postersQuery.error instanceof ApiError &&
                 postersQuery.error.failure === "forbidden"
                   ? "No access"
-                  : "Couldn't load PR"}
+                  : "Couldn't load Design"}
               </EmptyTitle>
               <EmptyDescription>
                 {postersQuery.error instanceof ApiError
@@ -265,9 +329,9 @@ function PrHome({ user }: { user: User }) {
                     {group.label}
                   </span>
                 </SectionLabel>
-                <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {group.items.map((poster) => (
-                    <PosterRow
+                    <PosterCard
                       key={poster.id}
                       poster={poster}
                       needsReview={
@@ -297,7 +361,7 @@ function PrHome({ user }: { user: User }) {
   );
 }
 
-function PosterRow({
+function PosterCard({
   poster,
   needsReview,
   place,
@@ -307,26 +371,69 @@ function PosterRow({
   place: { venueId?: string; eventId?: string };
 }) {
   const waitingAdmin = needsPrAdmin(poster) && poster.status === "IN_REVIEW";
+  const tone = workflowTone(poster.status, needsReview);
   return (
     <Link
       to="/pr/$posterId"
       params={{ posterId: poster.id }}
       search={placeSearch(place)}
       className={cn(
-        "relative flex items-center gap-3 overflow-hidden rounded-3xl border bg-card/90 py-3 pr-4 pl-5 backdrop-blur transition-colors hover:bg-muted/40",
+        "group relative flex flex-col overflow-hidden rounded-3xl border bg-card/90 backdrop-blur transition-colors hover:bg-muted/30",
         needsReview && "border-amber-500/40 bg-amber-500/[0.04]",
       )}
     >
-      <StatusRail tone={workflowTone(poster.status, needsReview)} />
-      <ArtworkThumb poster={poster} />
-      <div className="min-w-0 flex-1">
+      <StatusRail tone={tone} className="inset-y-auto top-3 left-0 h-10" />
+      <div className="relative aspect-[4/3] bg-muted/40">
+        <ArtworkThumb
+          poster={poster}
+          className="size-full rounded-none object-cover ring-0 group-hover:brightness-[0.98]"
+        />
+        <span className="absolute top-2.5 right-2.5 rounded-full bg-background/90 px-2 py-0.5 text-[0.65rem] font-medium shadow-sm ring-1 ring-border backdrop-blur-sm">
+          {statusLabel(poster.status)}
+        </span>
+      </div>
+      <div className="flex min-w-0 flex-col gap-0.5 px-3.5 py-3 pl-5">
         <p className="truncate font-medium text-balance">{poster.title}</p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+        <p className="truncate text-xs text-muted-foreground">
           <PosterMetaLine poster={poster} />
-          {waitingAdmin ? " · needs PR admin" : ""}
+          {waitingAdmin ? " · needs Design admin" : ""}
         </p>
       </div>
-      <span className="shrink-0 text-xs text-muted-foreground">{statusLabel(poster.status)}</span>
     </Link>
+  );
+}
+
+function FilterRow({
+  label,
+  options,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  options: Array<{ id: string; label: string }>;
+  selected?: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      <span className="mr-1 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+        {label}
+      </span>
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          onClick={() => onSelect(option.id)}
+          className={cn(
+            "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+            selected === option.id
+              ? "border-foreground bg-foreground text-background"
+              : "hover:bg-muted",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
   );
 }

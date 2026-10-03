@@ -5,6 +5,7 @@ import {
   isGlobalApprovalReason,
 } from "@/lib/approval-labels";
 import type {
+  AudienceType,
   Comment,
   Poster,
   PosterType,
@@ -12,6 +13,8 @@ import type {
   TimelineEvent,
   WorkflowStatus,
 } from "@/lib/poster/types";
+import { conferenceRoleLabel } from "@/lib/staff/sections";
+import type { ConferenceRole } from "@/lib/staff/types";
 
 export { findGlobalApproval, globalApprovalBanner, isGlobalApprovalReason };
 
@@ -71,6 +74,23 @@ export function posterTypeLabel(type: PosterType): string {
       return "Badge";
     case "SIGNAGE":
       return "Signage";
+    case "ID_CARD":
+      return "ID card";
+  }
+}
+
+export function audienceTypeLabel(type: AudienceType): string {
+  switch (type) {
+    case "STUDENT":
+      return "Student";
+    case "FACULTY":
+      return "Faculty";
+    case "INDUSTRY":
+      return "Industry";
+    case "OTHER":
+      return "Other";
+    default:
+      return conferenceRoleLabel(type as ConferenceRole);
   }
 }
 
@@ -93,6 +113,7 @@ export function matchesPoster(poster: Poster, query: string): boolean {
     poster.venue_name,
     poster.event_name,
     posterTypeLabel(poster.poster_type),
+    poster.audience_type ? audienceTypeLabel(poster.audience_type) : null,
     statusLabel(poster.status),
     poster.assigned_designer,
   ]
@@ -182,8 +203,8 @@ function statusChangeBody(event: TimelineEvent): string {
 function reviewRecordedBody(detail?: string | null): string {
   const d = (detail ?? "").toUpperCase();
   if (d.includes("GLOBAL") && d.includes("APPROVED")) return "Global approval";
-  if (d.includes("MANDATORY") && d.includes("REJECTED")) return "PR admin rejected";
-  if (d.includes("MANDATORY") && d.includes("APPROVED")) return "PR admin approved";
+  if (d.includes("MANDATORY") && d.includes("REJECTED")) return "Design admin rejected";
+  if (d.includes("MANDATORY") && d.includes("APPROVED")) return "Design admin approved";
   if (d.includes("OPTIONAL") && d.includes("REJECTED")) return "Optional reviewer rejected";
   if (d.includes("OPTIONAL") && d.includes("APPROVED")) return "Optional reviewer approved";
   return "Review recorded";
@@ -224,7 +245,7 @@ export function buildActivityFeed(item: {
       continue;
     }
     decidedAt.push(new Date(reviewer.decided_at).getTime());
-    const kindLabel = reviewer.kind === "PR_ADMIN" ? "PR admin" : "Optional";
+    const kindLabel = reviewer.kind === "PR_ADMIN" ? "Design admin" : "Optional";
     const global =
       isGlobalApprovalReason(reviewer.reason) ||
       (caseGlobal && reviewer.status === "APPROVED");

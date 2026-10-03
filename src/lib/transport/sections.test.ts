@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   awaitingDrop,
   changeChipLabel,
+  guestLegsForFilters,
+  guestMatchesFilters,
   guestQueue,
   routeLabel,
   sectionQueue,
@@ -16,6 +18,8 @@ const base = (overrides: Partial<TransportRequest> = {}): TransportRequest => ({
   derived_status: "OPEN",
   guest_name: "Guest",
   guest_email: "g@example.com",
+  type: null,
+  conference_role: null,
   notes: null,
   pickup: null,
   drop: null,
@@ -163,7 +167,7 @@ describe("transport sections", () => {
 
     const history = guestQueue(requests, "", "history", now);
     expect(history.map((g) => g.request.id)).toEqual(["hist"]);
-    expect(history[0]?.legs.map((l) => l.key)).toEqual(["hist-drop", "hist-pickup"]);
+    expect(history[0]?.legs.map((l) => l.key)).toEqual(["hist-pickup", "hist-drop"]);
   });
 
   it("filters guest queue by name", () => {
@@ -172,5 +176,72 @@ describe("transport sections", () => {
       base({ id: "b", guest_name: "Rohan", pickup: leg("ALLOTTED", "t") }),
     ];
     expect(guestQueue(requests, "ana", "upcoming").map((g) => g.request.id)).toEqual(["a"]);
+  });
+
+  it("filters guest cards by leg and cab status", () => {
+    const now = new Date("2026-09-27T12:00:00Z").getTime();
+    const requests = [
+      base({
+        id: "both",
+        pickup: leg("ALLOTTED", "2026-09-27T14:00:00Z"),
+        drop: leg("SCHEDULED", "2026-09-28T18:00:00Z"),
+      }),
+      base({
+        id: "nodrop",
+        derived_status: "COMPLETED",
+        pickup: leg("DONE", "2026-09-26T10:00:00Z"),
+      }),
+    ];
+    const upcoming = guestQueue(requests, "", "upcoming", now);
+    const both = upcoming.find((g) => g.request.id === "both")!;
+    const nodrop = upcoming.find((g) => g.request.id === "nodrop")!;
+
+    expect(guestMatchesFilters(both, { leg: "pickup" })).toBe(true);
+    expect(guestMatchesFilters(both, { status: "SCHEDULED" })).toBe(true);
+    expect(guestMatchesFilters(both, { leg: "pickup", status: "SCHEDULED" })).toBe(false);
+    expect(guestMatchesFilters(nodrop, { leg: "drop" })).toBe(true);
+    expect(guestMatchesFilters(nodrop, { status: "SCHEDULED" })).toBe(true);
+
+    const dropOnly = guestLegsForFilters(both, { leg: "drop" });
+    expect(dropOnly.legs.map((l) => l.leg)).toEqual(["drop"]);
+    expect(dropOnly.showNeedsDrop).toBe(false);
+  });
+
+  it("filters guest cards by Directory type and role", () => {
+    const now = new Date("2026-09-27T12:00:00Z").getTime();
+    const requests = [
+      base({
+        id: "chair",
+        type: "faculty",
+        conference_role: "PROGRAM_CHAIR",
+        pickup: leg("SCHEDULED", "2026-09-27T14:00:00Z"),
+      }),
+      base({
+        id: "student",
+        type: "student",
+        conference_role: "PAPER_AUTHOR",
+        pickup: leg("SCHEDULED", "2026-09-27T15:00:00Z"),
+      }),
+      base({
+        id: "orphan",
+        type: null,
+        conference_role: null,
+        pickup: leg("SCHEDULED", "2026-09-27T16:00:00Z"),
+      }),
+    ];
+    const upcoming = guestQueue(requests, "", "upcoming", now);
+    expect(
+      upcoming
+        .filter((g) => guestMatchesFilters(g, { type: "faculty" }))
+        .map((g) => g.request.id),
+    ).toEqual(["chair"]);
+    expect(
+      upcoming
+        .filter((g) => guestMatchesFilters(g, { role: "PAPER_AUTHOR" }))
+        .map((g) => g.request.id),
+    ).toEqual(["student"]);
+    expect(guestMatchesFilters(upcoming.find((g) => g.request.id === "orphan")!, { type: "other" })).toBe(
+      false,
+    );
   });
 });

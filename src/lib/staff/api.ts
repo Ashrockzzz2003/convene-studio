@@ -11,6 +11,7 @@ import {
   type StaffUser,
   staffListSchema,
   staffUserSchema,
+  toApiConferenceRole,
   toApiStaffType,
 } from "@/lib/staff/types";
 
@@ -60,12 +61,19 @@ export async function deleteStaff(id: string): Promise<void> {
   });
 }
 
+function profileFields(draft: Pick<StaffCreateDraft, "conferenceRole" | "affiliation">) {
+  const conference_role = toApiConferenceRole(draft.conferenceRole ?? null);
+  const affiliation = draft.affiliation?.trim() || null;
+  return { conference_role, affiliation };
+}
+
 async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
   const name = draft.name.trim();
   const email = draft.email.trim().toLowerCase();
   const phone = draft.phone?.trim() || null;
   const memberships = uniqueMemberships(draft.memberships);
   const type = toApiStaffType(draft.type ?? "other");
+  const profile = profileFields(draft);
 
   const demoPassword = !!draft.demoPassword;
 
@@ -77,6 +85,7 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
         email,
         phone,
         type,
+        ...profile,
         org_ids: null,
         org_role: null,
         is_general_admin: true,
@@ -107,6 +116,7 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
         email,
         phone,
         type,
+        ...profile,
         org_ids: orgIds,
         org_role: role,
         is_general_admin: !!draft.isGeneralAdmin && first,
@@ -144,12 +154,17 @@ async function updateLive(id: string, draft: StaffUpdateDraft): Promise<StaffUse
     .filter((id): id is string => !!id);
 
   const type = draft.type ? toApiStaffType(draft.type) : undefined;
+  // Empty string clears conference_role / affiliation when the key is present.
+  const conference_role = toApiConferenceRole(draft.conferenceRole ?? null) ?? "";
+  const affiliation = draft.affiliation?.trim() || "";
   await apiRequest(`/staff/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: {
       name,
       phone,
       type,
+      conference_role,
+      affiliation,
       add_org_ids: null,
       remove_org_ids: removeOrgIds.length ? removeOrgIds : null,
     },
@@ -169,6 +184,8 @@ async function updateLive(id: string, draft: StaffUpdateDraft): Promise<StaffUse
         email: current.email,
         phone,
         type,
+        conference_role: conference_role || null,
+        affiliation: affiliation || null,
         org_ids: group.map((m) => m.orgId),
         org_role: role,
         is_general_admin: false,
@@ -196,7 +213,7 @@ function groupByRole(list: StaffMembershipDraft[]): Array<[StaffRole, StaffMembe
   return [...map.entries()];
 }
 
-const MOCK_KEY = "convene.mock-staff.v2";
+const MOCK_KEY = "convene.mock-staff.v4";
 
 function now() {
   return new Date().toISOString();
@@ -218,7 +235,9 @@ const mock = {
         name: "Hall Admin",
         email: "hall.admin@example.com",
         phone: null,
-        type: "college",
+        type: "faculty",
+        conference_role: "LOCAL_ORGANIZING_COMMITTEE",
+        affiliation: "Amrita Vishwa Vidyapeetham",
         state: "active",
         is_general_admin: false,
         demo_password: false,
@@ -231,7 +250,9 @@ const mock = {
         name: "Finance Admin",
         email: "finance.admin@example.com",
         phone: null,
-        type: "college",
+        type: "faculty",
+        conference_role: null,
+        affiliation: "Amrita Vishwa Vidyapeetham",
         state: "active",
         is_general_admin: false,
         demo_password: false,
@@ -245,9 +266,56 @@ const mock = {
         email: "admin@gmail.com",
         phone: null,
         type: "other",
+        conference_role: null,
+        affiliation: null,
         state: "active",
         is_general_admin: true,
         demo_password: false,
+        orgs: [],
+        created_at: now(),
+        updated_at: now(),
+      },
+      {
+        id: "mock-guest-alice",
+        name: "Alice Guest",
+        email: "alice.guest@example.com",
+        phone: null,
+        type: "student",
+        conference_role: "PAPER_AUTHOR",
+        affiliation: "Amrita Vishwa Vidyapeetham",
+        state: "active",
+        is_general_admin: false,
+        demo_password: true,
+        orgs: [],
+        created_at: now(),
+        updated_at: now(),
+      },
+      {
+        id: "mock-guest-bob",
+        name: "Bob Guest",
+        email: "bob.guest@example.com",
+        phone: null,
+        type: "faculty",
+        conference_role: null,
+        affiliation: "IIT Madras",
+        state: "active",
+        is_general_admin: false,
+        demo_password: true,
+        orgs: [],
+        created_at: now(),
+        updated_at: now(),
+      },
+      {
+        id: "mock-guest-cara",
+        name: "Cara Guest",
+        email: "cara.guest@example.com",
+        phone: null,
+        type: "industry",
+        conference_role: "KEYNOTE_SPEAKER",
+        affiliation: "ACM India",
+        state: "active",
+        is_general_admin: false,
+        demo_password: true,
         orgs: [],
         created_at: now(),
         updated_at: now(),
@@ -296,6 +364,8 @@ const mock = {
       email,
       phone: draft.phone?.trim() || null,
       type: draft.type ?? "other",
+      conference_role: draft.conferenceRole ?? null,
+      affiliation: draft.affiliation?.trim() || null,
       state: "active",
       is_general_admin: !!draft.isGeneralAdmin,
       demo_password: demoPassword,
@@ -323,6 +393,14 @@ const mock = {
       name: draft.name.trim(),
       phone: draft.phone?.trim() || null,
       type: draft.type ?? users[index]!.type,
+      conference_role:
+        draft.conferenceRole !== undefined
+          ? (draft.conferenceRole ?? null)
+          : users[index]!.conference_role,
+      affiliation:
+        draft.affiliation !== undefined
+          ? draft.affiliation?.trim() || null
+          : users[index]!.affiliation,
       orgs: draft.memberships.map((m) => ({
         org_id: m.orgId,
         org_slug: m.orgSlug as OrgSlug,

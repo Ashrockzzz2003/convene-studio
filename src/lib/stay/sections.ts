@@ -15,7 +15,7 @@ export function poolStatusLabel(status: PoolStatus) {
     case "FILLING_FAST":
       return "Filling fast";
     default:
-      return "Open beds";
+      return "Open";
   }
 }
 

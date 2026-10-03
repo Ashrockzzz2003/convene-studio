@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONFERENCE_ROLES, STAFF_TYPES } from "@/lib/staff/types";
 
 /** Mirrors backend `internal/models/poster` + Android poster handoff. */
 
@@ -20,8 +21,25 @@ export const POSTER_TYPES = [
   "SOCIAL",
   "BADGE",
   "SIGNAGE",
+  "ID_CARD",
 ] as const;
 export type PosterType = (typeof POSTER_TYPES)[number];
+
+/**
+ * ID-card only (`audience_type`). Required when poster_type=ID_CARD; else null.
+ * Flat merge of fee buckets + conference roles (same catalog as Staff Type/Role).
+ */
+export const AUDIENCE_TYPES = [...STAFF_TYPES, ...CONFERENCE_ROLES] as const;
+export type AudienceType = (typeof AUDIENCE_TYPES)[number];
+
+const AUDIENCE_TYPE_SET = new Set<string>(AUDIENCE_TYPES);
+
+export function normalizeAudienceType(value?: string | null): AudienceType | null {
+  const key = (value ?? "").trim().toUpperCase();
+  if (!key) return null;
+  if (key === "COLLEGE") return "FACULTY";
+  return AUDIENCE_TYPE_SET.has(key) ? (key as AudienceType) : null;
+}
 
 export const ATTACHMENT_KINDS = ["IMAGE", "PDF", "VECTOR"] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
@@ -92,31 +110,38 @@ export const reviewSummarySchema = z
   })
   .nullish();
 
-export const posterSchema = z.object({
-  id: z.string(),
-  version: z.number().default(1),
-  org_id: z.string().optional(),
-  venue_id: z.string().nullish(),
-  event_id: z.string().nullish(),
-  title: z.string(),
-  details: z.string().default(""),
-  poster_type: z.enum(POSTER_TYPES).catch("BANNER"),
-  status: z.enum(WORKFLOW_STATUSES),
-  venue_name: z.string().optional().default(""),
-  event_name: z.string().nullish(),
-  requested_by_user_id: z.string().optional(),
-  requested_by_name: z.string().optional().default(""),
-  assigned_designer: z.string().nullish(),
-  rejection_reason: z.string().nullish(),
-  due_at: z.string().nullish(),
-  attachments: z.array(attachmentSchema).nullish().transform((v) => v ?? []),
-  comments: z.array(commentSchema).nullish().transform((v) => v ?? []),
-  timeline: z.array(timelineSchema).nullish().transform((v) => v ?? []),
-  review_summary: reviewSummarySchema,
-  reviewers: z.array(reviewerSchema).nullish().transform((v) => v ?? []),
-  created_at: z.string().optional(),
-  updated_at: z.string().optional(),
-});
+export const posterSchema = z
+  .object({
+    id: z.string(),
+    version: z.number().default(1),
+    org_id: z.string().optional(),
+    venue_id: z.string().nullish(),
+    event_id: z.string().nullish(),
+    title: z.string(),
+    details: z.string().default(""),
+    poster_type: z.enum(POSTER_TYPES).catch("BANNER"),
+    /** ID_CARD only; null/omitted for other artwork types. */
+    audience_type: z.string().nullish(),
+    status: z.enum(WORKFLOW_STATUSES),
+    venue_name: z.string().optional().default(""),
+    event_name: z.string().nullish(),
+    requested_by_user_id: z.string().optional(),
+    requested_by_name: z.string().optional().default(""),
+    assigned_designer: z.string().nullish(),
+    rejection_reason: z.string().nullish(),
+    due_at: z.string().nullish(),
+    attachments: z.array(attachmentSchema).nullish().transform((v) => v ?? []),
+    comments: z.array(commentSchema).nullish().transform((v) => v ?? []),
+    timeline: z.array(timelineSchema).nullish().transform((v) => v ?? []),
+    review_summary: reviewSummarySchema,
+    reviewers: z.array(reviewerSchema).nullish().transform((v) => v ?? []),
+    created_at: z.string().optional(),
+    updated_at: z.string().optional(),
+  })
+  .transform((poster) => ({
+    ...poster,
+    audience_type: normalizeAudienceType(poster.audience_type),
+  }));
 
 export const posterListSchema = z.union([
   z.array(posterSchema),
@@ -186,6 +211,8 @@ export interface PosterDraft {
   title: string;
   details?: string;
   posterType: PosterType;
+  /** Only sent/kept when posterType is ID_CARD; otherwise cleared to null. */
+  audienceType?: AudienceType | null;
   venueId?: string | null;
   eventId?: string | null;
   assignedDesigner?: string | null;

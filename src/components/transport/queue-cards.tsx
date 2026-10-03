@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft, Plus } from "lucide-react";
 import { StatusRail, ToneDot, type Tone, toneText } from "@/components/desk/kit";
 import { legTone, RouteInline, TimeBlock } from "@/components/transport/bits";
+import { categoryLabel, conferenceRoleLabel } from "@/lib/staff/sections";
 import {
   type GuestQueueItem,
   type GuestQueueUrgency,
@@ -10,6 +11,7 @@ import {
   tripDay,
 } from "@/lib/transport/sections";
 import type { TripItem } from "@/lib/transport/sections";
+import type { TransportLeg } from "@/lib/transport/types";
 import { cn } from "cn";
 
 function urgencyTone(urgency: GuestQueueUrgency): Tone {
@@ -22,8 +24,9 @@ function urgencyTone(urgency: GuestQueueUrgency): Tone {
     case "assigned":
       return "info";
     case "nodrop":
+      return "attention";
     case "settled":
-      return "muted";
+      return "success";
   }
 }
 
@@ -44,13 +47,12 @@ function urgencyLabel(urgency: GuestQueueUrgency): string {
   }
 }
 
-const toneSurface: Record<Tone, string> = {
-  danger: "bg-destructive/[0.06]",
-  attention: "bg-amber-500/[0.08]",
-  info: "bg-sky-500/[0.07]",
-  success: "bg-emerald-500/[0.07]",
-  muted: "bg-muted/40",
-};
+/** Pickup = arriving on campus (teal). Drop = leaving (violet). */
+function legChip(leg: TransportLeg) {
+  return leg === "pickup"
+    ? "bg-teal-500/15 text-teal-900 dark:text-teal-200"
+    : "bg-violet-500/15 text-violet-900 dark:text-violet-200";
+}
 
 const toneChip: Record<Tone, string> = {
   danger: "bg-destructive/15 text-destructive",
@@ -60,9 +62,29 @@ const toneChip: Record<Tone, string> = {
   muted: "bg-muted text-muted-foreground",
 };
 
+/** Quiet row cue — direction stripe only; status stays on the time/chip. */
+function legRowAccent(leg: TransportLeg) {
+  return leg === "pickup"
+    ? "border-l-2 border-l-teal-500/40"
+    : "border-l-2 border-l-violet-500/40";
+}
+
 /** One guest/request card with pickup + drop status rows inside. */
-export function GuestQueueCard({ item, now }: { item: GuestQueueItem; now: number }) {
-  const { request, legs, urgency, needsDrop } = item;
+export function GuestQueueCard({
+  item,
+  now,
+  legs: legsOverride,
+  showNeedsDrop,
+}: {
+  item: GuestQueueItem;
+  now: number;
+  /** When set (e.g. after desk filters), only these legs are shown. */
+  legs?: GuestQueueItem["legs"];
+  showNeedsDrop?: boolean;
+}) {
+  const { request, urgency, needsDrop } = item;
+  const legs = legsOverride ?? item.legs;
+  const dropPlaceholder = showNeedsDrop ?? needsDrop;
   const tone = urgencyTone(urgency);
   const initials = request.guest_name
     .split(/\s+/)
@@ -76,52 +98,60 @@ export function GuestQueueCard({ item, now }: { item: GuestQueueItem; now: numbe
       to="/transport/$requestId"
       params={{ requestId: request.id }}
       className={cn(
-        "relative flex flex-col overflow-hidden rounded-2xl border bg-card transition-colors hover:bg-muted/30",
+        "relative flex h-full flex-col overflow-hidden rounded-2xl border bg-card transition-colors hover:bg-muted/30",
+        urgency === "overdue" && "border-destructive/35",
         urgency === "change" && "border-amber-500/40",
+        urgency === "needs" && "border-amber-500/25",
       )}
     >
-      <StatusRail tone={tone} />
+      <StatusRail tone={tone} className="inset-y-auto top-3 left-0 h-10" />
       <div className="flex items-start gap-3 px-4 py-3.5 pl-5">
-        <span
-          className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-2xl text-sm font-semibold",
-            tone === "danger" && "bg-destructive/10 text-destructive",
-            tone === "attention" && "bg-amber-500/15 text-amber-900 dark:text-amber-200",
-            tone === "info" && "bg-sky-500/10 text-sky-700 dark:text-sky-300",
-            (tone === "muted" || tone === "success") && "bg-muted text-muted-foreground",
-          )}
-        >
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-muted text-sm font-semibold text-muted-foreground">
           {initials || "?"}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="truncate font-medium">{request.guest_name}</p>
             <span
               className={cn(
-                "text-[0.65rem] font-medium tracking-wide uppercase",
-                toneText[tone],
+                "rounded-full px-2 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase",
+                toneChip[tone],
               )}
             >
               {urgencyLabel(urgency)}
             </span>
           </div>
           <p className="truncate text-sm text-muted-foreground">{request.guest_email}</p>
+          {request.type || request.conference_role ? (
+            <p className="mt-0.5 truncate text-xs text-muted-foreground/80">
+              {[
+                request.type ? categoryLabel(request.type) : null,
+                request.conference_role
+                  ? conferenceRoleLabel(request.conference_role)
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : null}
         </div>
       </div>
 
-      <ul className="flex flex-col border-t border-border/70">
-        {legs.map((legItem) => (
-          <LegStatusRow key={legItem.key} item={legItem} now={now} />
-        ))}
-        {needsDrop ? (
-          <li
-            className={cn(
-              "flex items-center gap-3 border-t border-dashed border-border/70 px-4 py-2.5 pl-5 text-xs",
-              toneSurface.muted,
-            )}
-          >
+      <ul className="flex flex-col border-t border-border/50">
+        {legs
+          .filter((legItem) => legItem.leg === "pickup")
+          .map((legItem) => (
+            <LegStatusRow key={legItem.key} item={legItem} now={now} />
+          ))}
+        {legs
+          .filter((legItem) => legItem.leg === "drop")
+          .map((legItem) => (
+            <LegStatusRow key={legItem.key} item={legItem} now={now} />
+          ))}
+        {dropPlaceholder ? (
+          <li className="flex items-center gap-3 border-t border-dashed border-border/70 border-l-2 border-l-violet-500/40 px-4 py-2.5 pl-5 text-xs">
             <ToneDot tone="muted" />
-            <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase", toneChip.muted)}>
+            <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase", legChip("drop"))}>
               Drop
             </span>
             <span className="min-w-0 flex-1 text-muted-foreground">Not booked yet</span>
@@ -145,7 +175,7 @@ function LegStatusRow({ item, now }: { item: TripItem; now: number }) {
     <li
       className={cn(
         "flex items-center gap-3 border-t border-border/40 px-4 py-2.5 pl-5 first:border-t-0",
-        toneSurface[tone],
+        legRowAccent(leg),
         settled && "opacity-80",
       )}
     >
@@ -158,7 +188,7 @@ function LegStatusRow({ item, now }: { item: TripItem; now: number }) {
           <span
             className={cn(
               "rounded px-1.5 py-0.5 text-[0.65rem] tracking-wide uppercase",
-              toneChip[tone],
+              legChip(leg),
             )}
           >
             {legTitle(leg)}
@@ -181,9 +211,10 @@ function LegStatusRow({ item, now }: { item: TripItem; now: number }) {
       {trip.fleet && !settled ? (
         <span
           className={cn(
-            "hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[0.7rem] tracking-wide sm:inline",
+            "max-w-[5.5rem] shrink-0 truncate rounded px-1.5 py-0.5 font-mono text-[0.65rem] tracking-wide",
             toneChip[tone],
           )}
+          title={trip.fleet.registration_number}
         >
           {trip.fleet.registration_number}
         </span>

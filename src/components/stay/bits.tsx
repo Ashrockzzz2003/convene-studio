@@ -29,42 +29,6 @@ export function OccupancyBar({
   );
 }
 
-export function BedStrip({
-  capacity,
-  filled,
-  className,
-  onOpenSlot,
-}: {
-  capacity: number;
-  filled: number;
-  className?: string;
-  onOpenSlot?: (index: number) => void;
-}) {
-  const beds = Array.from({ length: Math.max(0, capacity) }, (_, i) => i < filled);
-  return (
-    <div className={cn("flex flex-wrap gap-2", className)} role="list" aria-label="Beds">
-      {beds.map((taken, index) => (
-        <button
-          key={index}
-          type="button"
-          role="listitem"
-          disabled={taken || !onOpenSlot}
-          onClick={() => onOpenSlot?.(index)}
-          aria-label={taken ? `Bed ${index + 1} occupied` : `Bed ${index + 1} open`}
-          className={cn(
-            "size-9 rounded-xl border transition-all duration-300",
-            taken
-              ? "border-teal-700/30 bg-teal-700/85 shadow-sm"
-              : "border-dashed border-foreground/20 bg-background hover:border-teal-600/50 hover:bg-teal-50 dark:hover:bg-teal-950/40",
-            !taken && onOpenSlot && "cursor-pointer",
-            taken && "cursor-default",
-          )}
-        />
-      ))}
-    </div>
-  );
-}
-
 export function PoolOccupancyRow({
   pool,
   className,
@@ -88,7 +52,7 @@ export function PoolOccupancyRow({
       </div>
       <OccupancyBar ratio={fillRatio(pool)} tone={tone} />
       <p className="text-xs tabular-nums text-muted-foreground">
-        {open} open · {pool.allotted_count}/{pool.capacity || 0} beds
+        {open} open · {pool.allotted_count}/{pool.capacity || 0} people
       </p>
     </div>
   );
@@ -102,7 +66,7 @@ export function RoomOccupancyRow({ room }: { room: Room }) {
       <div className="flex items-baseline justify-between gap-3">
         <p className="font-heading text-base tracking-tight">{room.number}</p>
         <p className="text-xs tabular-nums text-muted-foreground">
-          {open} open · {room.allotments.length}/{room.capacity}
+          {open} open · {room.allotments.length}/{room.capacity} people
         </p>
       </div>
       <OccupancyBar ratio={roomFillRatio(room)} tone={tone} />

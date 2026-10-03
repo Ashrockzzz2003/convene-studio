@@ -98,7 +98,7 @@ function ProcurementDetailPage() {
   const search = Route.useSearch();
   const user = useSession();
   const query = useProcurement(procurementId);
-  useDocumentTitle(query.data?.title ?? "Procurement");
+  useDocumentTitle(query.data?.title ?? "Spend");
 
   if (!user) return null;
 
@@ -504,7 +504,7 @@ function DetailView({
               size="icon"
               className="rounded-full"
               disabled={cancel.isPending}
-              aria-label="Cancel procurement"
+              aria-label="Cancel spend"
               onClick={() => setCancelOpen(true)}
             >
               <Trash2 />

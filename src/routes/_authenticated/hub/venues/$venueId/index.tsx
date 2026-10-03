@@ -309,7 +309,7 @@ function GoTo({ user, venue }: { user: User; venue: Venue }) {
           {
             key: "finance",
             label: "Finance",
-            blurb: "Procurements and bills for this venue",
+            blurb: "Spend and bills for this venue",
             icon: ReceiptText,
             to: "/finance" as const,
             search: { venueId: venue.id },

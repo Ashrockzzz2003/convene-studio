@@ -44,8 +44,10 @@ export function AccountMenu({ user, variant }: { user: User; variant: "sidebar" 
       <DropdownMenuTrigger
         aria-label={`Account: ${displayName(user)}`}
         className={cn(
-          "flex items-center gap-3 rounded-xl text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted",
-          variant === "sidebar" ? "w-full p-2" : "rounded-full p-0.5",
+          "flex items-center outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted",
+          variant === "sidebar"
+            ? "w-full gap-3 rounded-xl p-2 text-left"
+            : "size-10 justify-center rounded-xl",
         )}
       >
         <UserAvatar user={user} />
