@@ -1,10 +1,15 @@
 import type { Tone } from "@/components/desk/kit";
 import {
+  activeAllotments,
   availableBeds,
+  type AllotmentSource,
+  type AllotmentStatus,
   type Pool,
   type PoolStatus,
   type Room,
+  type RoomGender,
   type RoomType,
+  roomSharing,
   type SelfState,
 } from "@/lib/stay/types";
 
@@ -56,6 +61,36 @@ export function roomTypeLabel(type: RoomType) {
   }
 }
 
+export function roomGenderLabel(gender: RoomGender) {
+  return gender === "FEMALE" ? "Girls" : "Boys";
+}
+
+export function allotmentStatusLabel(status: AllotmentStatus) {
+  switch (status) {
+    case "PENDING":
+      return "Hold";
+    case "EXPIRED":
+      return "Expired";
+    default:
+      return "Confirmed";
+  }
+}
+
+export function allotmentSourceLabel(source: AllotmentSource) {
+  return source === "PARTNER" ? "Partner" : "Staff";
+}
+
+/** Compact category line for room lists and headers. */
+export function roomCategoryLabel(room: Room) {
+  const parts = [
+    roomGenderLabel(room.gender),
+    roomSharing(room) ? "Shared" : "Private",
+    room.ac ? "AC" : "Non-AC",
+    room.attached_bathroom ? "Attached bath" : "Shared bath",
+  ];
+  return parts.join(" · ");
+}
+
 export function openBeds(pool: Pool) {
   return Math.max(0, pool.capacity - pool.allotted_count);
 }
@@ -67,7 +102,7 @@ export function fillRatio(pool: Pool) {
 
 export function roomFillRatio(room: Room) {
   if (room.capacity <= 0) return 0;
-  return Math.min(1, room.allotments.length / room.capacity);
+  return Math.min(1, activeAllotments(room).length / room.capacity);
 }
 
 export function matchesPool(pool: Pool, q: string) {
@@ -105,6 +140,172 @@ export function sortRooms(rooms: Room[]) {
     const bOpen = availableBeds(b) > 0 ? 0 : 1;
     return aOpen - bOpen || a.number.localeCompare(b.number, undefined, { numeric: true });
   });
+}
+
+/** Optional facets for room lists. `null` / undefined = any. */
+export type RoomListFilters = {
+  gender?: RoomGender | null;
+  sharing?: boolean | null;
+  ac?: boolean | null;
+  attachedBathroom?: boolean | null;
+  openOnly?: boolean | null;
+  poolId?: string | null;
+};
+
+export type PoolRoom = {
+  room: Room;
+  pool: Pool;
+};
+
+export function emptyRoomListFilters(): RoomListFilters {
+  return {};
+}
+
+export function roomListFiltersActive(filters: RoomListFilters) {
+  return (
+    filters.gender != null ||
+    filters.sharing != null ||
+    filters.ac != null ||
+    filters.attachedBathroom != null ||
+    filters.openOnly != null ||
+    filters.poolId != null
+  );
+}
+
+export function flattenPoolRooms(pools: Pool[]): PoolRoom[] {
+  const items: PoolRoom[] = [];
+  for (const pool of pools) {
+    for (const room of pool.rooms) {
+      items.push({ room, pool });
+    }
+  }
+  return items;
+}
+
+export function matchesRoomSearch(item: PoolRoom, q: string) {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  return (
+    item.room.number.toLowerCase().includes(needle) ||
+    item.room.floor.toLowerCase().includes(needle) ||
+    item.pool.name.toLowerCase().includes(needle) ||
+    item.pool.location.toLowerCase().includes(needle)
+  );
+}
+
+export function matchesRoomFilters(room: Room, filters: RoomListFilters, poolId?: string) {
+  if (filters.poolId != null && (poolId ?? room.pool_id) !== filters.poolId) return false;
+  if (filters.gender != null && room.gender !== filters.gender) return false;
+  if (filters.sharing != null && roomSharing(room) !== filters.sharing) return false;
+  if (filters.ac != null && room.ac !== filters.ac) return false;
+  if (filters.attachedBathroom != null && room.attached_bathroom !== filters.attachedBathroom) {
+    return false;
+  }
+  if (filters.openOnly === true && availableBeds(room) <= 0) return false;
+  if (filters.openOnly === false && availableBeds(room) > 0) return false;
+  return true;
+}
+
+export function filterRooms(rooms: Room[], filters: RoomListFilters) {
+  if (!roomListFiltersActive(filters)) return rooms;
+  return rooms.filter((room) => matchesRoomFilters(room, filters));
+}
+
+export function filterPoolRooms(items: PoolRoom[], filters: RoomListFilters, q = "") {
+  return items.filter(
+    (item) =>
+      matchesRoomSearch(item, q) && matchesRoomFilters(item.room, filters, item.pool.id),
+  );
+}
+
+export function sortPoolRooms(items: PoolRoom[]) {
+  return [...items].sort((a, b) => {
+    const aOpen = availableBeds(a.room) > 0 ? 0 : 1;
+    const bOpen = availableBeds(b.room) > 0 ? 0 : 1;
+    return (
+      aOpen - bOpen ||
+      a.pool.name.localeCompare(b.pool.name) ||
+      a.room.number.localeCompare(b.room.number, undefined, { numeric: true })
+    );
+  });
+}
+
+/** Drop trailing smoke-test numeric suffixes from pool titles for list UI. */
+export function poolDisplayName(name: string) {
+  const trimmed = name.replace(/\s+\d{8,}\s*$/, "").trim();
+  return trimmed || name;
+}
+
+export function roomListFilterCount(filters: RoomListFilters) {
+  return [
+    filters.poolId != null,
+    filters.gender != null,
+    filters.sharing != null,
+    filters.ac != null,
+    filters.attachedBathroom != null,
+    filters.openOnly != null,
+  ].filter(Boolean).length;
+}
+
+export type RoomFilterChip = {
+  key: keyof RoomListFilters;
+  label: string;
+};
+
+export function roomFilterChips(
+  filters: RoomListFilters,
+  pools: Pool[] = [],
+): RoomFilterChip[] {
+  const chips: RoomFilterChip[] = [];
+  if (filters.poolId != null) {
+    const pool = pools.find((p) => p.id === filters.poolId);
+    chips.push({
+      key: "poolId",
+      label: pool ? poolDisplayName(pool.name) : "Pool",
+    });
+  }
+  if (filters.gender != null) {
+    chips.push({ key: "gender", label: roomGenderLabel(filters.gender) });
+  }
+  if (filters.sharing != null) {
+    chips.push({ key: "sharing", label: filters.sharing ? "Shared" : "Private" });
+  }
+  if (filters.ac != null) {
+    chips.push({ key: "ac", label: filters.ac ? "AC" : "Non-AC" });
+  }
+  if (filters.attachedBathroom != null) {
+    chips.push({
+      key: "attachedBathroom",
+      label: filters.attachedBathroom ? "Attached bath" : "Shared bath",
+    });
+  }
+  if (filters.openOnly != null) {
+    chips.push({ key: "openOnly", label: filters.openOnly ? "Available" : "Full" });
+  }
+  return chips;
+}
+
+export function clearRoomFilterChip(
+  filters: RoomListFilters,
+  key: keyof RoomListFilters,
+): RoomListFilters {
+  return { ...filters, [key]: null };
+}
+
+/** Group already-sorted pool rooms, preserving first-seen pool order. */
+export function groupPoolRooms(items: PoolRoom[]) {
+  const groups: { pool: Pool; rooms: Room[] }[] = [];
+  const indexByPool = new Map<string, number>();
+  for (const item of items) {
+    const existing = indexByPool.get(item.pool.id);
+    if (existing == null) {
+      indexByPool.set(item.pool.id, groups.length);
+      groups.push({ pool: item.pool, rooms: [item.room] });
+    } else {
+      groups[existing]!.rooms.push(item.room);
+    }
+  }
+  return groups;
 }
 
 export function stayWindowLabel(checkIn?: string | null, checkOut?: string | null) {

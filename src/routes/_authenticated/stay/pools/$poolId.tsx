@@ -4,8 +4,13 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, SectionLabel, StatusRail } from "@/components/desk/kit";
 import { StatusLinkButton } from "@/components/status/status-link";
-import { PoolOccupancyRow, RoomOccupancyRow } from "@/components/stay/bits";
-import { PoolFormDialog, RoomFormDialog } from "@/components/stay/dialogs";
+import { PoolOccupancyRow, RoomFiltersBar, StayRoomRow } from "@/components/stay/bits";
+import {
+  AssignGuestDialog,
+  PoolFormDialog,
+  RoomFormDialog,
+} from "@/components/stay/dialogs";
+import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -17,14 +22,25 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { canStayPoolWrite, canStayRoomWrite, needsStay, ORG_IDS } from "@/lib/access";
+import {
+  canStayAllot,
+  canStayPoolWrite,
+  canStayRoomWrite,
+  needsStay,
+  ORG_IDS,
+} from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
 import { useDeletePool, useDeleteRoom, useStayPool } from "@/lib/stay/queries";
-import { roomTypeLabel, sortRooms } from "@/lib/stay/sections";
+import {
+  emptyRoomListFilters,
+  filterRooms,
+  type RoomListFilters,
+  roomListFiltersActive,
+  sortRooms,
+} from "@/lib/stay/sections";
 import type { Pool, Room } from "@/lib/stay/types";
-import { availableBeds } from "@/lib/stay/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 export const Route = createFileRoute("/_authenticated/stay/pools/$poolId")({
@@ -109,14 +125,20 @@ function PoolView({
   const navigate = useNavigate();
   const canWriteRooms = canStayRoomWrite(user);
   const canWritePool = canStayPoolWrite(user);
+  const canAllot = canStayAllot(user);
   const [adding, setAdding] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [deletingRoom, setDeletingRoom] = useState<Room | null>(null);
+  const [assigningRoom, setAssigningRoom] = useState<Room | null>(null);
+  const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
   const [editingPool, setEditingPool] = useState(false);
   const [deletingPool, setDeletingPool] = useState(false);
+  const [filters, setFilters] = useState<RoomListFilters>(emptyRoomListFilters);
   const removeRoom = useDeleteRoom(pool.id);
   const removePool = useDeletePool();
   const rooms = useMemo(() => sortRooms(pool.rooms), [pool.rooms]);
+  const filteredRooms = useMemo(() => filterRooms(rooms, filters), [rooms, filters]);
+  const filtering = roomListFiltersActive(filters);
 
   return (
     <>
@@ -185,7 +207,9 @@ function PoolView({
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <SectionLabel count={rooms.length}>Rooms</SectionLabel>
+          <SectionLabel count={filtering ? filteredRooms.length : rooms.length}>
+            Rooms
+          </SectionLabel>
           {canWriteRooms ? (
             <Button
               type="button"
@@ -199,6 +223,8 @@ function PoolView({
             </Button>
           ) : null}
         </div>
+
+        {rooms.length > 0 ? <RoomFiltersBar filters={filters} onChange={setFilters} /> : null}
 
         {rooms.length === 0 ? (
           canWriteRooms ? (
@@ -217,14 +243,27 @@ function PoolView({
               No rooms yet.
             </p>
           )
+        ) : filteredRooms.length === 0 ? (
+          <p className="rounded-2xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">
+            No rooms match these filters.{" "}
+            <button
+              type="button"
+              onClick={() => setFilters(emptyRoomListFilters())}
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              Clear
+            </button>
+          </p>
         ) : (
           <div className="flex flex-col gap-2">
-            {rooms.map((room) => (
-              <RoomRow
+            {filteredRooms.map((room) => (
+              <StayRoomRow
                 key={room.id}
-                poolId={pool.id}
+                pool={pool}
                 room={room}
                 canWrite={canWriteRooms}
+                canAllot={canAllot}
+                onAssign={() => setAssigningRoom(room)}
                 onEdit={() => setEditingRoom(room)}
                 onDelete={() => setDeletingRoom(room)}
               />
@@ -241,6 +280,23 @@ function PoolView({
         }}
         poolId={pool.id}
         room={editingRoom}
+      />
+      <AssignGuestDialog
+        open={!!assigningRoom}
+        onOpenChange={(open) => {
+          if (!open) setAssigningRoom(null);
+        }}
+        poolId={pool.id}
+        roomId={assigningRoom?.id ?? ""}
+        onProvisioned={(name, password) => setOtp({ name, password })}
+      />
+      <ProvisionalPasswordDialog
+        open={!!otp}
+        onOpenChange={(open) => {
+          if (!open) setOtp(null);
+        }}
+        guestName={otp?.name ?? ""}
+        password={otp?.password ?? ""}
       />
       <PoolFormDialog
         open={editingPool}
@@ -286,61 +342,5 @@ function PoolView({
         }
       />
     </>
-  );
-}
-
-function RoomRow({
-  poolId,
-  room,
-  canWrite,
-  onEdit,
-  onDelete,
-}: {
-  poolId: string;
-  room: Room;
-  canWrite: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const open = availableBeds(room);
-  return (
-    <div className="relative flex overflow-hidden rounded-2xl border bg-card/90">
-      <StatusRail tone={open === 0 ? "danger" : open === 1 ? "attention" : "success"} />
-      <Link
-        to="/stay/pools/$poolId/rooms/$roomId"
-        params={{ poolId, roomId: room.id }}
-        className="min-w-0 flex-1 py-3.5 pr-3 pl-5 hover:bg-muted/40"
-      >
-        <RoomOccupancyRow room={room} />
-        <p className="mt-1 text-xs text-muted-foreground">
-          {roomTypeLabel(room.room_type)} · {room.floor}
-        </p>
-      </Link>
-      {canWrite ? (
-        <div className="flex shrink-0 items-center gap-0.5 pr-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-full"
-            aria-label={`Edit room ${room.number}`}
-            onClick={onEdit}
-          >
-            <Pencil />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-full"
-            aria-label={`Delete room ${room.number}`}
-            disabled={room.allotments.length > 0}
-            onClick={onDelete}
-          >
-            <Trash2 />
-          </Button>
-        </div>
-      ) : null}
-    </div>
   );
 }

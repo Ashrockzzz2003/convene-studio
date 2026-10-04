@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -21,12 +21,14 @@ import {
   useUpdatePool,
   useUpdateRoom,
 } from "@/lib/stay/queries";
-import { roomTypeLabel } from "@/lib/stay/sections";
+import { roomGenderLabel, roomTypeLabel } from "@/lib/stay/sections";
 import {
   defaultStayWindow,
   type Pool,
+  ROOM_GENDERS,
   ROOM_TYPES,
   type Room,
+  type RoomGender,
   type RoomType,
 } from "@/lib/stay/types";
 import { cn } from "cn";
@@ -270,22 +272,73 @@ export function RoomFormDialog({
   open,
   onOpenChange,
   poolId,
+  pools,
   room,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  poolId: string;
+  /** Fixed pool when editing or adding from a pool page. */
+  poolId?: string;
+  /** When adding from Stay home, pass pools so the form can pick one. */
+  pools?: Pool[];
   room?: Room | null;
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange}>
-      {open ? <RoomForm poolId={poolId} room={room ?? null} /> : null}
+      {open ? (
+        <RoomForm
+          poolId={poolId ?? room?.pool_id ?? ""}
+          pools={pools}
+          room={room ?? null}
+        />
+      ) : null}
     </FormDialog>
   );
 }
 
-function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
+function ChipToggle({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "rounded-full border px-3 py-1 text-xs transition-colors",
+        active
+          ? "border-foreground bg-foreground text-background"
+          : "text-muted-foreground hover:border-foreground/30",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function RoomForm({
+  poolId: initialPoolId,
+  pools,
+  room,
+}: {
+  poolId: string;
+  pools?: Pool[];
+  room: Room | null;
+}) {
   const { done } = useFormDialog();
+  const poolChoices = pools ?? [];
+  const [selectedPoolId, setSelectedPoolId] = useState(
+    () =>
+      initialPoolId ||
+      (poolChoices.length === 1 ? poolChoices[0]!.id : "") ||
+      "",
+  );
+  const poolId = room ? initialPoolId || room.pool_id : selectedPoolId;
   const create = useCreateRoom(poolId);
   const update = useUpdateRoom(poolId, room?.id ?? "");
   const mutation = room ? update : create;
@@ -295,6 +348,9 @@ function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
     floor: z.string().trim().min(1, "Add a floor.").max(40),
     roomType: z.enum(ROOM_TYPES),
     capacity: z.number().int().min(1, "At least one person.").max(40),
+    gender: z.enum(ROOM_GENDERS),
+    ac: z.boolean(),
+    attachedBathroom: z.boolean(),
     notes: z.string().max(2000),
   });
   const form = useForm<z.infer<typeof schema>>({
@@ -304,6 +360,9 @@ function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
       floor: room?.floor ?? "",
       roomType: room?.room_type ?? "TWIN",
       capacity: room?.capacity ?? 2,
+      gender: room?.gender ?? "MALE",
+      ac: room?.ac ?? false,
+      attachedBathroom: room?.attached_bathroom ?? true,
       notes: room?.notes ?? "",
     },
   });
@@ -311,14 +370,21 @@ function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
   return (
     <FormDialogBody
       title={room ? "Edit room" : "Add room"}
-      description="People is how many guests this room can hold."
+      description="Gender, cooling, and bathroom are required so rooms can be booked correctly."
       onSubmit={form.handleSubmit((values) => {
+        if (!poolId) {
+          setAttempt((n) => n + 1);
+          return;
+        }
         mutation.mutate(
           {
             number: values.number,
             floor: values.floor,
             roomType: values.roomType,
             capacity: values.capacity,
+            gender: values.gender,
+            ac: values.ac,
+            attachedBathroom: values.attachedBathroom,
             notes: values.notes.trim() || null,
           },
           {
@@ -330,20 +396,49 @@ function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
           },
         );
       })}
-      dirty={form.formState.isDirty}
+      dirty={
+        form.formState.isDirty ||
+        (!room &&
+          !!selectedPoolId &&
+          selectedPoolId !==
+            (initialPoolId || (poolChoices.length === 1 ? poolChoices[0]!.id : "")))
+      }
       pending={mutation.isPending}
       submitLabel={room ? "Save" : "Add room"}
       pendingLabel={room ? "Saving…" : "Adding…"}
     >
       <FieldGroup className="gap-4">
         <FormAlert
-          message={saveErrorMessage(
-            mutation.error,
-            "You don't have permission to edit rooms.",
-            "Couldn't save the room.",
-          )}
+          message={
+            !poolId && attempt > 0
+              ? "Choose which pool this room belongs to."
+              : saveErrorMessage(
+                  mutation.error,
+                  "You don't have permission to edit rooms.",
+                  "Couldn't save the room.",
+                )
+          }
           attempt={attempt}
         />
+        {!room && poolChoices.length > 1 ? (
+          <Field data-invalid={!poolId && attempt > 0 ? true : undefined}>
+            <FieldLabel>Pool</FieldLabel>
+            <div className="flex flex-wrap gap-1.5">
+              {poolChoices.map((pool) => (
+                <ChipToggle
+                  key={pool.id}
+                  active={selectedPoolId === pool.id}
+                  onClick={() => setSelectedPoolId(pool.id)}
+                >
+                  {pool.name}
+                </ChipToggle>
+              ))}
+            </div>
+            {!poolId && attempt > 0 ? (
+              <FieldError errors={[{ message: "Pick a pool." }]} />
+            ) : null}
+          </Field>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <Controller
             control={form.control}
@@ -376,19 +471,13 @@ function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
               <FieldLabel>Type</FieldLabel>
               <div className="flex flex-wrap gap-1.5">
                 {ROOM_TYPES.map((type) => (
-                  <button
+                  <ChipToggle
                     key={type}
-                    type="button"
+                    active={field.value === type}
                     onClick={() => field.onChange(type)}
-                    className={cn(
-                      "rounded-full border px-3 py-1 text-xs transition-colors",
-                      field.value === type
-                        ? "border-foreground bg-foreground text-background"
-                        : "text-muted-foreground hover:border-foreground/30",
-                    )}
                   >
                     {roomTypeLabel(type as RoomType)}
-                  </button>
+                  </ChipToggle>
                 ))}
               </div>
             </Field>
@@ -411,17 +500,77 @@ function RoomForm({ poolId, room }: { poolId: string; room: Room | null }) {
                 max={40}
                 inputMode="numeric"
               />
+              <p className="text-xs text-muted-foreground">
+                More than one person counts as shared for booking.
+              </p>
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}
         />
         <Controller
           control={form.control}
+          name="gender"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid || undefined}>
+              <FieldLabel>Gender</FieldLabel>
+              <div className="flex flex-wrap gap-1.5">
+                {ROOM_GENDERS.map((gender) => (
+                  <ChipToggle
+                    key={gender}
+                    active={field.value === gender}
+                    onClick={() => field.onChange(gender)}
+                  >
+                    {roomGenderLabel(gender as RoomGender)}
+                  </ChipToggle>
+                ))}
+              </div>
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Controller
+            control={form.control}
+            name="ac"
+            render={({ field }) => (
+              <Field>
+                <FieldLabel>Cooling</FieldLabel>
+                <div className="flex flex-wrap gap-1.5">
+                  <ChipToggle active={field.value} onClick={() => field.onChange(true)}>
+                    AC
+                  </ChipToggle>
+                  <ChipToggle active={!field.value} onClick={() => field.onChange(false)}>
+                    Non-AC
+                  </ChipToggle>
+                </div>
+              </Field>
+            )}
+          />
+          <Controller
+            control={form.control}
+            name="attachedBathroom"
+            render={({ field }) => (
+              <Field>
+                <FieldLabel>Bathroom</FieldLabel>
+                <div className="flex flex-wrap gap-1.5">
+                  <ChipToggle active={field.value} onClick={() => field.onChange(true)}>
+                    Attached
+                  </ChipToggle>
+                  <ChipToggle active={!field.value} onClick={() => field.onChange(false)}>
+                    Shared
+                  </ChipToggle>
+                </div>
+              </Field>
+            )}
+          />
+        </div>
+        <Controller
+          control={form.control}
           name="notes"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
               <FieldLabel>Notes (optional)</FieldLabel>
-              <Textarea {...field} rows={2} placeholder="Quiet wing, AC…" />
+              <Textarea {...field} rows={2} placeholder="Quiet wing…" />
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}

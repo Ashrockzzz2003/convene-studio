@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ApiError, apiRequest } from "@/lib/api/client";
 import { USE_MOCK_API } from "@/lib/auth/service";
 import {
+  activeAllotments,
   type BedAllotDraft,
   type BedAllotment,
   bedAllotmentSchema,
@@ -74,6 +75,9 @@ export async function createRoom(poolId: string, draft: RoomDraft) {
     floor: draft.floor.trim(),
     room_type: draft.roomType,
     capacity: draft.capacity,
+    gender: draft.gender,
+    ac: draft.ac,
+    attached_bathroom: draft.attachedBathroom,
     notes: draft.notes?.trim() || null,
   };
   if (USE_MOCK_API) return mock.createRoom(poolId, body);
@@ -86,6 +90,9 @@ export async function updateRoom(poolId: string, roomId: string, draft: Partial<
     floor: draft.floor?.trim(),
     room_type: draft.roomType,
     capacity: draft.capacity,
+    gender: draft.gender,
+    ac: draft.ac,
+    attached_bathroom: draft.attachedBathroom,
     notes: draft.notes === undefined ? undefined : draft.notes?.trim() || null,
   };
   if (USE_MOCK_API) return mock.updateRoom(poolId, roomId, body);
@@ -159,12 +166,16 @@ function savePools(pools: Pool[]) {
 }
 
 function recompute(pool: Pool): Pool {
-  const rooms = pool.rooms.map((r) => ({
-    ...r,
-    available_beds: Math.max(0, r.capacity - r.allotments.length),
-  }));
+  const rooms = pool.rooms.map((r) => {
+    const occupied = activeAllotments(r).length;
+    return {
+      ...r,
+      sharing: r.capacity > 1,
+      available_beds: Math.max(0, r.capacity - occupied),
+    };
+  });
   const capacity = rooms.reduce((n, r) => n + r.capacity, 0);
-  const allotted_count = rooms.reduce((n, r) => n + r.allotments.length, 0);
+  const allotted_count = rooms.reduce((n, r) => n + activeAllotments(r).length, 0);
   return {
     ...pool,
     rooms,
@@ -195,6 +206,10 @@ function seedPools(): Pool[] {
         floor: "Ground",
         room_type: "TWIN",
         capacity: 2,
+        gender: "FEMALE",
+        ac: true,
+        attached_bathroom: true,
+        sharing: true,
         notes: "Quiet wing",
         allotments: [
           {
@@ -203,6 +218,10 @@ function seedPools(): Pool[] {
             user_id: "mock-guest-1",
             guest_name: "Ananya Rao",
             guest_email: "ananya@example.com",
+            guest_gender: "FEMALE",
+            status: "CONFIRMED",
+            source: "STAFF",
+            registration_transaction_ids: [],
             notes: null,
             check_in_at: window.checkInAt,
             check_out_at: window.checkOutAt,
@@ -219,6 +238,10 @@ function seedPools(): Pool[] {
         floor: "Ground",
         room_type: "TWIN",
         capacity: 2,
+        gender: "MALE",
+        ac: false,
+        attached_bathroom: true,
+        sharing: true,
         allotments: [],
         created_at: now(),
         updated_at: now(),
@@ -243,12 +266,20 @@ function seedPools(): Pool[] {
         floor: "2",
         room_type: "SINGLE",
         capacity: 1,
+        gender: "MALE",
+        ac: true,
+        attached_bathroom: true,
+        sharing: false,
         allotments: [
           {
             id: "mock-allot-2",
             room_id: "mock-room-s201",
             guest_name: "Ravi Menon",
             guest_email: "ravi@example.com",
+            guest_gender: "MALE",
+            status: "CONFIRMED",
+            source: "STAFF",
+            registration_transaction_ids: [],
             check_in_at: window.checkInAt,
             check_out_at: window.checkOutAt,
             allotted_at: now(),
@@ -324,6 +355,9 @@ const mock = {
       floor: string;
       room_type: string;
       capacity: number;
+      gender: string;
+      ac: boolean;
+      attached_bathroom: boolean;
       notes: string | null;
     },
   ) {
@@ -337,6 +371,10 @@ const mock = {
       floor: body.floor,
       room_type: body.room_type as Room["room_type"],
       capacity: body.capacity,
+      gender: body.gender as Room["gender"],
+      ac: body.ac,
+      attached_bathroom: body.attached_bathroom,
+      sharing: body.capacity > 1,
       notes: body.notes,
       allotments: [],
       available_beds: body.capacity,
@@ -356,6 +394,9 @@ const mock = {
       floor?: string;
       room_type?: string;
       capacity?: number;
+      gender?: string;
+      ac?: boolean;
+      attached_bathroom?: boolean;
       notes?: string | null;
     },
   ) {
@@ -367,7 +408,8 @@ const mock = {
     if (rIndex < 0) throw notFound();
     const current = pool.rooms[rIndex]!;
     const capacity = body.capacity ?? current.capacity;
-    if (capacity < current.allotments.length) {
+    const occupied = activeAllotments(current).length;
+    if (capacity < occupied) {
       throw invalid("Capacity can't be below current guests.");
     }
     const room: Room = {
@@ -376,6 +418,10 @@ const mock = {
       floor: body.floor ?? current.floor,
       room_type: (body.room_type as Room["room_type"]) ?? current.room_type,
       capacity,
+      gender: (body.gender as Room["gender"]) ?? current.gender,
+      ac: body.ac ?? current.ac,
+      attached_bathroom: body.attached_bathroom ?? current.attached_bathroom,
+      sharing: capacity > 1,
       notes: body.notes === undefined ? current.notes : body.notes,
       updated_at: now(),
     };
@@ -383,7 +429,7 @@ const mock = {
     rooms[rIndex] = room;
     pools[pIndex] = recompute({ ...pool, rooms });
     savePools(pools);
-    return { ...room, available_beds: capacity - room.allotments.length };
+    return { ...room, available_beds: capacity - activeAllotments(room).length };
   },
   async deleteRoom(poolId: string, roomId: string) {
     const pools = loadPools();
@@ -392,7 +438,7 @@ const mock = {
     const pool = pools[pIndex]!;
     const room = pool.rooms.find((r) => r.id === roomId);
     if (!room) throw notFound();
-    if (room.allotments.length) throw invalid("Unassign guests before deleting the room.");
+    if (activeAllotments(room).length) throw invalid("Unassign guests before deleting the room.");
     pools[pIndex] = recompute({
       ...pool,
       rooms: pool.rooms.filter((r) => r.id !== roomId),
@@ -417,8 +463,9 @@ const mock = {
     const rIndex = pool.rooms.findIndex((r) => r.id === roomId);
     if (rIndex < 0) throw notFound();
     const room = pool.rooms[rIndex]!;
-    if (room.allotments.length >= room.capacity) throw invalid("Room is full.");
-    if (room.allotments.some((a) => a.guest_email === body.guest_email)) {
+    const occupied = activeAllotments(room);
+    if (occupied.length >= room.capacity) throw invalid("Room is full.");
+    if (occupied.some((a) => a.guest_email === body.guest_email)) {
       throw invalid("That email is already in this room.");
     }
     const isNew = !body.guest_email.endsWith("@example.com");
@@ -428,6 +475,10 @@ const mock = {
       user_id: `mock-user-${crypto.randomUUID().slice(0, 8)}`,
       guest_name: body.guest_name,
       guest_email: body.guest_email,
+      guest_gender: room.gender,
+      status: "CONFIRMED",
+      source: "STAFF",
+      registration_transaction_ids: [],
       notes: body.notes,
       check_in_at: body.check_in_at,
       check_out_at: body.check_out_at,

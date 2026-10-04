@@ -22,8 +22,20 @@ import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
 import { useDeleteRoom, useStayPool, useStayRoom, useUnassignGuest } from "@/lib/stay/queries";
-import { roomTypeLabel, stayWindowLabel } from "@/lib/stay/sections";
-import { availableBeds, type BedAllotment, type Room } from "@/lib/stay/types";
+import {
+  allotmentSourceLabel,
+  allotmentStatusLabel,
+  roomCategoryLabel,
+  roomTypeLabel,
+  stayWindowLabel,
+} from "@/lib/stay/sections";
+import {
+  activeAllotments,
+  availableBeds,
+  type BedAllotment,
+  isActiveAllotment,
+  type Room,
+} from "@/lib/stay/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 export const Route = createFileRoute("/_authenticated/stay/pools/$poolId_/rooms/$roomId")({
@@ -145,6 +157,7 @@ function RoomView({
                 {roomTypeLabel(room.room_type)} · {room.floor}
               </p>
               <h1 className="font-heading text-3xl tracking-tight sm:text-4xl">{room.number}</h1>
+              <p className="mt-1 text-xs text-muted-foreground">{roomCategoryLabel(room)}</p>
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
               <StatusLinkButton
@@ -170,7 +183,7 @@ function RoomView({
           </div>
 
           <p className="text-sm tabular-nums text-muted-foreground">
-            {room.allotments.length}/{room.capacity} people
+            {activeAllotments(room).length}/{room.capacity} people
             {open > 0 ? ` · ${open} open` : " · full"}
           </p>
 
@@ -232,7 +245,7 @@ function RoomView({
               size="icon"
               className="rounded-full"
               aria-label="Delete room"
-              disabled={remove.isPending || room.allotments.length > 0}
+              disabled={remove.isPending || activeAllotments(room).length > 0}
               onClick={() => setDeleteOpen(true)}
             >
               <Trash2 />
@@ -302,16 +315,27 @@ function GuestRow({
   onUnassign: () => void;
 }) {
   const window = stayWindowLabel(guest.check_in_at, guest.check_out_at);
+  const active = isActiveAllotment(guest);
+  const status = active ? guest.status : "EXPIRED";
+  const meta = [
+    allotmentStatusLabel(status),
+    allotmentSourceLabel(guest.source),
+    window,
+  ].filter(Boolean);
   return (
-    <li className="flex items-center gap-3 rounded-2xl border px-4 py-3">
+    <li
+      className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
+        active ? "" : "opacity-60"
+      }`}
+    >
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{guest.guest_name}</p>
         <p className="truncate text-xs text-muted-foreground">
           {guest.guest_email}
-          {window ? ` · ${window}` : ""}
+          {meta.length ? ` · ${meta.join(" · ")}` : ""}
         </p>
       </div>
-      {canAllot ? (
+      {canAllot && active ? (
         <Button
           type="button"
           variant="ghost"

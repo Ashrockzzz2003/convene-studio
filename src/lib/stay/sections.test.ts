@@ -1,22 +1,35 @@
 import { describe, expect, it } from "vitest";
 import {
   deskStats,
+  filterPoolRooms,
+  filterRooms,
+  flattenPoolRooms,
+  groupPoolRooms,
   groupPoolsByUrgency,
   matchesPool,
   openBeds,
+  poolDisplayName,
+  roomCategoryLabel,
+  sortPoolRooms,
   sortRooms,
 } from "@/lib/stay/sections";
 import type { Pool, Room } from "@/lib/stay/types";
 import { availableBeds, derivePoolStatus } from "@/lib/stay/types";
 
 function room(partial: Partial<Room> & Pick<Room, "id" | "number">): Room {
+  const capacity = partial.capacity ?? 2;
+  const { sharing: sharingOverride, ...rest } = partial;
   return {
     pool_id: "p1",
     floor: "1",
     room_type: "TWIN",
-    capacity: 2,
+    gender: "MALE",
+    ac: false,
+    attached_bathroom: true,
     allotments: [],
-    ...partial,
+    ...rest,
+    capacity,
+    sharing: sharingOverride ?? capacity > 1,
   };
 }
 
@@ -75,6 +88,9 @@ describe("stay sections", () => {
             room_id: "full",
             guest_name: "A",
             guest_email: "a@x.com",
+            status: "CONFIRMED",
+            source: "STAFF",
+            registration_transaction_ids: [],
             check_in_at: "",
             check_out_at: "",
             allotted_at: "",
@@ -86,6 +102,79 @@ describe("stay sections", () => {
     expect(sortRooms(rooms).map((r) => r.id)).toEqual(["open", "full"]);
     expect(availableBeds(rooms[1]!)).toBe(2);
     expect(availableBeds(rooms[0]!)).toBe(0);
+  });
+
+  it("formats room category for lists", () => {
+    expect(
+      roomCategoryLabel(
+        room({
+          id: "r",
+          number: "1",
+          gender: "FEMALE",
+          ac: true,
+          attached_bathroom: false,
+          capacity: 2,
+        }),
+      ),
+    ).toBe("Girls · Shared · AC · Shared bath");
+  });
+
+  it("filters rooms by category and openness", () => {
+    const rooms = [
+      room({
+        id: "g-ac",
+        number: "1",
+        gender: "FEMALE",
+        ac: true,
+        attached_bathroom: true,
+        capacity: 2,
+        available_beds: 1,
+      }),
+      room({
+        id: "b-non",
+        number: "2",
+        gender: "MALE",
+        ac: false,
+        attached_bathroom: false,
+        capacity: 1,
+        available_beds: 0,
+      }),
+    ];
+    expect(filterRooms(rooms, { gender: "FEMALE" }).map((r) => r.id)).toEqual(["g-ac"]);
+    expect(filterRooms(rooms, { ac: false, openOnly: false }).map((r) => r.id)).toEqual(["b-non"]);
+    expect(filterRooms(rooms, { sharing: false }).map((r) => r.id)).toEqual(["b-non"]);
+  });
+
+  it("flattens and filters rooms across pools", () => {
+    const north = pool({
+      id: "north",
+      name: "North Residency",
+      status: "READY",
+      location: "Gate 2",
+      rooms: [
+        room({ id: "n1", number: "N-101", pool_id: "north", gender: "FEMALE", available_beds: 1 }),
+      ],
+    });
+    const south = pool({
+      id: "south",
+      name: "South Guest House",
+      status: "READY",
+      location: "South quad",
+      rooms: [
+        room({ id: "s1", number: "S-201", pool_id: "south", gender: "MALE", available_beds: 0 }),
+      ],
+    });
+    const flat = flattenPoolRooms([north, south]);
+    expect(flat.map((i) => i.room.id)).toEqual(["n1", "s1"]);
+    expect(filterPoolRooms(flat, { poolId: "north" }).map((i) => i.room.id)).toEqual(["n1"]);
+    expect(filterPoolRooms(flat, {}, "south").map((i) => i.room.id)).toEqual(["s1"]);
+    expect(filterPoolRooms(flat, {}, "gate").map((i) => i.room.id)).toEqual(["n1"]);
+    expect(sortPoolRooms(flat).map((i) => i.room.id)).toEqual(["n1", "s1"]);
+    expect(groupPoolRooms(sortPoolRooms(flat)).map((g) => g.pool.id)).toEqual([
+      "north",
+      "south",
+    ]);
+    expect(poolDisplayName("Smoke Hostel 1791098266")).toBe("Smoke Hostel");
   });
 
   it("summarizes desk stats", () => {
