@@ -6,7 +6,12 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog, SearchField, SectionLabel } from "@/components/desk/kit";
 import { DeskEyebrow } from "@/components/desk/atmosphere";
-import { RoomFiltersBar, StayPoolHeader, StayRoomRow } from "@/components/stay/bits";
+import {
+  RoomFiltersBar,
+  StayPoolHeader,
+  StayRoomGrid,
+  StayRoomRow,
+} from "@/components/stay/bits";
 import {
   AssignGuestDialog,
   CreatePoolDialog,
@@ -93,8 +98,19 @@ function StayHome({ user }: { user: User }) {
   const [deletingRoom, setDeletingRoom] = useState<{ pool: Pool; room: Room } | null>(null);
   const [assigning, setAssigning] = useState<{ pool: Pool; room: Room } | null>(null);
   const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
+  /** Pool ids the user has collapsed; missing = expanded. */
+  const [collapsedPools, setCollapsedPools] = useState<Set<string>>(() => new Set());
   const removeRoom = useDeleteRoom(deletingRoom?.pool.id ?? "");
   const removePool = useDeletePool();
+
+  function togglePoolCollapsed(poolId: string) {
+    setCollapsedPools((prev) => {
+      const next = new Set(prev);
+      if (next.has(poolId)) next.delete(poolId);
+      else next.add(poolId);
+      return next;
+    });
+  }
 
   const writeQuery = useDebouncedCallback(
     (value: string) => {
@@ -123,7 +139,7 @@ function StayHome({ user }: { user: User }) {
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(15,118,110,0.12),_transparent_55%),linear-gradient(180deg,#0f172a08,_transparent_40%)]"
       />
-      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
+      <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
         <header className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -254,7 +270,7 @@ function StayHome({ user }: { user: User }) {
                     setQuery(value);
                     writeQuery(value);
                   }}
-                  placeholder="Search by room, pool, or hostel…"
+                  placeholder="Search by room, guest, or pool…"
                   className="flex-1"
                 />
                 {canWriteRoom ? (
@@ -347,12 +363,15 @@ function StayHome({ user }: { user: User }) {
               <div className="flex flex-col gap-6">
                 {roomGroups.map(({ pool, rooms }) => {
                   const openSpots = rooms.reduce((n, room) => n + availableBeds(room), 0);
+                  const expanded = !collapsedPools.has(pool.id);
                   return (
                     <section key={pool.id} className="flex flex-col gap-2">
                       <StayPoolHeader
                         pool={pool}
                         roomCount={rooms.length}
                         openSpots={openSpots}
+                        expanded={expanded}
+                        onToggle={() => togglePoolCollapsed(pool.id)}
                         canWritePool={canWritePool}
                         canWriteRoom={canWriteRoom}
                         onEdit={() => setEditingPool(pool)}
@@ -362,20 +381,22 @@ function StayHome({ user }: { user: User }) {
                         }}
                         onDelete={() => setDeletingPool(pool)}
                       />
-                      <div className="flex flex-col gap-2">
-                        {rooms.map((room) => (
-                          <StayRoomRow
-                            key={room.id}
-                            pool={pool}
-                            room={room}
-                            canWrite={canWriteRoom}
-                            canAllot={canAllot}
-                            onAssign={() => setAssigning({ pool, room })}
-                            onEdit={() => setEditingRoom({ pool, room })}
-                            onDelete={() => setDeletingRoom({ pool, room })}
-                          />
-                        ))}
-                      </div>
+                      {expanded ? (
+                        <StayRoomGrid>
+                          {rooms.map((room) => (
+                            <StayRoomRow
+                              key={room.id}
+                              pool={pool}
+                              room={room}
+                              canWrite={canWriteRoom}
+                              canAllot={canAllot}
+                              onAssign={() => setAssigning({ pool, room })}
+                              onEdit={() => setEditingRoom({ pool, room })}
+                              onDelete={() => setDeletingRoom({ pool, room })}
+                            />
+                          ))}
+                        </StayRoomGrid>
+                      ) : null}
                     </section>
                   );
                 })}

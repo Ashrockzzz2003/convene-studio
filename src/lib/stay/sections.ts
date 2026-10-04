@@ -185,11 +185,18 @@ export function flattenPoolRooms(pools: Pool[]): PoolRoom[] {
 export function matchesRoomSearch(item: PoolRoom, q: string) {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
-  return (
+  if (
     item.room.number.toLowerCase().includes(needle) ||
     item.room.floor.toLowerCase().includes(needle) ||
     item.pool.name.toLowerCase().includes(needle) ||
     item.pool.location.toLowerCase().includes(needle)
+  ) {
+    return true;
+  }
+  return item.room.allotments.some(
+    (a) =>
+      a.guest_name.toLowerCase().includes(needle) ||
+      a.guest_email.toLowerCase().includes(needle),
   );
 }
 

@@ -177,6 +177,40 @@ describe("stay sections", () => {
     expect(poolDisplayName("Smoke Hostel 1791098266")).toBe("Smoke Hostel");
   });
 
+  it("searches rooms by allotted guest name or email", () => {
+    const north = pool({
+      id: "north",
+      name: "North",
+      status: "READY",
+      rooms: [
+        room({
+          id: "n1",
+          number: "N-101",
+          pool_id: "north",
+          allotments: [
+            {
+              id: "a1",
+              room_id: "n1",
+              guest_name: "Ananya Rao",
+              guest_email: "ananya@example.com",
+              status: "CONFIRMED",
+              source: "STAFF",
+              registration_transaction_ids: [],
+              check_in_at: "",
+              check_out_at: "",
+              allotted_at: "",
+            },
+          ],
+        }),
+        room({ id: "n2", number: "N-102", pool_id: "north" }),
+      ],
+    });
+    const flat = flattenPoolRooms([north]);
+    expect(filterPoolRooms(flat, {}, "ananya").map((i) => i.room.id)).toEqual(["n1"]);
+    expect(filterPoolRooms(flat, {}, "example.com").map((i) => i.room.id)).toEqual(["n1"]);
+    expect(filterPoolRooms(flat, {}, "n-102").map((i) => i.room.id)).toEqual(["n2"]);
+  });
+
   it("summarizes desk stats", () => {
     const pools = [
       pool({ id: "a", name: "A", status: "READY", capacity: 10, allotted_count: 3 }),

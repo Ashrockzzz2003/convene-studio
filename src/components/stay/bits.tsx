@@ -1,6 +1,13 @@
 import type { Tone } from "@/components/desk/kit";
 import { StatusRail, ToneDot } from "@/components/desk/kit";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,9 +15,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, MoreHorizontal, Pencil, X } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, Mail, MoreHorizontal, Pencil, Phone, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import {
+  allotmentStatusLabel,
   clearRoomFilterChip,
   emptyRoomListFilters,
   fillRatio,
@@ -28,6 +36,7 @@ import {
 import {
   activeAllotments,
   availableBeds,
+  type BedAllotment,
   type Pool,
   type Room,
   type RoomGender,
@@ -329,6 +338,8 @@ export function StayPoolHeader({
   pool,
   roomCount,
   openSpots,
+  expanded,
+  onToggle,
   canWritePool,
   canWriteRoom,
   onEdit,
@@ -338,6 +349,8 @@ export function StayPoolHeader({
   pool: Pool;
   roomCount: number;
   openSpots: number;
+  expanded: boolean;
+  onToggle: () => void;
   canWritePool: boolean;
   canWriteRoom: boolean;
   onEdit: () => void;
@@ -345,21 +358,29 @@ export function StayPoolHeader({
   onDelete: () => void;
 }) {
   const showMenu = canWritePool || canWriteRoom;
+  const title = poolDisplayName(pool.name);
   return (
-    <div className="flex items-start justify-between gap-2 px-0.5">
-      <div className="min-w-0">
-        <Link
-          to="/stay/pools/$poolId"
-          params={{ poolId: pool.id }}
-          className="block truncate font-heading text-base tracking-tight hover:underline"
-        >
-          {poolDisplayName(pool.name)}
-        </Link>
-        <p className="text-xs tabular-nums text-muted-foreground">
-          {roomCount} room{roomCount === 1 ? "" : "s"} · {openSpots} open spot
-          {openSpots === 1 ? "" : "s"}
-        </p>
-      </div>
+    <div className="flex items-start justify-between gap-2 rounded-xl px-0.5">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className="flex min-w-0 flex-1 items-start gap-2 rounded-lg py-0.5 text-left hover:bg-muted/40"
+      >
+        <ChevronDown
+          className={cn(
+            "mt-1 size-4 shrink-0 text-muted-foreground transition-transform",
+            expanded ? "" : "-rotate-90",
+          )}
+        />
+        <span className="min-w-0">
+          <span className="block truncate font-heading text-base tracking-tight">{title}</span>
+          <span className="block text-xs tabular-nums text-muted-foreground">
+            {roomCount} room{roomCount === 1 ? "" : "s"} · {openSpots} open spot
+            {openSpots === 1 ? "" : "s"}
+          </span>
+        </span>
+      </button>
       {showMenu ? (
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -369,7 +390,7 @@ export function StayPoolHeader({
                 variant="ghost"
                 size="icon"
                 className="size-8 shrink-0 rounded-full"
-                aria-label={`Actions for ${poolDisplayName(pool.name)}`}
+                aria-label={`Actions for ${title}`}
               />
             }
           >
@@ -403,6 +424,92 @@ export function StayPoolHeader({
   );
 }
 
+/** Responsive grid wrapper for room cards. */
+export function StayRoomGrid({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
+  );
+}
+
+function guestNamesLabel(guests: BedAllotment[]) {
+  if (guests.length === 0) return null;
+  if (guests.length === 1) return guests[0]!.guest_name;
+  if (guests.length === 2) {
+    return `${guests[0]!.guest_name} · ${guests[1]!.guest_name}`;
+  }
+  return `${guests[0]!.guest_name} +${guests.length - 1}`;
+}
+
+function GuestContactButton({ guests }: { guests: BedAllotment[] }) {
+  const [open, setOpen] = useState(false);
+  if (guests.length === 0) return null;
+  const linkClass = cn(
+    buttonVariants({ variant: "outline", size: "sm" }),
+    "max-w-full rounded-full",
+  );
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="rounded-full"
+        onClick={() => setOpen(true)}
+      >
+        Contact
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {guests.length === 1 ? "Guest contact" : "Guest contacts"}
+            </DialogTitle>
+            <DialogDescription>
+              Reach the people allotted to this room.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="flex flex-col gap-3">
+            {guests.map((guest) => {
+              const phone = guest.guest_phone?.trim() || null;
+              return (
+                <li
+                  key={guest.id}
+                  className="flex flex-col gap-2 rounded-xl border px-3 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{guest.guest_name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {allotmentStatusLabel(guest.status)}
+                    </p>
+                  </div>
+                  <div className="flex min-w-0 flex-wrap gap-2">
+                    <a
+                      href={`mailto:${guest.guest_email}`}
+                      className={linkClass}
+                    >
+                      <Mail data-icon="inline-start" />
+                      <span className="truncate">{guest.guest_email}</span>
+                    </a>
+                    {phone ? (
+                      <a
+                        href={`tel:${phone.replace(/\s+/g, "")}`}
+                        className={linkClass}
+                      >
+                        <Phone data-icon="inline-start" />
+                        <span className="truncate">{phone}</span>
+                      </a>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 export function StayRoomRow({
   pool,
   room,
@@ -422,27 +529,34 @@ export function StayRoomRow({
 }) {
   const tone = roomAvailabilityTone(room);
   const open = availableBeds(room);
-  const occupied = activeAllotments(room).length;
+  const guests = activeAllotments(room);
+  const occupied = guests.length;
   const canDelete = occupied === 0;
   const showAssign = canAllot && open > 0;
-  const showActions = canWrite || showAssign;
+  const guestLabel = guestNamesLabel(guests);
+  const showActions = canWrite || showAssign || guests.length > 0;
 
   return (
-    <div className="relative flex overflow-hidden rounded-2xl border bg-card/90">
-      <StatusRail tone={tone} />
+    <div className="relative flex h-full min-h-[11rem] flex-col overflow-hidden rounded-2xl border bg-card/90">
+      <StatusRail tone={tone} className="inset-y-0 w-1 rounded-none" />
       <Link
         to="/stay/pools/$poolId/rooms/$roomId"
         params={{ poolId: pool.id, roomId: room.id }}
-        className="min-w-0 flex-1 py-3.5 pr-2 pl-5 hover:bg-muted/40"
+        className="flex min-h-0 flex-1 flex-col gap-2 py-3.5 pr-3 pl-5 hover:bg-muted/40"
       >
         <RoomOccupancyRow room={room} />
-        <p className="mt-2 text-xs text-muted-foreground">
+        {guestLabel ? (
+          <p className="truncate text-sm text-foreground/90">{guestLabel}</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">No guests yet</p>
+        )}
+        <p className="mt-auto text-xs text-muted-foreground">
           {roomTypeLabel(room.room_type)}
           {room.floor ? ` · ${room.floor}` : ""}
         </p>
       </Link>
       {showActions ? (
-        <div className="flex shrink-0 flex-col items-end justify-center gap-1 py-3 pr-2">
+        <div className="flex items-center gap-1 border-t px-3 py-2 pl-5">
           {showAssign ? (
             <Button
               type="button"
@@ -450,11 +564,12 @@ export function StayRoomRow({
               className="rounded-full"
               onClick={onAssign}
             >
-              Assign guest
+              Assign
             </Button>
           ) : null}
+          {guests.length > 0 ? <GuestContactButton guests={guests} /> : null}
           {canWrite ? (
-            <div className="flex items-center gap-0.5">
+            <div className="ml-auto flex items-center gap-0.5">
               <Button
                 type="button"
                 variant="ghost"

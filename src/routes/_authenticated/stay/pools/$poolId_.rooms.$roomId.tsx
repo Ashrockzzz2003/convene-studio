@@ -141,7 +141,7 @@ function RoomView({
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
-  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [unassigning, setUnassigning] = useState<BedAllotment | null>(null);
 
   return (
     <>
@@ -206,15 +206,8 @@ function RoomView({
                 key={guest.id}
                 guest={guest}
                 canAllot={canAllot}
-                pending={unassign.isPending && removingId === guest.id}
-                onUnassign={() => {
-                  setRemovingId(guest.id);
-                  unassign.mutate(guest.id, {
-                    onSuccess: () => toast.success("Unassigned"),
-                    onError: () => toast.error("Couldn't unassign"),
-                    onSettled: () => setRemovingId(null),
-                  });
-                }}
+                pending={unassign.isPending && unassigning?.id === guest.id}
+                onUnassign={() => setUnassigning(guest)}
               />
             ))}
           </ul>
@@ -291,6 +284,30 @@ function RoomView({
           })
         }
       />
+      <ConfirmDialog
+        open={!!unassigning}
+        onOpenChange={(open) => {
+          if (!open && !unassign.isPending) setUnassigning(null);
+        }}
+        title={
+          unassigning
+            ? `Free up room for ${unassigning.guest_name}?`
+            : "Free up room?"
+        }
+        description="Unassigns them from this room. You can assign someone else afterward."
+        confirmLabel="Free up"
+        pending={unassign.isPending}
+        onConfirm={() => {
+          if (!unassigning) return;
+          unassign.mutate(unassigning.id, {
+            onSuccess: () => {
+              setUnassigning(null);
+              toast.success("Guest unassigned");
+            },
+            onError: () => toast.error("Couldn't free up the room"),
+          });
+        }}
+      />
       <ProvisionalPasswordDialog
         open={!!otp}
         onOpenChange={(next) => {
@@ -317,6 +334,7 @@ function GuestRow({
   const window = stayWindowLabel(guest.check_in_at, guest.check_out_at);
   const active = isActiveAllotment(guest);
   const status = active ? guest.status : "EXPIRED";
+  const phone = guest.guest_phone?.trim() || null;
   const meta = [
     allotmentStatusLabel(status),
     allotmentSourceLabel(guest.source),
@@ -331,7 +349,23 @@ function GuestRow({
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{guest.guest_name}</p>
         <p className="truncate text-xs text-muted-foreground">
-          {guest.guest_email}
+          <a
+            href={`mailto:${guest.guest_email}`}
+            className="underline-offset-2 hover:text-foreground hover:underline"
+          >
+            {guest.guest_email}
+          </a>
+          {phone ? (
+            <>
+              {" · "}
+              <a
+                href={`tel:${phone.replace(/\s+/g, "")}`}
+                className="underline-offset-2 hover:text-foreground hover:underline"
+              >
+                {phone}
+              </a>
+            </>
+          ) : null}
           {meta.length ? ` · ${meta.join(" · ")}` : ""}
         </p>
       </div>
@@ -341,7 +375,7 @@ function GuestRow({
           variant="ghost"
           size="icon"
           className="shrink-0 rounded-full"
-          aria-label={`Unassign ${guest.guest_name}`}
+          aria-label={`Free up room for ${guest.guest_name}`}
           disabled={pending}
           onClick={onUnassign}
         >

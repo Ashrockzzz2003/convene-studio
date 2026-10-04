@@ -2,9 +2,14 @@ import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-ro
 import { ArrowLeft, Pencil, Plus, RotateCw, ShieldAlert, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog, SectionLabel, StatusRail } from "@/components/desk/kit";
+import { ConfirmDialog, SearchField, SectionLabel, StatusRail } from "@/components/desk/kit";
 import { StatusLinkButton } from "@/components/status/status-link";
-import { PoolOccupancyRow, RoomFiltersBar, StayRoomRow } from "@/components/stay/bits";
+import {
+  PoolOccupancyRow,
+  RoomFiltersBar,
+  StayRoomGrid,
+  StayRoomRow,
+} from "@/components/stay/bits";
 import {
   AssignGuestDialog,
   PoolFormDialog,
@@ -35,10 +40,12 @@ import type { User } from "@/lib/auth/types";
 import { useDeletePool, useDeleteRoom, useStayPool } from "@/lib/stay/queries";
 import {
   emptyRoomListFilters,
-  filterRooms,
+  filterPoolRooms,
+  flattenPoolRooms,
+  poolDisplayName,
   type RoomListFilters,
   roomListFiltersActive,
-  sortRooms,
+  sortPoolRooms,
 } from "@/lib/stay/sections";
 import type { Pool, Room } from "@/lib/stay/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -64,7 +71,7 @@ function PoolDetailPage() {
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(15,118,110,0.1),_transparent_55%)]"
       />
-      <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
+      <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
         <nav className="flex items-center gap-1 text-sm text-muted-foreground">
           <Link to="/stay" className="inline-flex items-center gap-1.5 hover:text-foreground">
             <ArrowLeft className="size-4" />
@@ -133,12 +140,16 @@ function PoolView({
   const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
   const [editingPool, setEditingPool] = useState(false);
   const [deletingPool, setDeletingPool] = useState(false);
+  const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<RoomListFilters>(emptyRoomListFilters);
   const removeRoom = useDeleteRoom(pool.id);
   const removePool = useDeletePool();
-  const rooms = useMemo(() => sortRooms(pool.rooms), [pool.rooms]);
-  const filteredRooms = useMemo(() => filterRooms(rooms, filters), [rooms, filters]);
-  const filtering = roomListFiltersActive(filters);
+  const allRooms = useMemo(() => flattenPoolRooms([pool]), [pool]);
+  const filteredRooms = useMemo(
+    () => sortPoolRooms(filterPoolRooms(allRooms, filters, query)).map((i) => i.room),
+    [allRooms, filters, query],
+  );
+  const filtering = roomListFiltersActive(filters) || !!query.trim();
 
   return (
     <>
@@ -205,16 +216,18 @@ function PoolView({
         </div>
       </header>
 
-      <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <SectionLabel count={filtering ? filteredRooms.length : rooms.length}>
-            Rooms
-          </SectionLabel>
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <SearchField
+            label="Search rooms"
+            value={query}
+            onChange={setQuery}
+            placeholder="Search by room, guest, or floor…"
+            className="flex-1"
+          />
           {canWriteRooms ? (
             <Button
               type="button"
-              variant="ghost"
-              size="sm"
               className="rounded-full"
               onClick={() => setAdding(true)}
             >
@@ -224,9 +237,15 @@ function PoolView({
           ) : null}
         </div>
 
-        {rooms.length > 0 ? <RoomFiltersBar filters={filters} onChange={setFilters} /> : null}
+        {pool.rooms.length > 0 ? (
+          <RoomFiltersBar filters={filters} onChange={setFilters} />
+        ) : null}
 
-        {rooms.length === 0 ? (
+        <SectionLabel count={filtering ? filteredRooms.length : pool.rooms.length}>
+          Rooms
+        </SectionLabel>
+
+        {pool.rooms.length === 0 ? (
           canWriteRooms ? (
             <button
               type="button"
@@ -245,17 +264,20 @@ function PoolView({
           )
         ) : filteredRooms.length === 0 ? (
           <p className="rounded-2xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">
-            No rooms match these filters.{" "}
+            No rooms match.{" "}
             <button
               type="button"
-              onClick={() => setFilters(emptyRoomListFilters())}
+              onClick={() => {
+                setFilters(emptyRoomListFilters());
+                setQuery("");
+              }}
               className="underline underline-offset-2 hover:text-foreground"
             >
               Clear
             </button>
           </p>
         ) : (
-          <div className="flex flex-col gap-2">
+          <StayRoomGrid>
             {filteredRooms.map((room) => (
               <StayRoomRow
                 key={room.id}
@@ -268,7 +290,7 @@ function PoolView({
                 onDelete={() => setDeletingRoom(room)}
               />
             ))}
-          </div>
+          </StayRoomGrid>
         )}
       </section>
 
@@ -326,7 +348,7 @@ function PoolView({
       <ConfirmDialog
         open={deletingPool}
         onOpenChange={setDeletingPool}
-        title={`Delete ${pool.name}?`}
+        title={`Delete ${poolDisplayName(pool.name)}?`}
         description="Removes this pool and its rooms. Unassign guests first."
         confirmLabel="Delete"
         pending={removePool.isPending}
