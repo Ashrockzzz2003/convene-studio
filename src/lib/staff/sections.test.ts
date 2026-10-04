@@ -49,6 +49,7 @@ const staff = (partial: Partial<StaffUser> & Pick<StaffUser, "id" | "name" | "em
   affiliation: null,
   state: "active",
   is_general_admin: false,
+  is_platform_administrator: false,
   demo_password: false,
   orgs: [],
   ...partial,

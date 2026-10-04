@@ -85,6 +85,7 @@ function MyWorkHome({ user }: { user: User }) {
       conference_role: null,
       affiliation: null,
       is_general_admin: user.is_general_admin,
+      is_platform_administrator: user.is_platform_administrator,
       demo_password: false,
       orgs: user.memberships.map((m) => ({
         org_id: m.org_id,

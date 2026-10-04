@@ -37,6 +37,7 @@ const person = (overrides: Partial<StaffUser> = {}): StaffUser => ({
   conference_role: null,
   affiliation: null,
   is_general_admin: false,
+  is_platform_administrator: false,
   demo_password: false,
   orgs: [{ org_id: "org1", org_slug: "hall", role: "admin", member_id: "m1" }],
   ...overrides,
