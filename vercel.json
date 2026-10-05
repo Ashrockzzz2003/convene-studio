@@ -4,13 +4,14 @@
   "installCommand": "bun install --frozen-lockfile",
   "buildCommand": "bun run build",
   "outputDirectory": "dist",
-  "rewrites": [
+  "routes": [
     {
-      "source": "/api/:path*",
-      "destination": "https://convene-api-u4i6xemyda-uc.a.run.app/api/:path*"
-    },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+      "src": "/api/(.*)",
+      "dest": "${CONVENE_API_ORIGIN}/api/$1",
+      "env": ["CONVENE_API_ORIGIN"]
+    }
   ],
+  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/assets/(.*)",
