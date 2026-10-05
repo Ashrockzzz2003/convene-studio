@@ -208,6 +208,10 @@ export const canStayRoomWrite = (user: User) =>
 export const canStayAllot = (user: User) =>
   can(user, "accommodation.allot", ORG_IDS.accommodation);
 
+/** Move room between pools: accommodation admin/member, general, or super. */
+export const canStayMoveRoom = (user: User) =>
+  canStayAllot(user) || canStayRoomWrite(user);
+
 /** Self stay request is for guests only — desk staff manage pools and rooms. */
 export const canStayRequest = (user: User) => isGuest(user);
 

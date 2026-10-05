@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, Mail, MoreHorizontal, Pencil, Phone, X } from "lucide-react";
+import { CircleHelp, ChevronDown, Mail, MoreHorizontal, Pencil, Phone, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import {
   allotmentStatusLabel,
@@ -27,11 +27,13 @@ import {
   poolTone,
   roomCategoryLabel,
   roomFillRatio,
+  roomOccupancyLabel,
   roomFilterChips,
   roomListFilterCount,
   roomListFiltersActive,
   type RoomListFilters,
   roomTypeLabel,
+  stayWindowLabel,
 } from "@/lib/stay/sections";
 import {
   activeAllotments,
@@ -42,6 +44,114 @@ import {
   type RoomGender,
 } from "@/lib/stay/types";
 import { cn } from "cn";
+
+const OCCUPANCY_NIGHTS = ["1", "2", "3", "4", "5", "6"] as const;
+const OCCUPANCY_STAYS = [
+  { name: "A", start: 0, end: 2, note: "1–3 Dec" },
+  { name: "B", start: 0, end: 2, note: "1–3 Dec" },
+  { name: "C", start: 2, end: 6, note: "3–7 Dec" },
+] as const;
+
+/** Help control — opens night-based occupancy guide as a dialog. */
+export function StayOccupancyHelp({ className }: { className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className={cn("shrink-0 rounded-full", className)}
+        aria-label="How occupancy works"
+        onClick={() => setOpen(true)}
+      >
+        <CircleHelp />
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>How occupancy works</DialogTitle>
+            <DialogDescription>
+              One stay = one spot, only on the nights it covers.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-pretty text-muted-foreground">
+              Sharing rooms have that many spots. For any stay window, the desk counts live
+              stays that overlap those nights and compares to capacity. Checkout on the
+              morning of day N frees the spot for someone checking in that day.
+            </p>
+
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                Twin room · 2 spots · Dec nights
+              </p>
+              <div
+                className="flex flex-col gap-1.5"
+                role="img"
+                aria-label="Timeline: guests A and B share nights 1 and 2; guest C takes nights 3 through 6 after checkout"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="w-5 shrink-0" aria-hidden />
+                  <div className="grid min-w-0 flex-1 grid-cols-6 gap-0">
+                    {OCCUPANCY_NIGHTS.map((night) => (
+                      <span
+                        key={night}
+                        className="text-center text-[0.65rem] tabular-nums text-muted-foreground"
+                      >
+                        {night}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                {OCCUPANCY_STAYS.map((stay) => (
+                  <div key={stay.name} className="flex items-center gap-2">
+                    <span className="w-5 shrink-0 text-xs font-medium tabular-nums">
+                      {stay.name}
+                    </span>
+                    <div className="relative h-7 min-w-0 flex-1">
+                      <div
+                        className="absolute inset-y-0 flex items-center justify-center rounded-md bg-teal-700/85 px-1 text-[0.6rem] font-medium text-teal-50 dark:bg-teal-500/80"
+                        style={{
+                          left: `${(stay.start / OCCUPANCY_NIGHTS.length) * 100}%`,
+                          width: `${((stay.end - stay.start) / OCCUPANCY_NIGHTS.length) * 100}%`,
+                        }}
+                        title={stay.note}
+                      >
+                        {stay.note}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                A and B can both stay 1–3. C can take a spot from the 3rd. A third guest for
+                1–3 is rejected — both spots are taken those nights.
+              </p>
+            </div>
+
+            <ul className="flex flex-col gap-2 text-sm text-muted-foreground">
+              <li className="flex gap-2">
+                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
+                <span>
+                  <span className="font-medium text-foreground">Pending holds</span> — still
+                  occupy those nights until they expire or are confirmed.
+                </span>
+              </li>
+              <li className="flex gap-2">
+                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-slate-500 dark:bg-slate-400" />
+                <span>
+                  <span className="font-medium text-foreground">Open / full</span> — comes from
+                  the API’s night-aware availability, not a raw guest count.
+                </span>
+              </li>
+            </ul>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
 
 export function OccupancyBar({
   ratio,
@@ -114,7 +224,6 @@ function availabilityLabel(open: number) {
 
 export function RoomOccupancyRow({ room }: { room: Room }) {
   const open = availableBeds(room);
-  const occupied = activeAllotments(room).length;
   const tone = roomAvailabilityTone(room);
   return (
     <div className="flex flex-col gap-2">
@@ -138,7 +247,7 @@ export function RoomOccupancyRow({ room }: { room: Room }) {
       </div>
       <div className="flex flex-col gap-1">
         <p className="text-xs tabular-nums text-muted-foreground">
-          {occupied} / {room.capacity} occupied
+          {roomOccupancyLabel(room)}
         </p>
         {room.capacity > 1 ? <OccupancyBar ratio={roomFillRatio(room)} tone={tone} /> : null}
       </div>
@@ -440,6 +549,14 @@ function guestNamesLabel(guests: BedAllotment[]) {
   return `${guests[0]!.guest_name} +${guests.length - 1}`;
 }
 
+function nextStayWindowLabel(guests: BedAllotment[]) {
+  if (guests.length === 0) return null;
+  const sorted = [...guests].sort(
+    (a, b) => new Date(a.check_in_at).getTime() - new Date(b.check_in_at).getTime(),
+  );
+  return stayWindowLabel(sorted[0]!.check_in_at, sorted[0]!.check_out_at);
+}
+
 function GuestContactButton({ guests }: { guests: BedAllotment[] }) {
   const [open, setOpen] = useState(false);
   if (guests.length === 0) return null;
@@ -515,17 +632,22 @@ export function StayRoomRow({
   room,
   canWrite,
   canAllot,
+  canMove = false,
   onAssign,
   onEdit,
   onDelete,
+  onMove,
 }: {
   pool: Pool;
   room: Room;
   canWrite: boolean;
   canAllot: boolean;
+  /** Accommodation staff can move rooms between pools (members included). */
+  canMove?: boolean;
   onAssign: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onMove?: () => void;
 }) {
   const tone = roomAvailabilityTone(room);
   const open = availableBeds(room);
@@ -534,7 +656,9 @@ export function StayRoomRow({
   const canDelete = occupied === 0;
   const showAssign = canAllot && open > 0;
   const guestLabel = guestNamesLabel(guests);
-  const showActions = canWrite || showAssign || guests.length > 0;
+  const nextWindow = nextStayWindowLabel(guests);
+  const showMenu = canWrite || (canMove && !!onMove);
+  const showActions = canWrite || showAssign || guests.length > 0 || showMenu;
 
   return (
     <div className="relative flex h-full min-h-[11rem] flex-col overflow-hidden rounded-2xl border bg-card/90">
@@ -546,7 +670,14 @@ export function StayRoomRow({
       >
         <RoomOccupancyRow room={room} />
         {guestLabel ? (
-          <p className="truncate text-sm text-foreground/90">{guestLabel}</p>
+          <div className="min-w-0 space-y-0.5">
+            <p className="truncate text-sm text-foreground/90">{guestLabel}</p>
+            {nextWindow ? (
+              <p className="truncate text-xs tabular-nums text-muted-foreground">
+                {guests.length > 1 ? `Next · ${nextWindow}` : nextWindow}
+              </p>
+            ) : null}
+          </div>
         ) : (
           <p className="text-sm text-muted-foreground">No guests yet</p>
         )}
@@ -568,18 +699,20 @@ export function StayRoomRow({
             </Button>
           ) : null}
           {guests.length > 0 ? <GuestContactButton guests={guests} /> : null}
-          {canWrite ? (
+          {showMenu ? (
             <div className="ml-auto flex items-center gap-0.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-                aria-label={`Edit room ${room.number}`}
-                onClick={onEdit}
-              >
-                <Pencil />
-              </Button>
+              {canWrite ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="rounded-full"
+                  aria-label={`Edit room ${room.number}`}
+                  onClick={onEdit}
+                >
+                  <Pencil />
+                </Button>
+              ) : null}
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
@@ -594,15 +727,22 @@ export function StayRoomRow({
                 >
                   <MoreHorizontal />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-40">
-                  <DropdownMenuItem onClick={onEdit}>Edit room</DropdownMenuItem>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={!canDelete}
-                    onClick={onDelete}
-                  >
-                    Delete room
-                  </DropdownMenuItem>
+                <DropdownMenuContent align="end" className="w-44">
+                  {canWrite ? (
+                    <DropdownMenuItem onClick={onEdit}>Edit room</DropdownMenuItem>
+                  ) : null}
+                  {canMove && onMove ? (
+                    <DropdownMenuItem onClick={onMove}>Move to pool</DropdownMenuItem>
+                  ) : null}
+                  {canWrite ? (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={!canDelete}
+                      onClick={onDelete}
+                    >
+                      Delete room
+                    </DropdownMenuItem>
+                  ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>

@@ -3,6 +3,7 @@ import { ApiError, apiRequest } from "@/lib/api/client";
 import { USE_MOCK_API } from "@/lib/auth/service";
 import {
   activeAllotments,
+  availableBeds,
   type BedAllotDraft,
   type BedAllotment,
   bedAllotmentSchema,
@@ -102,6 +103,16 @@ export async function updateRoom(poolId: string, roomId: string, draft: Partial<
 export async function deleteRoom(poolId: string, roomId: string) {
   if (USE_MOCK_API) return mock.deleteRoom(poolId, roomId);
   await apiRequest(roomPath(poolId, roomId), { method: "DELETE", schema: z.unknown() });
+}
+
+/** Move a room to another pool; allotments stay on the room. */
+export async function moveRoom(sourcePoolId: string, roomId: string, destPoolId: string) {
+  if (USE_MOCK_API) return mock.moveRoom(sourcePoolId, roomId, destPoolId);
+  return apiRequest(roomPath(sourcePoolId, roomId, "/move"), {
+    method: "POST",
+    body: { pool_id: destPoolId },
+    schema: roomSchema,
+  });
 }
 
 export async function allotGuest(poolId: string, roomId: string, draft: BedAllotDraft) {
@@ -444,6 +455,42 @@ const mock = {
       rooms: pool.rooms.filter((r) => r.id !== roomId),
     });
     savePools(pools);
+  },
+  async moveRoom(sourcePoolId: string, roomId: string, destPoolId: string) {
+    const pools = loadPools();
+    const sourceIndex = pools.findIndex((p) => p.id === sourcePoolId);
+    const destIndex = pools.findIndex((p) => p.id === destPoolId);
+    if (sourceIndex < 0 || destIndex < 0) throw notFound();
+    const source = pools[sourceIndex]!;
+    const dest = pools[destIndex]!;
+    const roomIndex = source.rooms.findIndex((r) => r.id === roomId);
+    if (roomIndex < 0) throw notFound();
+    const room = source.rooms[roomIndex]!;
+    if (sourcePoolId === destPoolId) {
+      return { ...room, available_beds: availableBeds(room) };
+    }
+    if (dest.rooms.some((r) => r.number.toLowerCase() === room.number.toLowerCase())) {
+      throw new ApiError({
+        failure: "conflict",
+        status: 409,
+        serverMessage: `Pool already has a room numbered ${room.number}.`,
+      });
+    }
+    const moved: Room = {
+      ...room,
+      pool_id: destPoolId,
+      updated_at: now(),
+    };
+    pools[sourceIndex] = recompute({
+      ...source,
+      rooms: source.rooms.filter((r) => r.id !== roomId),
+    });
+    pools[destIndex] = recompute({
+      ...dest,
+      rooms: [...dest.rooms, moved],
+    });
+    savePools(pools);
+    return { ...moved, available_beds: availableBeds(moved) };
   },
   async allotGuest(
     poolId: string,

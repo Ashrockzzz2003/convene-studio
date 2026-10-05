@@ -12,6 +12,7 @@ import {
 } from "@/components/stay/bits";
 import {
   AssignGuestDialog,
+  MoveRoomDialog,
   PoolFormDialog,
   RoomFormDialog,
 } from "@/components/stay/dialogs";
@@ -29,6 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import {
   canStayAllot,
+  canStayMoveRoom,
   canStayPoolWrite,
   canStayRoomWrite,
   needsStay,
@@ -37,7 +39,7 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
-import { useDeletePool, useDeleteRoom, useStayPool } from "@/lib/stay/queries";
+import { useDeletePool, useDeleteRoom, useStayPool, useStayPools } from "@/lib/stay/queries";
 import {
   emptyRoomListFilters,
   filterPoolRooms,
@@ -133,10 +135,14 @@ function PoolView({
   const canWriteRooms = canStayRoomWrite(user);
   const canWritePool = canStayPoolWrite(user);
   const canAllot = canStayAllot(user);
+  const canMoveRoom = canStayMoveRoom(user);
+  const poolsQuery = useStayPools();
+  const allPools = poolsQuery.data ?? [pool];
   const [adding, setAdding] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [deletingRoom, setDeletingRoom] = useState<Room | null>(null);
   const [assigningRoom, setAssigningRoom] = useState<Room | null>(null);
+  const [movingRoom, setMovingRoom] = useState<Room | null>(null);
   const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
   const [editingPool, setEditingPool] = useState(false);
   const [deletingPool, setDeletingPool] = useState(false);
@@ -285,9 +291,11 @@ function PoolView({
                 room={room}
                 canWrite={canWriteRooms}
                 canAllot={canAllot}
+                canMove={canMoveRoom && allPools.length > 1}
                 onAssign={() => setAssigningRoom(room)}
                 onEdit={() => setEditingRoom(room)}
                 onDelete={() => setDeletingRoom(room)}
+                onMove={() => setMovingRoom(room)}
               />
             ))}
           </StayRoomGrid>
@@ -311,6 +319,15 @@ function PoolView({
         poolId={pool.id}
         roomId={assigningRoom?.id ?? ""}
         onProvisioned={(name, password) => setOtp({ name, password })}
+      />
+      <MoveRoomDialog
+        open={!!movingRoom}
+        onOpenChange={(open) => {
+          if (!open) setMovingRoom(null);
+        }}
+        sourcePoolId={pool.id}
+        room={movingRoom}
+        pools={allPools}
       />
       <ProvisionalPasswordDialog
         open={!!otp}

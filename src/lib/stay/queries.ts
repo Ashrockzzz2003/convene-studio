@@ -9,6 +9,7 @@ import {
   getRoom,
   getSelfStay,
   listPools,
+  moveRoom,
   requestStay,
   unassignGuest,
   updatePool,
@@ -129,6 +130,24 @@ export function useDeleteRoom(poolId: string) {
   return useMutation({
     mutationFn: (roomId: string) => deleteRoom(poolId, roomId),
     onSuccess: () => invalidate(poolId),
+  });
+}
+
+export function useMoveRoom(sourcePoolId: string, roomId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (destPoolId: string) => moveRoom(sourcePoolId, roomId, destPoolId),
+    onSuccess: (room, destPoolId) => {
+      // Seed the dest route cache and leave the current room query intact so
+      // the detail page can navigate without flashing "not found".
+      queryClient.setQueryData(stayKeys.room(destPoolId, room.id), room);
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: stayKeys.pools() }),
+        queryClient.invalidateQueries({ queryKey: stayKeys.self() }),
+        queryClient.invalidateQueries({ queryKey: stayKeys.pool(sourcePoolId) }),
+        queryClient.invalidateQueries({ queryKey: stayKeys.pool(destPoolId) }),
+      ]);
+    },
   });
 }
 

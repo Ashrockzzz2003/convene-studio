@@ -1,9 +1,12 @@
 import type { Tone } from "@/components/desk/kit";
+import { formatDateTime } from "@/lib/format";
 import {
   activeAllotments,
   availableBeds,
   type AllotmentSource,
   type AllotmentStatus,
+  type BedAllotment,
+  isActiveAllotment,
   type Pool,
   type PoolStatus,
   type Room,
@@ -76,6 +79,27 @@ export function allotmentStatusLabel(status: AllotmentStatus) {
   }
 }
 
+export function allotmentStatusTone(status: AllotmentStatus): Tone {
+  switch (status) {
+    case "PENDING":
+      return "attention";
+    case "EXPIRED":
+      return "muted";
+    default:
+      return "success";
+  }
+}
+
+/** Active stays first, then by check-in time. */
+export function sortRoomAllotments(allotments: BedAllotment[], now = Date.now()) {
+  return [...allotments].sort((a, b) => {
+    const aActive = isActiveAllotment(a, now) ? 0 : 1;
+    const bActive = isActiveAllotment(b, now) ? 0 : 1;
+    if (aActive !== bActive) return aActive - bActive;
+    return new Date(a.check_in_at).getTime() - new Date(b.check_in_at).getTime();
+  });
+}
+
 export function allotmentSourceLabel(source: AllotmentSource) {
   return source === "PARTNER" ? "Partner" : "Staff";
 }
@@ -102,7 +126,18 @@ export function fillRatio(pool: Pool) {
 
 export function roomFillRatio(room: Room) {
   if (room.capacity <= 0) return 0;
-  return Math.min(1, activeAllotments(room).length / room.capacity);
+  const open = availableBeds(room);
+  return Math.min(1, Math.max(0, (room.capacity - open) / room.capacity));
+}
+
+/** Desk copy: stays can stack across nights, so never show guests/capacity as a fraction. */
+export function roomOccupancyLabel(room: Room) {
+  const stays = activeAllotments(room).length;
+  const open = availableBeds(room);
+  const openPart = open <= 0 ? "full" : open === 1 ? "1 open" : `${open} open`;
+  if (stays === 0) return `Capacity ${room.capacity} · ${openPart}`;
+  const stayPart = stays === 1 ? "1 stay" : `${stays} stays`;
+  return `${stayPart} · capacity ${room.capacity} · ${openPart}`;
 }
 
 export function matchesPool(pool: Pool, q: string) {
@@ -320,8 +355,7 @@ export function stayWindowLabel(checkIn?: string | null, checkOut?: string | nul
   const inDate = new Date(checkIn);
   const outDate = new Date(checkOut);
   if (Number.isNaN(inDate.getTime()) || Number.isNaN(outDate.getTime())) return null;
-  const fmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  return `${fmt.format(inDate)} → ${fmt.format(outDate)}`;
+  return `${formatDateTime(checkIn)} → ${formatDateTime(checkOut)}`;
 }
 
 export function deskStats(pools: Pool[]) {

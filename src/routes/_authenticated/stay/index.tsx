@@ -8,6 +8,7 @@ import { ConfirmDialog, SearchField, SectionLabel } from "@/components/desk/kit"
 import { DeskEyebrow } from "@/components/desk/atmosphere";
 import {
   RoomFiltersBar,
+  StayOccupancyHelp,
   StayPoolHeader,
   StayRoomGrid,
   StayRoomRow,
@@ -15,6 +16,7 @@ import {
 import {
   AssignGuestDialog,
   CreatePoolDialog,
+  MoveRoomDialog,
   PoolFormDialog,
   RequestStayDialog,
   RoomFormDialog,
@@ -33,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import {
   canStayAllot,
+  canStayMoveRoom,
   canStayPoolWrite,
   canStayRequest,
   canStayRoomWrite,
@@ -83,6 +86,7 @@ function StayHome({ user }: { user: User }) {
   const canWritePool = canStayPoolWrite(user);
   const canWriteRoom = canStayRoomWrite(user);
   const canAllot = canStayAllot(user);
+  const canMoveRoom = canStayMoveRoom(user);
   const canRequest = canStayRequest(user);
   const poolsQuery = useStayPools();
   const selfQuery = useStaySelf(canRequest);
@@ -97,6 +101,7 @@ function StayHome({ user }: { user: User }) {
   const [editingRoom, setEditingRoom] = useState<{ pool: Pool; room: Room } | null>(null);
   const [deletingRoom, setDeletingRoom] = useState<{ pool: Pool; room: Room } | null>(null);
   const [assigning, setAssigning] = useState<{ pool: Pool; room: Room } | null>(null);
+  const [movingRoom, setMovingRoom] = useState<{ pool: Pool; room: Room } | null>(null);
   const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
   /** Pool ids the user has collapsed; missing = expanded. */
   const [collapsedPools, setCollapsedPools] = useState<Set<string>>(() => new Set());
@@ -155,20 +160,23 @@ function StayHome({ user }: { user: User }) {
                 </p>
               ) : null}
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="shrink-0 rounded-full"
-              onClick={() => {
-                void poolsQuery.refetch();
-                if (canRequest) void selfQuery.refetch();
-              }}
-              disabled={poolsQuery.isFetching || (canRequest && selfQuery.isFetching)}
-              aria-label="Refresh"
-            >
-              {poolsQuery.isFetching || selfQuery.isFetching ? <Spinner /> : <RotateCw />}
-            </Button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {canAllot || canWriteRoom ? <StayOccupancyHelp /> : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={() => {
+                  void poolsQuery.refetch();
+                  if (canRequest) void selfQuery.refetch();
+                }}
+                disabled={poolsQuery.isFetching || (canRequest && selfQuery.isFetching)}
+                aria-label="Refresh"
+              >
+                {poolsQuery.isFetching || selfQuery.isFetching ? <Spinner /> : <RotateCw />}
+              </Button>
+            </div>
           </div>
 
           {canRequest && self ? (
@@ -390,9 +398,11 @@ function StayHome({ user }: { user: User }) {
                               room={room}
                               canWrite={canWriteRoom}
                               canAllot={canAllot}
+                              canMove={canMoveRoom && pools.length > 1}
                               onAssign={() => setAssigning({ pool, room })}
                               onEdit={() => setEditingRoom({ pool, room })}
                               onDelete={() => setDeletingRoom({ pool, room })}
+                              onMove={() => setMovingRoom({ pool, room })}
                             />
                           ))}
                         </StayRoomGrid>
@@ -462,6 +472,15 @@ function StayHome({ user }: { user: User }) {
         poolId={assigning?.pool.id ?? ""}
         roomId={assigning?.room.id ?? ""}
         onProvisioned={(name, password) => setOtp({ name, password })}
+      />
+      <MoveRoomDialog
+        open={!!movingRoom}
+        onOpenChange={(open) => {
+          if (!open) setMovingRoom(null);
+        }}
+        sourcePoolId={movingRoom?.pool.id ?? ""}
+        room={movingRoom?.room ?? null}
+        pools={pools}
       />
       <ProvisionalPasswordDialog
         open={!!otp}

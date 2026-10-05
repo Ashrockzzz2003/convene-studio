@@ -17,11 +17,12 @@ import {
   useAllotGuest,
   useCreatePool,
   useCreateRoom,
+  useMoveRoom,
   useRequestStay,
   useUpdatePool,
   useUpdateRoom,
 } from "@/lib/stay/queries";
-import { roomGenderLabel, roomTypeLabel } from "@/lib/stay/sections";
+import { poolDisplayName, roomGenderLabel, roomTypeLabel } from "@/lib/stay/sections";
 import {
   defaultStayWindow,
   type Pool,
@@ -640,7 +641,7 @@ function AssignGuestForm({
   return (
     <FormDialogBody
       title="Assign guest"
-      description="Fills an open spot in this room. New guests get a temporary password to sign in."
+      description="Reserves one spot for these check-in and check-out times. Open spots are night-aware — sequential stays can share a room after checkout."
       onSubmit={form.handleSubmit((values) => {
         const checkInAt = fromLocalDateTimeValue(values.checkIn);
         const checkOutAt = fromLocalDateTimeValue(values.checkOut);
@@ -743,6 +744,119 @@ function AssignGuestForm({
             </Field>
           )}
         />
+      </FieldGroup>
+    </FormDialogBody>
+  );
+}
+
+export function MoveRoomDialog({
+  open,
+  onOpenChange,
+  sourcePoolId,
+  room,
+  pools,
+  onMoved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  sourcePoolId: string;
+  room: Room | null;
+  pools: Pool[];
+  onMoved?: (destPoolId: string, room: Room) => void;
+}) {
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange}>
+      {open && room ? (
+        <MoveRoomForm
+          sourcePoolId={sourcePoolId}
+          room={room}
+          pools={pools}
+          onMoved={onMoved}
+        />
+      ) : null}
+    </FormDialog>
+  );
+}
+
+function MoveRoomForm({
+  sourcePoolId,
+  room,
+  pools,
+  onMoved,
+}: {
+  sourcePoolId: string;
+  room: Room;
+  pools: Pool[];
+  onMoved?: (destPoolId: string, room: Room) => void;
+}) {
+  const { done } = useFormDialog();
+  const move = useMoveRoom(sourcePoolId, room.id);
+  const [attempt, setAttempt] = useState(0);
+  const destinations = pools.filter((p) => p.id !== sourcePoolId);
+  const [destPoolId, setDestPoolId] = useState(
+    () => (destinations.length === 1 ? destinations[0]!.id : ""),
+  );
+
+  return (
+    <FormDialogBody
+      title={`Move room ${room.number}?`}
+      description="Moves the room to another pool. Guests stay on this room — allotments are not changed."
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!destPoolId) {
+          setAttempt((n) => n + 1);
+          return;
+        }
+        move.mutate(destPoolId, {
+          onError: () => setAttempt((n) => n + 1),
+          onSuccess: (moved) => {
+            toast.success(`Moved to ${poolDisplayName(
+              pools.find((p) => p.id === destPoolId)?.name ?? "pool",
+            )}`);
+            onMoved?.(destPoolId, moved);
+            done();
+          },
+        });
+      }}
+      dirty={!!destPoolId || destinations.length === 0}
+      pending={move.isPending}
+      submitLabel="Move room"
+      pendingLabel="Moving…"
+    >
+      <FieldGroup className="gap-4">
+        <FormAlert
+          message={
+            destinations.length === 0
+              ? "Add another pool before moving this room."
+              : !destPoolId && attempt > 0
+                ? "Pick a destination pool."
+                : saveErrorMessage(
+                    move.error,
+                    "You don't have permission to move rooms.",
+                    "Couldn't move the room — the destination may already have this number.",
+                  )
+          }
+          attempt={attempt || (destinations.length === 0 ? 1 : 0)}
+        />
+        {destinations.length > 0 ? (
+          <Field data-invalid={!destPoolId && attempt > 0 ? true : undefined}>
+            <FieldLabel>Destination pool</FieldLabel>
+            <div className="flex flex-wrap gap-1.5">
+              {destinations.map((pool) => (
+                <ChipToggle
+                  key={pool.id}
+                  active={destPoolId === pool.id}
+                  onClick={() => setDestPoolId(pool.id)}
+                >
+                  {poolDisplayName(pool.name)}
+                </ChipToggle>
+              ))}
+            </div>
+            {!destPoolId && attempt > 0 ? (
+              <FieldError errors={[{ message: "Pick a pool." }]} />
+            ) : null}
+          </Field>
+        ) : null}
       </FieldGroup>
     </FormDialogBody>
   );
