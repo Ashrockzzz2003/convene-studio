@@ -122,5 +122,7 @@ export function accentSurface(accent: DeskAccent): string {
       return "border-teal-500/15 bg-teal-500/[0.04]";
     case "staff":
       return "border-emerald-500/15 bg-emerald-500/[0.04]";
+    case "users":
+      return "border-indigo-500/15 bg-indigo-500/[0.04]";
   }
 }
