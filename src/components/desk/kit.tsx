@@ -232,6 +232,8 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel = "Keep",
+  destructive = true,
   pending,
   onConfirm,
 }: {
@@ -240,6 +242,9 @@ export function ConfirmDialog({
   title: string;
   description?: string;
   confirmLabel: string;
+  cancelLabel?: string;
+  /** When false, confirm uses the primary button style (e.g. Sync). Default destructive. */
+  destructive?: boolean;
   pending?: boolean;
   onConfirm: () => void;
 }) {
@@ -251,8 +256,12 @@ export function ConfirmDialog({
           {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Keep</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={pending} onClick={onConfirm}>
+          <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={destructive ? "destructive" : "default"}
+            disabled={pending}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

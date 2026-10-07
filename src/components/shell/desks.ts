@@ -1,4 +1,5 @@
 import {
+  BadgeCheck,
   BedDouble,
   CarFront,
   ClipboardList,
@@ -14,7 +15,7 @@ export const DESK_META: Record<
   {
     label: string;
     icon: LucideIcon;
-    to?: "/staff/work" | "/hub" | "/transport" | "/finance" | "/stay" | "/pr";
+    to?: "/staff/work" | "/hub" | "/transport" | "/finance" | "/stay" | "/pr" | "/users";
     /** Soft badge in nav — desk is usable but still being shaped. */
     earlyAccess?: boolean;
   }
@@ -25,4 +26,5 @@ export const DESK_META: Record<
   stay: { label: "Stay", icon: BedDouble, to: "/stay", earlyAccess: true },
   finance: { label: "Finance", icon: IndianRupee, to: "/finance", earlyAccess: true },
   pr: { label: "Design", icon: Megaphone, to: "/pr", earlyAccess: true },
+  users: { label: "Registrations", icon: BadgeCheck, to: "/users", earlyAccess: true },
 };

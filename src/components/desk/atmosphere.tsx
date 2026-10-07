@@ -1,7 +1,7 @@
 import { cn } from "cn";
 
 /** Soft page wash + eyebrow colors per desk. Uses brand-adjacent hues, not one flat gray. */
-export type DeskAccent = "hub" | "transport" | "finance" | "stay" | "pr" | "staff";
+export type DeskAccent = "hub" | "transport" | "finance" | "stay" | "pr" | "staff" | "users";
 
 const ACCENT = {
   hub: {
@@ -41,6 +41,12 @@ const ACCENT = {
     wash2: null as string | null,
     eyebrow: "text-emerald-800/80 dark:text-emerald-300/80",
     badge: "bg-emerald-900/10 text-emerald-900/70 dark:bg-emerald-300/15 dark:text-emerald-200/80",
+  },
+  users: {
+    wash: "rgba(79,70,229,0.12)",
+    wash2: null as string | null,
+    eyebrow: "text-indigo-800/80 dark:text-indigo-300/80",
+    badge: "bg-indigo-900/10 text-indigo-900/70 dark:bg-indigo-300/15 dark:text-indigo-200/80",
   },
 } as const;
 

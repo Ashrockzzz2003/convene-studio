@@ -176,6 +176,9 @@ export const needsFinance = (user: User) =>
 
 export const needsStay = (user: User) => hasVertical(user, "accommodation");
 
+/** Conference registrations: org admins plus platform / general admin — not desk members. */
+export const needsUsers = (user: User) => canStaffWriteAnywhere(user);
+
 export const needsPr = (user: User) =>
   isSuper(user) ||
   isGeneral(user) ||
@@ -378,13 +381,13 @@ export function canRejectPoster(
   return false;
 }
 
-export type Desk = "work" | "hub" | "transport" | "stay" | "finance" | "pr";
+export type Desk = "work" | "hub" | "transport" | "stay" | "finance" | "pr" | "users";
 
 /** Work list is for desk members only — admins use Hub / People / vertical desks. */
 export const needsWork = (user: User) =>
   user.memberships.some((m) => m.role.toLowerCase() === "member");
 
-const DESK_ORG: Record<Exclude<Desk, "work" | "hub">, OrgSlug> = {
+const DESK_ORG: Record<Exclude<Desk, "work" | "hub" | "users">, OrgSlug> = {
   transport: "transport",
   stay: "accommodation",
   finance: "finance",
@@ -396,19 +399,24 @@ export function visibleDesks(user: User): Desk[] {
   // Members land on Work; venue admins get Hub instead.
   if (needsWork(user)) desks.push("work");
   if (needsHub(user)) desks.push("hub");
-  for (const [desk, slug] of Object.entries(DESK_ORG) as [Exclude<Desk, "work" | "hub">, OrgSlug][]) {
+  for (const [desk, slug] of Object.entries(DESK_ORG) as [
+    Exclude<Desk, "work" | "hub" | "users">,
+    OrgSlug,
+  ][]) {
     // Any desk member can open Finance to propose spend — not only finance vertical.
     if (desk === "finance" ? needsFinance(user) : hasVertical(user, slug)) {
       desks.push(desk);
     }
   }
+  // Last so it never steals the post-login landing from Stay / Hub / Transport.
+  if (needsUsers(user)) desks.push("users");
   return desks;
 }
 
 /** First desk in the sidebar — used as the post-login landing. */
 export function homePathFor(
   user: User,
-): "/staff/work" | "/hub" | "/transport" | "/finance" | "/stay" | "/pr" | "/home" {
+): "/staff/work" | "/hub" | "/transport" | "/finance" | "/stay" | "/pr" | "/users" | "/home" {
   const first = visibleDesks(user)[0];
   switch (first) {
     case "work":
@@ -423,6 +431,8 @@ export function homePathFor(
       return "/finance";
     case "pr":
       return "/pr";
+    case "users":
+      return "/users";
     default:
       return "/home";
   }
