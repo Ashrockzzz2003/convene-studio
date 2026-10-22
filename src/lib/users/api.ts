@@ -2,7 +2,9 @@ import { apiRequest } from "@/lib/api/client";
 import { USE_MOCK_API } from "@/lib/auth/service";
 import {
   type Registration,
+  type Revenue,
   registrationListSchema,
+  revenueSchema,
   type SyncReport,
   syncReportSchema,
 } from "@/lib/users/types";
@@ -29,6 +31,14 @@ export async function syncRegistrations() {
   return apiRequest("/users/sync", {
     method: "POST",
     schema: syncReportSchema,
+  });
+}
+
+export async function getRevenue(signal?: AbortSignal) {
+  if (USE_MOCK_API) return mock.revenue();
+  return apiRequest("/users/revenue", {
+    schema: revenueSchema,
+    signal,
   });
 }
 
@@ -82,6 +92,49 @@ const mock = {
       done: registrations.filter((r) => r.status === "done").length,
       total: registrations.length,
       registrations,
+      revenue: MOCK_REVENUE,
     };
   },
+  async revenue(): Promise<Revenue> {
+    return MOCK_REVENUE;
+  },
+};
+
+const MOCK_REVENUE: Revenue = {
+  currency: "INR",
+  earned: { payments: 2, amount: 10000, gst: 1800, amount_with_gst: 11800 },
+  by_purpose: [
+    { purpose: "registration", payments: 1, amount: 6000, gst: 1080, amount_with_gst: 7080 },
+    { purpose: "accommodation", payments: 1, amount: 4000, gst: 720, amount_with_gst: 4720 },
+  ],
+  registration_by_category: [
+    { category: "Paper Authors (ACM)", payments: 1, amount: 6000, gst: 1080, amount_with_gst: 7080 },
+  ],
+  failed: { payments: 1, amount: 2000, gst: 360, amount_with_gst: 2360 },
+  receipts: [
+    {
+      purpose: "registration",
+      category: "Paper Authors (ACM)",
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      phone: "+910000000000",
+      transaction_id: "COMPUTE26-REG-DEMO",
+      amount: 6000,
+      gst: 1080,
+      amount_with_gst: 7080,
+      paid_at: "2026-10-01T10:00:00.000Z",
+    },
+    {
+      purpose: "accommodation",
+      category: "Paper Authors (ACM)",
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      phone: "+910000000000",
+      transaction_id: "COMPUTE26-STAY-DEMO",
+      amount: 4000,
+      gst: 720,
+      amount_with_gst: 4720,
+      paid_at: "2026-10-02T10:00:00.000Z",
+    },
+  ],
 };

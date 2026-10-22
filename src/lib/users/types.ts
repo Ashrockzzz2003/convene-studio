@@ -30,13 +30,54 @@ export const registrationListSchema = z.object({
   registrations: z.array(registrationSchema).default([]),
 });
 
+const moneySchema = z.object({
+  payments: z.number().catch(0),
+  amount: z.number().catch(0),
+  gst: z.number().catch(0),
+  amount_with_gst: z.number().catch(0),
+});
+
+const purposeRevenueSchema = moneySchema.extend({
+  purpose: z.string().catch(""),
+});
+
+const categoryRevenueSchema = moneySchema.extend({
+  category: z.string().catch(""),
+});
+
+const revenueReceiptSchema = z.object({
+  purpose: z.string().catch(""),
+  category: z.string().catch(""),
+  name: z.string().catch(""),
+  email: z.string().catch(""),
+  phone: z.string().nullish(),
+  transaction_id: z.string().catch(""),
+  amount: z.number().catch(0),
+  gst: z.number().catch(0),
+  amount_with_gst: z.number().catch(0),
+  paid_at: z.string(),
+});
+
+export const revenueSchema = z.object({
+  currency: z.string().catch("INR"),
+  earned: moneySchema,
+  by_purpose: z.array(purposeRevenueSchema).catch([]),
+  registration_by_category: z.array(categoryRevenueSchema).catch([]),
+  receipts: z.array(revenueReceiptSchema).catch([]),
+  failed: moneySchema,
+});
+
 export const syncReportSchema = z.object({
   pending: z.number(),
   done: z.number(),
   total: z.number(),
   registrations: z.array(registrationSchema).default([]),
+  revenue: revenueSchema.optional(),
 });
 
 export type RegistrationStay = z.infer<typeof registrationStaySchema>;
 export type Registration = z.infer<typeof registrationSchema>;
+export type RevenueMoney = z.infer<typeof moneySchema>;
+export type Revenue = z.infer<typeof revenueSchema>;
+export type RevenueReceipt = z.infer<typeof revenueReceiptSchema>;
 export type SyncReport = z.infer<typeof syncReportSchema>;

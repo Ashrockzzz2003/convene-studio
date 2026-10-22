@@ -3,6 +3,7 @@ import { useDebouncedCallback } from "@tanstack/react-pacer";
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   BadgeCheck,
+  Download,
   LayoutGrid,
   Mail,
   Phone,
@@ -17,6 +18,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { ConfirmDialog, SearchField, SectionLabel } from "@/components/desk/kit";
+import { EarningsPanel } from "@/components/users/earnings-panel";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -41,7 +43,8 @@ import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { stayPoolsQuery } from "@/lib/stay/queries";
 import { allotmentStatusLabel, flattenPoolRooms, stayWindowLabel } from "@/lib/stay/sections";
-import { useSyncRegistrations, useUsersRegistrations } from "@/lib/users/queries";
+import { downloadEarningsCsv, formatRupees, paidForEmail, receiptsForEmail } from "@/lib/users/money";
+import { useSyncRegistrations, useUsersRegistrations, useUsersRevenue } from "@/lib/users/queries";
 import type { Registration, RegistrationStatus } from "@/lib/users/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
@@ -53,6 +56,8 @@ const searchSchema = z.object({
   status: z.enum(["pending", "done"]).optional().catch(undefined),
   stay: z.enum(["with", "without"]).optional().catch(undefined),
   view: z.enum(["grid", "table"]).optional().catch(undefined),
+  purpose: z.string().optional().catch(undefined),
+  category: z.string().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authenticated/users/")({
@@ -77,6 +82,7 @@ function RegistrationsList() {
   const canSync = user ? canStaffWriteAnywhere(user) : false;
   const showStayLinks = user ? needsStay(user) : false;
   const [syncOpen, setSyncOpen] = useState(false);
+  const [withGst, setWithGst] = useState(true);
   const [query, setQuery] = useState(search.q ?? "");
   const writeQuery = useDebouncedCallback(
     (value: string) => {
@@ -86,6 +92,7 @@ function RegistrationsList() {
     { wait: 300 },
   );
   const regsQuery = useUsersRegistrations(search.q, search.status);
+  const earningsQuery = useUsersRevenue(true);
   const poolsQuery = useQuery({ ...stayPoolsQuery(), enabled: showStayLinks });
   const sync = useSyncRegistrations();
   const roomsById = useMemo(() => {
@@ -101,11 +108,22 @@ function RegistrationsList() {
   }, [poolsQuery.data]);
 
   const people = regsQuery.data ?? [];
+  const receipts = earningsQuery.data?.receipts ?? [];
   const visible = useMemo(() => {
-    if (search.stay === "with") return people.filter((p) => p.stay);
-    if (search.stay === "without") return people.filter((p) => !p.stay);
-    return people;
-  }, [people, search.stay]);
+    return people.filter((person) => {
+      if (search.stay === "with" && !person.stay) return false;
+      if (search.stay === "without" && person.stay) return false;
+      if (search.category && (person.category || "Unknown") !== search.category) return false;
+      if (
+        search.purpose &&
+        earningsQuery.data &&
+        receiptsForEmail(receipts, person.email, search.purpose).length === 0
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [people, receipts, earningsQuery.data, search.stay, search.category, search.purpose]);
   const view = search.view === "table" ? "table" : "grid";
   const pending = people.filter((p) => p.status === "pending").length;
   const done = people.filter((p) => p.status === "done").length;
@@ -148,6 +166,7 @@ function RegistrationsList() {
                 className="rounded-full"
                 onClick={() => {
                   void regsQuery.refetch();
+                  void earningsQuery.refetch();
                   if (showStayLinks) void poolsQuery.refetch();
                 }}
                 disabled={regsQuery.isFetching}
@@ -222,6 +241,22 @@ function RegistrationsList() {
           </div>
         </header>
 
+        <EarningsPanel
+          revenue={earningsQuery.data}
+          loading={earningsQuery.isPending}
+          error={earningsQuery.error}
+          withGst={withGst}
+          onWithGst={setWithGst}
+          purpose={search.purpose}
+          category={search.category}
+          onPurpose={(purpose) =>
+            navigate({ search: (s) => ({ ...s, purpose }), replace: true })
+          }
+          onCategory={(category) =>
+            navigate({ search: (s) => ({ ...s, category }), replace: true })
+          }
+        />
+
         {regsQuery.isPending ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Skeleton className="h-36 rounded-2xl" />
@@ -252,13 +287,19 @@ function RegistrationsList() {
           <Empty className="rounded-3xl border bg-card/80 backdrop-blur">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                {search.q || search.status || search.stay ? <SearchX /> : <BadgeCheck />}
+                {search.q || search.status || search.stay || search.purpose || search.category ? (
+                  <SearchX />
+                ) : (
+                  <BadgeCheck />
+                )}
               </EmptyMedia>
               <EmptyTitle>
-                {search.q || search.status || search.stay ? "No matches" : "No registrations"}
+                {search.q || search.status || search.stay || search.purpose || search.category
+                  ? "No matches"
+                  : "No registrations"}
               </EmptyTitle>
               <EmptyDescription>
-                {search.q || search.status || search.stay
+                {search.q || search.status || search.stay || search.purpose || search.category
                   ? "Try another search or clear the filters."
                   : canSync
                     ? "Run Sync to pull conference registrations from ACM Compute."
@@ -270,6 +311,28 @@ function RegistrationsList() {
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
               <SectionLabel count={visible.length}>People</SectionLabel>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={!earningsQuery.data}
+                  onClick={() =>
+                    downloadEarningsCsv(
+                      (earningsQuery.data?.receipts ?? []).filter((receipt) => {
+                        if (search.purpose && receipt.purpose !== search.purpose) return false;
+                        if (search.category && (receipt.category || "Unknown") !== search.category) return false;
+                        return visible.some(
+                          (person) => person.email.trim().toLowerCase() === receipt.email.trim().toLowerCase(),
+                        );
+                      }),
+                    )
+                  }
+                >
+                  <Download />
+                  CSV
+                </Button>
               <div
                 role="group"
                 aria-label="View"
@@ -307,21 +370,24 @@ function RegistrationsList() {
                   );
                 })}
               </div>
+              </div>
             </div>
             {view === "table" ? (
               <RegistrationsTable
                 people={visible}
                 roomsById={roomsById}
                 showStayLink={showStayLinks}
+                paidFor={(email) => paidForEmail(receipts, email, withGst, search.purpose)}
               />
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {visible.map((person) => (
                   <RegistrationCard
                     key={person.email}
                     person={person}
                     room={person.stay ? roomsById.get(person.stay.room_id) : undefined}
                     showStayLink={showStayLinks}
+                    paid={paidForEmail(receipts, person.email, withGst, search.purpose)}
                   />
                 ))}
               </div>
@@ -450,10 +516,12 @@ function RegistrationsTable({
   people,
   roomsById,
   showStayLink,
+  paidFor,
 }: {
   people: Registration[];
   roomsById: Map<string, RoomRef>;
   showStayLink: boolean;
+  paidFor: (email: string) => number | null;
 }) {
   return (
     <div className="overflow-hidden rounded-2xl border bg-card/80 backdrop-blur">
@@ -464,6 +532,7 @@ function RegistrationsTable({
             <TableHead>Status</TableHead>
             <TableHead>Category</TableHead>
             <TableHead>Transaction</TableHead>
+            <TableHead>Paid</TableHead>
             <TableHead>Stay</TableHead>
           </TableRow>
         </TableHeader>
@@ -500,6 +569,9 @@ function RegistrationsTable({
                   ? person.registration_transaction_ids.join(" · ")
                   : "—"}
               </TableCell>
+              <TableCell className="font-medium tabular-nums">
+                {paidFor(person.email) == null ? "—" : formatRupees(paidFor(person.email)!)}
+              </TableCell>
               <TableCell>
                 <TableStayAction
                   person={person}
@@ -519,51 +591,42 @@ function RegistrationCard({
   person,
   room,
   showStayLink,
+  paid,
 }: {
   person: Registration;
   room?: RoomRef;
   showStayLink: boolean;
+  paid: number | null;
 }) {
   return (
-    <article className="flex flex-col gap-3 rounded-3xl border bg-card/80 p-4 shadow-sm backdrop-blur">
-      <div className="min-w-0">
-        <div className="flex items-start justify-between gap-2">
-          <h2 className="font-heading text-xl tracking-tight">{person.name}</h2>
-          <StatusBadge status={person.status} />
+    <article className="flex flex-col gap-1.5 rounded-2xl border bg-card/80 px-3 py-2.5 shadow-sm backdrop-blur">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="truncate font-medium leading-tight">{person.name}</h2>
+          {person.category ? (
+            <p className="truncate text-xs text-muted-foreground">{person.category}</p>
+          ) : null}
         </div>
-        {person.category ? (
-          <p className="mt-0.5 text-sm text-muted-foreground">{person.category}</p>
-        ) : null}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <StatusBadge status={person.status} />
+          {paid != null ? (
+            <p className="text-sm font-medium tabular-nums">{formatRupees(paid)}</p>
+          ) : null}
+        </div>
       </div>
-      <div className="flex flex-col gap-1 text-sm">
-        <a
-          className="inline-flex items-center gap-1.5 text-foreground/90 hover:underline"
-          href={`mailto:${person.email}`}
-        >
-          <Mail className="size-3.5" />
-          {person.email}
+      <div className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
+        <a className="inline-flex min-w-0 items-center gap-1 hover:text-foreground hover:underline" href={`mailto:${person.email}`}>
+          <Mail className="size-3 shrink-0" />
+          <span className="truncate">{person.email}</span>
         </a>
         {person.phone ? (
-          <a
-            className="inline-flex items-center gap-1.5 text-foreground/90 hover:underline"
-            href={`tel:${person.phone}`}
-          >
-            <Phone className="size-3.5" />
-            {person.phone}
+          <a className="inline-flex min-w-0 items-center gap-1 hover:text-foreground hover:underline" href={`tel:${person.phone}`}>
+            <Phone className="size-3 shrink-0" />
+            <span className="truncate">{person.phone}</span>
           </a>
         ) : null}
       </div>
-      {person.registration_transaction_ids.length > 0 ? (
-        <p className="text-xs tabular-nums text-muted-foreground">
-          {person.registration_transaction_ids.join(" · ")}
-        </p>
-      ) : null}
-      <StayCell
-        person={person}
-        room={room}
-        showStayLink={showStayLink}
-        className="text-sm"
-      />
+      <StayCell person={person} room={room} showStayLink={showStayLink} className="truncate text-xs" />
     </article>
   );
 }
