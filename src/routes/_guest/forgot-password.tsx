@@ -185,7 +185,7 @@ function EmailStep({
 
       <div className="flex flex-col gap-3">
         <FormAlert
-          message={send.error ? "We couldn't send a code. Please try again." : null}
+          message={send.error instanceof Error ? send.error.message : null}
           attempt={send.failureCount}
         />
         <Button
@@ -302,8 +302,8 @@ function VerifyStep({
         description={
           <>
             We sent a 6-digit code to{" "}
-            <span className="font-medium text-foreground">{maskEmail(challenge.email)}</span>. Not
-            yours?{" "}
+            <span className="font-medium text-foreground">{maskEmail(challenge.email)}</span>. It
+            expires in 30 minutes. Not yours?{" "}
             <button
               type="button"
               onClick={onChangeEmail}

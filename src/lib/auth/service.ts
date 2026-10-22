@@ -4,10 +4,14 @@ import { loginDataSchema, meDataSchema, type ResetChallenge, type User } from "@
 
 export const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API === "true";
 
-/** The backend has no password-reset endpoints yet; Android mocks this path too. */
-export const PASSWORD_RESET_IS_MOCK = true;
+/** Shown only when the app is running against the mock API. */
+export const PASSWORD_RESET_IS_MOCK = USE_MOCK_API;
 export const MOCK_RESET_CODE = "123456";
-const RESET_CODE_TTL_MS = 10 * 60 * 1000;
+/** Matches the code lifetime in the reset email. */
+const RESET_CODE_TTL_MS = 30 * 60 * 1000;
+
+const forgotPasswordSchema = z.object({ status: z.literal("reset_requested") });
+const resetPasswordSchema = z.object({ status: z.literal("password_reset") });
 
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 32;
@@ -30,7 +34,7 @@ export class AuthError extends Error {
 
 const MESSAGES = {
   "invalid-credentials": "The email or password you entered is incorrect.",
-  "invalid-code": "That code doesn't match. Check the latest email and try again.",
+  "invalid-code": "That code doesn't match or has expired. Check the latest email and try again.",
   "expired-code": "That code has expired. Send a new one to continue.",
   "password-length": `Your password must be ${PASSWORD_MIN}–${PASSWORD_MAX} characters.`,
   network: "We couldn't reach Convene. Check your connection and try again.",
@@ -210,8 +214,23 @@ export async function logout(): Promise<void> {
 }
 
 export async function requestPasswordReset(email: string): Promise<ResetChallenge> {
-  await wait(600);
-  return { email: email.trim().toLowerCase(), expiresAt: Date.now() + RESET_CODE_TTL_MS };
+  const normalized = email.trim().toLowerCase();
+  if (USE_MOCK_API) {
+    await wait(600);
+    return { email: normalized, expiresAt: Date.now() + RESET_CODE_TTL_MS };
+  }
+
+  try {
+    await apiRequest("/auth/forgot-password", {
+      method: "POST",
+      body: { email: normalized },
+      schema: forgotPasswordSchema,
+      skipAuthRedirect: true,
+    });
+  } catch (error) {
+    throw mapResetError(error, "send");
+  }
+  return { email: normalized, expiresAt: Date.now() + RESET_CODE_TTL_MS };
 }
 
 export async function resetPassword(
@@ -219,10 +238,44 @@ export async function resetPassword(
   code: string,
   newPassword: string,
 ): Promise<void> {
-  await wait(600);
-  if (Date.now() > challenge.expiresAt) throw authError("expired-code");
-  if (code !== MOCK_RESET_CODE) throw authError("invalid-code");
   if (newPassword.length < PASSWORD_MIN || newPassword.length > PASSWORD_MAX) {
     throw authError("password-length");
   }
+
+  if (USE_MOCK_API) {
+    await wait(600);
+    if (Date.now() > challenge.expiresAt) throw authError("expired-code");
+    if (code !== MOCK_RESET_CODE) throw authError("invalid-code");
+    return;
+  }
+
+  try {
+    await apiRequest("/auth/reset-password", {
+      method: "POST",
+      body: { email: challenge.email, code, password: newPassword },
+      schema: resetPasswordSchema,
+      skipAuthRedirect: true,
+    });
+  } catch (error) {
+    throw mapResetError(error, "reset");
+  }
+}
+
+function mapResetError(error: unknown, action: "send" | "reset"): AuthError {
+  if (!(error instanceof ApiError)) return authError("unknown");
+  if (error.failure === "network" || error.failure === "timeout") return authError("network");
+  if (error.failure === "unavailable") {
+    return authError(
+      "network",
+      action === "send"
+        ? "We couldn't send the code just now. Try again in a moment."
+        : "Convene is temporarily unavailable. Try again in a moment.",
+    );
+  }
+  if (error.failure === "invalid") {
+    const message = error.serverMessage?.toLowerCase() ?? "";
+    if (message.includes("password")) return authError("password-length");
+    return authError("invalid-code");
+  }
+  return authError("unknown", error.serverMessage);
 }
