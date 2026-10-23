@@ -77,7 +77,7 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
 
   const demoPassword = !!draft.demoPassword;
 
-  if (draft.isGeneralAdmin && memberships.length === 0) {
+  if (memberships.length === 0) {
     const user = await apiRequest("/staff", {
       method: "POST",
       body: {
@@ -88,20 +88,12 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
         ...profile,
         org_ids: null,
         org_role: null,
-        is_general_admin: true,
+        is_general_admin: !!draft.isGeneralAdmin,
         demo_password: demoPassword,
       },
       schema: staffUserSchema,
     });
     return { user, provisionalPassword: user.provisional_password };
-  }
-
-  if (!draft.isGeneralAdmin && memberships.length === 0) {
-    throw new ApiError({
-      failure: "invalid",
-      status: 400,
-      serverMessage: "Pick at least one org.",
-    });
   }
 
   let provisional: string | null | undefined;
@@ -129,7 +121,7 @@ async function createLive(draft: StaffCreateDraft): Promise<StaffSaveResult> {
     first = false;
   }
   if (!last) {
-    throw new ApiError({ failure: "invalid", status: 400, serverMessage: "Pick at least one org." });
+    throw new ApiError({ failure: "invalid", status: 400, serverMessage: "Couldn't create this person." });
   }
   return { user: last, provisionalPassword: provisional };
 }

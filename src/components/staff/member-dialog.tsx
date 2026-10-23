@@ -114,15 +114,6 @@ function StaffMemberForm({
           role: z.enum(["member", "admin"]),
         }),
       ),
-    })
-    .superRefine((value, ctx) => {
-      if (!value.isGeneralAdmin && value.memberships.length === 0) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["memberships"],
-          message: "Pick at least one org.",
-        });
-      }
     });
 
   const form = useForm<z.infer<typeof schema>>({
@@ -141,7 +132,6 @@ function StaffMemberForm({
   });
 
   const memberships = useWatch({ control: form.control, name: "memberships" }) ?? [];
-  const isGeneralAdmin = useWatch({ control: form.control, name: "isGeneralAdmin" });
   const category = useWatch({ control: form.control, name: "category" }) ?? "other";
 
   const availableOrgs = useMemo(() => {
@@ -354,13 +344,7 @@ function StaffMemberForm({
                       Cross-desk access without an org membership.
                     </span>
                   </span>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={(checked) => {
-                      field.onChange(checked);
-                      if (checked) form.clearErrors("memberships");
-                    }}
-                  />
+                  <Switch checked={field.value} onCheckedChange={field.onChange} />
                 </label>
               )}
             />
@@ -387,7 +371,8 @@ function StaffMemberForm({
           ) : null}
 
           <Field data-invalid={form.formState.errors.memberships ? true : undefined}>
-            <FieldLabel>Orgs</FieldLabel>
+            <FieldLabel>Desks</FieldLabel>
+            <p className="text-xs text-muted-foreground">Optional.</p>
             <div className="flex flex-col gap-2">
               {memberships.map((m) => {
                 const editable = canEditMembership(m);
@@ -443,7 +428,7 @@ function StaffMemberForm({
                 );
               })}
 
-              {availableOrgs.length > 0 && !(isGeneralAdmin && memberships.length === 0) ? (
+              {availableOrgs.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {availableOrgs.map((slug) => (
                     <button

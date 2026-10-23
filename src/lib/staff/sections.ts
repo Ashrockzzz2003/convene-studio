@@ -129,6 +129,42 @@ export function membershipsOf(user: StaffUser): StaffMembershipDraft[] {
   return [...bySlug.values()];
 }
 
+/** One directory row per email, with every org membership kept on that person. */
+export function uniqueStaffByEmail(users: StaffUser[]): StaffUser[] {
+  const byEmail = new Map<string, StaffUser>();
+  for (const user of users) {
+    const key = user.email.trim().toLowerCase();
+    const prev = byEmail.get(key);
+    if (!prev) {
+      byEmail.set(key, user);
+      continue;
+    }
+    const orgs = [...prev.orgs];
+    for (const org of user.orgs) {
+      const slug = (org.org_slug || "").toLowerCase();
+      const already = orgs.some(
+        (existing) =>
+          existing.org_id === org.org_id &&
+          (existing.org_slug || "").toLowerCase() === slug &&
+          normalizeRole(existing.role) === normalizeRole(org.role),
+      );
+      if (!already) orgs.push(org);
+    }
+    byEmail.set(key, {
+      ...prev,
+      name: prev.name.trim() || user.name,
+      phone: prev.phone || user.phone,
+      affiliation: prev.affiliation || user.affiliation,
+      conference_role: prev.conference_role || user.conference_role,
+      is_general_admin: prev.is_general_admin || user.is_general_admin,
+      is_platform_administrator: prev.is_platform_administrator || user.is_platform_administrator,
+      demo_password: prev.demo_password || user.demo_password,
+      orgs,
+    });
+  }
+  return [...byEmail.values()];
+}
+
 export function matchesStaff(user: StaffUser, query: string): boolean {
   if (!query.trim()) return true;
   const q = query.trim().toLowerCase();

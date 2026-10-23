@@ -13,6 +13,7 @@ import {
   inferStaffCategory,
   matchesStaff,
   staffCategory,
+  uniqueStaffByEmail,
 } from "@/lib/staff/sections";
 import {
   normalizeConferenceRole,
@@ -172,5 +173,25 @@ describe("staff sections", () => {
     expect(groups[0]!.title).toBe("Convene platform");
     expect(groups[1]!.members.map((m) => m.id).sort()).toEqual(["2", "3"]);
     expect(matchesStaff(users[1]!, "hall.admin")).toBe(true);
+  });
+
+  it("keeps one person per email and all of their desks", () => {
+    const users = [
+      staff({
+        id: "a",
+        name: "Ada",
+        email: "Ada@Example.com",
+        orgs: [{ org_id: ORG_IDS.transport, org_slug: "transport", role: "admin" }],
+      }),
+      staff({
+        id: "b",
+        name: "Ada",
+        email: "ada@example.com",
+        orgs: [{ org_id: ORG_IDS.accommodation, org_slug: "accommodation", role: "admin" }],
+      }),
+    ];
+    const [person] = uniqueStaffByEmail(users);
+    expect(uniqueStaffByEmail(users)).toHaveLength(1);
+    expect(person?.orgs.map((org) => org.org_slug).sort()).toEqual(["accommodation", "transport"]);
   });
 });
