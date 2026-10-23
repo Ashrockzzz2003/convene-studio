@@ -1,6 +1,10 @@
-import { Check, Percent } from "lucide-react";
 import { useMemo } from "react";
-import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { formatRupees, taken } from "@/lib/users/money";
@@ -10,6 +14,7 @@ import { cn } from "cn";
 const COLORS = ["#38bdf8", "#a78bfa", "#34d399", "#f472b6", "#fbbf24", "#fb7185"];
 
 const PAYMENT_TYPES = ["registration", "accommodation"] as const;
+const FEATURED_TYPES = 4;
 
 function purposeLabel(purpose: string) {
   if (purpose === "registration") return "Registration";
@@ -17,6 +22,13 @@ function purposeLabel(purpose: string) {
   if (!purpose) return "Other";
   return purpose.charAt(0).toUpperCase() + purpose.slice(1);
 }
+
+export type CategoryCounts = {
+  total: number;
+  byCategory: Map<string, number>;
+};
+
+type Slice = { key: string; label: string; value: number; color: string };
 
 export function EarningsPanel({
   revenue,
@@ -28,6 +40,7 @@ export function EarningsPanel({
   onPurpose,
   category,
   onCategory,
+  counts,
 }: {
   revenue?: Revenue;
   loading: boolean;
@@ -38,9 +51,16 @@ export function EarningsPanel({
   onPurpose: (purpose: string | undefined) => void;
   category?: string;
   onCategory: (category: string | undefined) => void;
+  counts: CategoryCounts;
 }) {
   if (loading) {
-    return <Skeleton className="h-40 rounded-2xl" />;
+    return (
+      <div className="grid gap-3 md:grid-cols-3">
+        <Skeleton className="h-44 rounded-2xl" />
+        <Skeleton className="h-44 rounded-2xl" />
+        <Skeleton className="h-44 rounded-2xl" />
+      </div>
+    );
   }
   if (error || !revenue) {
     return (
@@ -58,6 +78,7 @@ export function EarningsPanel({
       onPurpose={onPurpose}
       category={category}
       onCategory={onCategory}
+      counts={counts}
     />
   );
 }
@@ -70,6 +91,7 @@ function EarningsBody({
   onPurpose,
   category,
   onCategory,
+  counts,
 }: {
   revenue: Revenue;
   withGst: boolean;
@@ -78,6 +100,7 @@ function EarningsBody({
   onPurpose: (purpose: string | undefined) => void;
   category?: string;
   onCategory: (category: string | undefined) => void;
+  counts: CategoryCounts;
 }) {
   const purposeAmounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -97,8 +120,11 @@ function EarningsBody({
       const key = item.category || "Unknown";
       if (!map.has(key)) map.set(key, taken(item, withGst));
     }
-    return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [revenue.registration_by_category, revenue.receipts, withGst]);
+    for (const name of counts.byCategory.keys()) {
+      if (!map.has(name)) map.set(name, 0);
+    }
+    return [...map.entries()].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [counts.byCategory, revenue.registration_by_category, revenue.receipts, withGst]);
 
   const paymentTypes = useMemo(() => {
     const extras = revenue.by_purpose
@@ -114,282 +140,253 @@ function EarningsBody({
       return total + taken(receipt, withGst);
     }, 0);
 
-  const paymentSlices = paymentTypes
-    .map((item, index) => ({
-      key: item,
-      label: purposeLabel(item),
-      value: category ? sumReceipts(item, category) : (purposeAmounts.get(item) ?? 0),
-      color: COLORS[index % COLORS.length]!,
-    }))
-    .filter((slice) => slice.value > 0);
+  const paymentRows: Slice[] = paymentTypes.map((item, index) => ({
+    key: item,
+    label: purposeLabel(item),
+    value: category ? sumReceipts(item, category) : (purposeAmounts.get(item) ?? 0),
+    color: COLORS[index % COLORS.length]!,
+  }));
 
-  const userSlices = userTypes
-    .map(([name, amount], index) => ({
-      key: name,
-      label: name,
-      value: purpose ? sumReceipts(purpose, name) : amount,
-      color: COLORS[(index + 2) % COLORS.length]!,
-    }))
-    .filter((slice) => slice.value > 0);
+  const userRows = userTypes.map(([name, amount], index) => ({
+    key: name,
+    label: name,
+    value: purpose ? sumReceipts(purpose, name) : amount,
+    count: counts.byCategory.get(name) ?? 0,
+    color: COLORS[index % COLORS.length]!,
+  }));
 
   const filtered = Boolean(purpose || category);
   const earned = taken(revenue.earned, withGst);
   const shown = filtered ? sumReceipts(purpose, category) : earned;
-  const trend = useMemo(() => cumulativeByDay(revenue.receipts, withGst, purpose, category), [revenue.receipts, withGst, purpose, category]);
+  const trend = useMemo(
+    () => cumulativeByDay(revenue.receipts, withGst, purpose, category),
+    [revenue.receipts, withGst, purpose, category],
+  );
 
   return (
-    <section className="flex flex-col gap-4 rounded-3xl border bg-card/80 p-4 shadow-sm backdrop-blur sm:p-5">
-      <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0">
+    <div className="grid items-stretch gap-3 md:grid-cols-3">
+      <article className="flex flex-col rounded-2xl border bg-card/80 p-4 shadow-sm backdrop-blur">
+        <div className="flex items-start justify-between gap-3">
           <p className="text-[0.65rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">
             Total earned
           </p>
-          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="GST">
-            <Button
-              type="button"
-              size="sm"
-              variant={withGst ? "default" : "outline"}
-              className="rounded-full"
-              aria-pressed={withGst}
-              onClick={() => onWithGst(true)}
-            >
-              <Percent />
-              With GST
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={withGst ? "outline" : "default"}
-              className="rounded-full"
-              aria-pressed={!withGst}
-              onClick={() => onWithGst(false)}
-            >
-              Without GST
-            </Button>
-          </div>
-          <p className="mt-2 font-heading text-4xl tracking-tight tabular-nums sm:text-5xl">
-            {formatRupees(shown)}
-          </p>
-          <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-            {filtered ? <>Showing this filter · of {formatRupees(earned)} earned · </> : null}
-            {revenue.earned.payments} payment{revenue.earned.payments === 1 ? "" : "s"}
-            {" · "}
-            {withGst ? "amounts include GST" : "amounts exclude GST"}
-          </p>
+          <Segmented
+            label="GST"
+            value={withGst ? "with" : "without"}
+            options={[
+              { id: "with", label: "Incl. GST" },
+              { id: "without", label: "Excl. GST" },
+            ]}
+            onChange={(id) => onWithGst(id === "with")}
+          />
         </div>
-        <Sparkline values={trend} />
-      </div>
+        <p className="mt-3 font-heading text-4xl tracking-tight tabular-nums">{formatRupees(shown)}</p>
+        <p className="mt-1 text-sm tabular-nums text-muted-foreground">
+          {filtered ? <>of {formatRupees(earned)} · </> : null}
+          {revenue.earned.payments} payment{revenue.earned.payments === 1 ? "" : "s"}
+        </p>
+        <div className="mt-auto pt-3">
+          <Sparkline values={trend} />
+        </div>
+      </article>
 
-      <FilterRow label="Payment type">
-        <FilterPill
-          label="All"
-          amount={category ? sumReceipts(undefined, category) : earned}
-          selected={!purpose}
-          onClick={() => onPurpose(undefined)}
-        />
-        {paymentTypes.map((item) => (
-          <FilterPill
-            key={item}
-            label={purposeLabel(item)}
-            amount={category ? sumReceipts(item, category) : (purposeAmounts.get(item) ?? 0)}
-            selected={purpose === item}
-            onClick={() => onPurpose(purpose === item ? undefined : item)}
-          />
-        ))}
-      </FilterRow>
-
-      <FilterRow label="User type">
-        <FilterPill
-          label="All"
-          amount={purpose ? (purposeAmounts.get(purpose) ?? 0) : earned}
-          selected={!category}
-          onClick={() => onCategory(undefined)}
-        />
-        {userTypes.map(([name, amount]) => (
-          <FilterPill
-            key={name}
-            label={name}
-            amount={purpose ? sumReceipts(purpose, name) : amount}
-            selected={category === name}
-            onClick={() => onCategory(category === name ? undefined : name)}
-          />
-        ))}
-      </FilterRow>
-
-      {paymentSlices.length > 0 || userSlices.length > 0 ? (
-        <div className="flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-center">
-          <Donut
-            slices={paymentSlices}
-            active={purpose}
-            onSelect={(key) => onPurpose(purpose === key ? undefined : key)}
-          />
-          <div className="min-w-0 flex-1">
-            <p className="mb-2 text-[0.65rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">
-              User type split
-            </p>
-            <StackedBar
-              slices={userSlices}
-              active={category}
-              onSelect={(key) => onCategory(category === key ? undefined : key)}
+      <article className="flex flex-col rounded-2xl border bg-card/80 p-4 shadow-sm backdrop-blur">
+        <p className="text-[0.65rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+          Payment split
+        </p>
+        <div className="mt-4">
+          <ShareBar slices={paymentRows.filter((row) => row.value > 0)} />
+        </div>
+        <ul className="mt-3 flex flex-col gap-0.5">
+          {paymentRows.map((row) => (
+            <ShareRow
+              key={row.key}
+              row={row}
+              total={paymentRows.reduce((sum, item) => sum + item.value, 0)}
+              selected={purpose === row.key}
+              onClick={() => onPurpose(purpose === row.key ? undefined : row.key)}
             />
-          </div>
-        </div>
-      ) : null}
-    </section>
-  );
-}
+          ))}
+        </ul>
+      </article>
 
-function FilterRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p className="text-[0.65rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">{label}</p>
-      <div className="flex flex-wrap gap-1.5">{children}</div>
+      <article className="flex flex-col rounded-2xl border bg-card/80 p-4 shadow-sm backdrop-blur">
+        <p className="text-[0.65rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+          User type split
+        </p>
+        <div className="mt-4">
+          <ShareBar slices={userRows.filter((row) => row.value > 0)} />
+        </div>
+        <UserTypeList rows={userRows} category={category} onCategory={onCategory} />
+      </article>
     </div>
   );
 }
 
-function FilterPill({
-  label,
-  amount,
-  selected,
-  onClick,
+function UserTypeList({
+  rows,
+  category,
+  onCategory,
 }: {
-  label: string;
-  amount: number;
-  selected: boolean;
-  onClick: () => void;
+  rows: (Slice & { count: number })[];
+  category?: string;
+  onCategory: (category: string | undefined) => void;
 }) {
+  let shown = rows.slice(0, FEATURED_TYPES);
+  let more = rows.slice(FEATURED_TYPES);
+  const selected = category ? rows.find((row) => row.key === category) : undefined;
+  if (selected && !shown.some((row) => row.key === selected.key) && shown.length > 0) {
+    const displaced = shown[shown.length - 1]!;
+    shown = [...shown.slice(0, -1), selected];
+    more = [displaced, ...more.filter((row) => row.key !== selected.key)];
+  }
+  if (rows.length === 0) {
+    return <p className="mt-3 text-sm text-muted-foreground">No user types yet.</p>;
+  }
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant={selected ? "default" : "outline"}
-      className="rounded-full"
-      aria-pressed={selected}
-      onClick={onClick}
-    >
-      {selected ? <Check /> : null}
-      {label}
-      <span className={cn("tabular-nums", selected ? "text-primary-foreground/80" : "text-muted-foreground")}>
-        {formatRupees(amount)}
-      </span>
-    </Button>
-  );
-}
-
-function Donut({
-  slices,
-  active,
-  onSelect,
-}: {
-  slices: { key: string; label: string; value: number; color: string }[];
-  active?: string;
-  onSelect: (key: string) => void;
-}) {
-  const total = slices.reduce((sum, slice) => sum + slice.value, 0) || 1;
-  const radius = 16;
-  const circumference = 2 * Math.PI * radius;
-  let offset = 0;
-  return (
-    <div className="flex items-center gap-3">
-      <svg viewBox="0 0 42 42" className="size-16 shrink-0 -rotate-90">
-        {slices.map((slice) => {
-          const length = (slice.value / total) * circumference;
-          const dash = `${length} ${circumference - length}`;
-          const element = (
-            <circle
-              key={slice.key}
-              cx="21"
-              cy="21"
-              r={radius}
-              fill="none"
-              stroke={slice.color}
-              strokeWidth="7"
-              strokeDasharray={dash}
-              strokeDashoffset={-offset}
-              className={cn("cursor-pointer", active && active !== slice.key && "opacity-35")}
-              onClick={() => onSelect(slice.key)}
-            >
-              <title>{`${slice.label} ${formatRupees(slice.value)}`}</title>
-            </circle>
-          );
-          offset += length;
-          return element;
-        })}
-      </svg>
-      <ul className="flex flex-col gap-1 text-xs">
-        {slices.map((slice) => (
-          <li key={slice.key}>
-            <Button
-              type="button"
-              size="xs"
-              variant={active === slice.key ? "default" : "outline"}
-              className="rounded-full"
-              aria-pressed={active === slice.key}
-              onClick={() => onSelect(slice.key)}
-            >
-              <span className="size-2 rounded-full" style={{ background: slice.color }} />
-              {slice.label}
-            </Button>
-          </li>
+    <div className="mt-3 flex flex-col gap-0.5">
+      <ul className="flex flex-col gap-0.5">
+        {shown.map((row) => (
+          <ShareRow
+            key={row.key}
+            row={row}
+            count={row.count}
+            selected={category === row.key}
+            onClick={() => onCategory(category === row.key ? undefined : row.key)}
+          />
         ))}
       </ul>
+      {more.length > 0 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger className="mt-1 self-start rounded-md px-1.5 py-1 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+            +{more.length} more
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-h-72 w-72">
+            {more.map((row) => (
+              <DropdownMenuItem key={row.key} onClick={() => onCategory(category === row.key ? undefined : row.key)}>
+                <span className="size-2 shrink-0 rounded-full" style={{ background: row.color }} />
+                <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                <span className="tabular-nums text-muted-foreground">{row.count}</span>
+                <span className="tabular-nums text-muted-foreground">{formatRupees(row.value)}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </div>
   );
 }
 
-function StackedBar({
-  slices,
-  active,
-  onSelect,
-}: {
-  slices: { key: string; label: string; value: number; color: string }[];
-  active?: string;
-  onSelect: (key: string) => void;
-}) {
+function ShareBar({ slices }: { slices: Slice[] }) {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0) || 1;
-  if (slices.length === 0) return null;
+  if (slices.length === 0) {
+    return <div className="h-2 rounded-full bg-muted" />;
+  }
   return (
-    <div className="flex h-3 overflow-hidden rounded-full bg-muted">
+    <div className="flex h-2 overflow-hidden rounded-full bg-muted">
       {slices.map((slice) => (
-        <button
+        <span
           key={slice.key}
-          type="button"
-          title={`${slice.label} ${formatRupees(slice.value)}`}
-          onClick={() => onSelect(slice.key)}
-          className={cn("h-full", active && active !== slice.key && "opacity-35")}
+          className="h-full"
           style={{ width: `${(slice.value / total) * 100}%`, background: slice.color }}
+          title={`${slice.label} ${formatRupees(slice.value)}`}
         />
       ))}
     </div>
   );
 }
 
+function ShareRow({
+  row,
+  total,
+  count,
+  selected,
+  onClick,
+}: {
+  row: Slice;
+  total?: number;
+  count?: number;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  const percent = total && total > 0 ? Math.round((row.value / total) * 100) : null;
+  return (
+    <li>
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={onClick}
+        className={cn(
+          "flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm",
+          selected ? "bg-muted" : "hover:bg-muted/60",
+        )}
+      >
+        <span className="size-2 shrink-0 rounded-full" style={{ background: row.color }} />
+        <span className="min-w-0 flex-1 truncate">{row.label}</span>
+        {count != null ? <span className="tabular-nums text-muted-foreground">{count}</span> : null}
+        <span className="tabular-nums text-muted-foreground">{formatRupees(row.value)}</span>
+        {percent != null ? (
+          <span className="w-9 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{percent}%</span>
+        ) : null}
+      </button>
+    </li>
+  );
+}
+
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { id: T; label: string }[];
+  onChange: (id: T) => void;
+}) {
+  return (
+    <div aria-label={label} className="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+      {options.map((option) => {
+        const selected = value === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={selected}
+            className={cn(
+              "rounded-md px-2 py-1 text-xs font-medium",
+              selected ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            )}
+            onClick={() => onChange(option.id)}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2) return null;
-  const width = 148;
-  const height = 52;
+  if (values.length < 2) return <div className="h-10" />;
+  const width = 280;
+  const height = 40;
   const max = Math.max(...values, 1);
   const points = values.map((value, index) => {
     const x = (index / (values.length - 1)) * width;
-    const y = height - 4 - (value / max) * (height - 8);
+    const y = height - 3 - (value / max) * (height - 6);
     return `${x},${y}`;
   });
   const line = `M${points.join(" L")}`;
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-14 w-36 shrink-0" aria-hidden>
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-10 w-full" aria-hidden>
       <path d={`${line} L${width},${height} L0,${height} Z`} className="fill-sky-400/15" />
       <path d={line} fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinejoin="round" />
     </svg>
   );
 }
 
-function cumulativeByDay(
-  receipts: RevenueReceipt[],
-  withGst: boolean,
-  purpose?: string,
-  category?: string,
-) {
+function cumulativeByDay(receipts: RevenueReceipt[], withGst: boolean, purpose?: string, category?: string) {
   const byDay = new Map<string, number>();
   for (const receipt of receipts) {
     if (purpose && receipt.purpose !== purpose) continue;
@@ -400,7 +397,7 @@ function cumulativeByDay(
   }
   let running = 0;
   return [...byDay.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .toSorted(([a], [b]) => a.localeCompare(b))
     .map(([, amount]) => {
       running += amount;
       return running;

@@ -67,11 +67,14 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
               "flex items-center rounded-xl",
               collapsed ? "size-10 justify-center" : "gap-2.5 px-2 py-1.5",
             )}
-            title="Convene"
+            title={collapsed ? "Convene · Early access" : "Convene"}
           >
             <DottedLogo size={collapsed ? 28 : 30} />
             {!collapsed ? (
-              <span className="font-heading text-lg tracking-tight">Convene</span>
+              <span className="flex items-center gap-2">
+                <span className="font-heading text-lg tracking-tight">Convene</span>
+                <EarlyMark />
+              </span>
             ) : null}
           </Link>
           <button
@@ -140,6 +143,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
           <Link to="/" className="flex items-center gap-2 rounded-lg">
             <DottedLogo size={26} />
             <span className="font-heading text-lg tracking-tight">Convene</span>
+            <EarlyMark />
           </Link>
           <div className="flex items-center gap-1">
             {showPeople ? (
@@ -175,27 +179,20 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
             aria-label="Desks"
             className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
           >
-            {liveDesks.map(({ desk, label, icon: Icon, to, earlyAccess }) => {
+            {liveDesks.map(({ desk, label, icon: Icon, to }) => {
               const active = isDeskPathActive(desk, pathname);
               return (
                 <Link
                   key={desk}
                   to={to}
-                  title={earlyAccess ? `${label} · Early access` : label}
+                  title={label}
                   className={cn(
                     "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs",
                     active ? "text-primary" : "text-muted-foreground",
                   )}
                 >
                   <Icon className="size-5" />
-                  <span className="flex items-center gap-1">
-                    {label}
-                    {earlyAccess ? (
-                      <span className="rounded bg-muted px-1 py-px text-[0.55rem] font-medium tracking-wide text-muted-foreground uppercase">
-                        EA
-                      </span>
-                    ) : null}
-                  </span>
+                  <span>{label}</span>
                 </Link>
               );
             })}
@@ -215,7 +212,7 @@ function DeskLink({
   pathname: string;
   collapsed: boolean;
 }) {
-  const { label, icon: Icon, to, earlyAccess } = DESK_META[desk];
+  const { label, icon: Icon, to } = DESK_META[desk];
   const base = cn(
     "flex items-center rounded-xl text-sm font-medium transition-colors [&_svg]:size-[18px]",
     collapsed ? "size-10 justify-center" : "h-10 gap-3 px-3",
@@ -246,13 +243,7 @@ function DeskLink({
   return (
     <Link
       to={to}
-      title={
-        earlyAccess
-          ? `${label} · Early access — still being shaped`
-          : collapsed
-            ? label
-            : undefined
-      }
+      title={collapsed ? label : undefined}
       className={cn(
         base,
         active
@@ -261,17 +252,16 @@ function DeskLink({
       )}
     >
       <Icon />
-      {!collapsed ? (
-        <>
-          <span className="flex-1">{label}</span>
-          {earlyAccess ? (
-            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-              Early
-            </span>
-          ) : null}
-        </>
-      ) : null}
+      {!collapsed ? <span className="flex-1">{label}</span> : null}
     </Link>
+  );
+}
+
+function EarlyMark() {
+  return (
+    <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+      Early
+    </span>
   );
 }
 

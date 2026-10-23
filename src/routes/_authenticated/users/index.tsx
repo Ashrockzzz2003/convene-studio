@@ -3,6 +3,8 @@ import { useDebouncedCallback } from "@tanstack/react-pacer";
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   BadgeCheck,
+  ChevronDown,
+  ChevronUp,
   Download,
   LayoutGrid,
   Mail,
@@ -12,14 +14,22 @@ import {
   ShieldAlert,
   Table2,
   Users,
+  X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { ConfirmDialog, SearchField, SectionLabel } from "@/components/desk/kit";
 import { EarningsPanel } from "@/components/users/earnings-panel";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Empty,
   EmptyContent,
@@ -45,11 +55,17 @@ import { stayPoolsQuery } from "@/lib/stay/queries";
 import { allotmentStatusLabel, flattenPoolRooms, stayWindowLabel } from "@/lib/stay/sections";
 import { downloadEarningsCsv, formatRupees, paidForEmail, receiptsForEmail } from "@/lib/users/money";
 import { useSyncRegistrations, useUsersRegistrations, useUsersRevenue } from "@/lib/users/queries";
-import type { Registration, RegistrationStatus } from "@/lib/users/types";
+import type { Registration, RegistrationStatus, RevenueReceipt } from "@/lib/users/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
 
 type RoomRef = { poolId: string; poolName: string; number: string };
+
+const EMPTY_PEOPLE: Registration[] = [];
+const EMPTY_RECEIPTS: RevenueReceipt[] = [];
+
+const SORTS = ["name", "status", "category", "paid", "stay"] as const;
+type SortKey = (typeof SORTS)[number];
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
@@ -58,6 +74,8 @@ const searchSchema = z.object({
   view: z.enum(["grid", "table"]).optional().catch(undefined),
   purpose: z.string().optional().catch(undefined),
   category: z.string().optional().catch(undefined),
+  sort: z.enum(SORTS).optional().catch(undefined),
+  dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authenticated/users/")({
@@ -107,24 +125,51 @@ function RegistrationsList() {
     return map;
   }, [poolsQuery.data]);
 
-  const people = regsQuery.data ?? [];
-  const receipts = earningsQuery.data?.receipts ?? [];
-  const visible = useMemo(() => {
-    return people.filter((person) => {
-      if (search.stay === "with" && !person.stay) return false;
-      if (search.stay === "without" && person.stay) return false;
-      if (search.category && (person.category || "Unknown") !== search.category) return false;
+  const people = regsQuery.data ?? EMPTY_PEOPLE;
+  const receipts = earningsQuery.data?.receipts ?? EMPTY_RECEIPTS;
+  const roster = useMemo(() => {
+    const byCategory = new Map<string, number>();
+    const listed: Registration[] = [];
+    for (const person of people) {
+      if (search.stay === "with" && !person.stay) continue;
+      if (search.stay === "without" && person.stay) continue;
       if (
         search.purpose &&
         earningsQuery.data &&
         receiptsForEmail(receipts, person.email, search.purpose).length === 0
       ) {
-        return false;
+        continue;
       }
-      return true;
-    });
-  }, [people, receipts, earningsQuery.data, search.stay, search.category, search.purpose]);
+      const key = person.category || "Unknown";
+      byCategory.set(key, (byCategory.get(key) ?? 0) + 1);
+      if (!search.category || key === search.category) listed.push(person);
+    }
+    let total = 0;
+    for (const count of byCategory.values()) total += count;
+    return { counts: { total, byCategory }, visible: listed };
+  }, [people, receipts, earningsQuery.data, search.stay, search.purpose, search.category]);
+  const { counts: categoryCounts, visible } = roster;
+  const categoryOptions = useMemo(() => {
+    const names = new Set(categoryCounts.byCategory.keys());
+    for (const item of earningsQuery.data?.registration_by_category ?? []) {
+      names.add(item.category || "Unknown");
+    }
+    if (search.category) names.add(search.category);
+    return [...names].toSorted(
+      (a, b) =>
+        (categoryCounts.byCategory.get(b) ?? 0) - (categoryCounts.byCategory.get(a) ?? 0) ||
+        a.localeCompare(b),
+    );
+  }, [categoryCounts, earningsQuery.data?.registration_by_category, search.category]);
   const view = search.view === "table" ? "table" : "grid";
+  const sort = search.sort ?? "name";
+  const dir = search.dir ?? "asc";
+  const tablePeople = useMemo(() => {
+    if (view !== "table") return visible;
+    const factor = dir === "asc" ? 1 : -1;
+    const paidFor = (email: string) => paidForEmail(receipts, email, withGst, search.purpose);
+    return visible.toSorted((a, b) => comparePeople(a, b, sort, factor, roomsById, paidFor));
+  }, [view, visible, sort, dir, roomsById, receipts, withGst, search.purpose]);
   const pending = people.filter((p) => p.status === "pending").length;
   const done = people.filter((p) => p.status === "done").length;
   const forbidden = regsQuery.error instanceof ApiError && regsQuery.error.failure === "forbidden";
@@ -136,9 +181,7 @@ function RegistrationsList() {
         <header className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <DeskEyebrow accent="users" earlyAccess>
-                Desk
-              </DeskEyebrow>
+              <DeskEyebrow accent="users">Desk</DeskEyebrow>
               <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Registrations</h1>
               {!regsQuery.isPending ? (
                 <p className="mt-1 text-sm tabular-nums text-muted-foreground">
@@ -147,7 +190,8 @@ function RegistrationsList() {
                 </p>
               ) : null}
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-3">
+              {regsQuery.dataUpdatedAt ? <UpdatedAgo at={regsQuery.dataUpdatedAt} /> : null}
               {canSync ? (
                 <Button
                   type="button"
@@ -159,85 +203,7 @@ function RegistrationsList() {
                   Sync
                 </Button>
               ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-                onClick={() => {
-                  void regsQuery.refetch();
-                  void earningsQuery.refetch();
-                  if (showStayLinks) void poolsQuery.refetch();
-                }}
-                disabled={regsQuery.isFetching}
-                aria-label="Refresh list"
-              >
-                {regsQuery.isFetching ? <Spinner /> : <RotateCw />}
-              </Button>
             </div>
-          </div>
-          <SearchField
-            label="Search registrations"
-            value={query}
-            onChange={(value) => {
-              setQuery(value);
-              writeQuery(value);
-            }}
-            placeholder="Search by name, email, or transaction id…"
-          />
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                { id: undefined, label: "All" },
-                { id: "done" as const, label: "Done" },
-                { id: "pending" as const, label: "Pending" },
-              ] as const
-            ).map((opt) => {
-              const selected = search.status === opt.id || (!search.status && opt.id === undefined);
-              return (
-                <Button
-                  key={opt.label}
-                  type="button"
-                  size="sm"
-                  variant={selected ? "default" : "outline"}
-                  className="rounded-full"
-                  onClick={() =>
-                    navigate({
-                      search: (s) => ({ ...s, status: opt.id }),
-                      replace: true,
-                    })
-                  }
-                >
-                  {opt.label}
-                </Button>
-              );
-            })}
-            {(
-              [
-                { id: undefined, label: "Any stay" },
-                { id: "with" as const, label: "With stay" },
-                { id: "without" as const, label: "No stay" },
-              ] as const
-            ).map((opt) => {
-              const selected = search.stay === opt.id || (!search.stay && opt.id === undefined);
-              return (
-                <Button
-                  key={opt.label}
-                  type="button"
-                  size="sm"
-                  variant={selected ? "default" : "outline"}
-                  className="rounded-full"
-                  onClick={() =>
-                    navigate({
-                      search: (s) => ({ ...s, stay: opt.id }),
-                      replace: true,
-                    })
-                  }
-                >
-                  {opt.label}
-                </Button>
-              );
-            })}
           </div>
         </header>
 
@@ -255,7 +221,165 @@ function RegistrationsList() {
           onCategory={(category) =>
             navigate({ search: (s) => ({ ...s, category }), replace: true })
           }
+          counts={categoryCounts}
         />
+
+        <section className="flex flex-col gap-3">
+          <SectionLabel count={regsQuery.isPending ? undefined : visible.length}>People</SectionLabel>
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+            <SearchField
+              label="Search registrations"
+              value={query}
+              onChange={(value) => {
+                setQuery(value);
+                writeQuery(value);
+              }}
+              placeholder="Search by name, email, or transaction id…"
+              className="min-w-0 lg:flex-1"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <FilterMenu
+                label="Status"
+                value={search.status === "done" ? "Done" : search.status === "pending" ? "Pending" : "All"}
+                current={search.status ?? ""}
+                options={[
+                  { id: "", label: "All" },
+                  { id: "done", label: "Done" },
+                  { id: "pending", label: "Pending" },
+                ]}
+                onChange={(value) =>
+                  navigate({
+                    search: (s) => ({
+                      ...s,
+                      status: value === "done" || value === "pending" ? value : undefined,
+                    }),
+                    replace: true,
+                  })
+                }
+              />
+              <FilterMenu
+                label="Stay"
+                value={search.stay === "with" ? "With stay" : search.stay === "without" ? "No stay" : "Any"}
+                current={search.stay ?? ""}
+                options={[
+                  { id: "", label: "Any" },
+                  { id: "with", label: "With stay" },
+                  { id: "without", label: "No stay" },
+                ]}
+                onChange={(value) =>
+                  navigate({
+                    search: (s) => ({
+                      ...s,
+                      stay: value === "with" || value === "without" ? value : undefined,
+                    }),
+                    replace: true,
+                  })
+                }
+              />
+              <FilterMenu
+                label="User type"
+                value={search.category ?? "All"}
+                current={search.category ?? ""}
+                options={[
+                  { id: "", label: "All" },
+                  ...categoryOptions.map((name) => ({ id: name, label: name })),
+                ]}
+                onChange={(value) =>
+                  navigate({
+                    search: (s) => ({ ...s, category: value || undefined }),
+                    replace: true,
+                  })
+                }
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+              {search.status ? (
+                <FilterChip
+                  label={search.status === "done" ? "Done" : "Pending"}
+                  onClear={() => navigate({ search: (s) => ({ ...s, status: undefined }), replace: true })}
+                />
+              ) : null}
+              {search.stay ? (
+                <FilterChip
+                  label={search.stay === "with" ? "With stay" : "No stay"}
+                  onClear={() => navigate({ search: (s) => ({ ...s, stay: undefined }), replace: true })}
+                />
+              ) : null}
+              {search.purpose ? (
+                <FilterChip
+                  label={paymentLabel(search.purpose)}
+                  onClear={() => navigate({ search: (s) => ({ ...s, purpose: undefined }), replace: true })}
+                />
+              ) : null}
+              {search.category ? (
+                <FilterChip
+                  label={search.category}
+                  onClear={() => navigate({ search: (s) => ({ ...s, category: undefined }), replace: true })}
+                />
+              ) : null}
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                disabled={!earningsQuery.data}
+                onClick={() =>
+                  downloadEarningsCsv(
+                    (earningsQuery.data?.receipts ?? []).filter((receipt) => {
+                      if (search.purpose && receipt.purpose !== search.purpose) return false;
+                      if (search.category && (receipt.category || "Unknown") !== search.category) return false;
+                      return visible.some(
+                        (person) => person.email.trim().toLowerCase() === receipt.email.trim().toLowerCase(),
+                      );
+                    }),
+                  )
+                }
+              >
+                <Download />
+                Export CSV
+              </Button>
+              <div aria-label="View" className="inline-flex rounded-lg bg-muted p-0.5">
+                {(
+                  [
+                    { id: "grid" as const, label: "Grid", icon: LayoutGrid },
+                    { id: "table" as const, label: "Table", icon: Table2 },
+                  ] as const
+                ).map((opt) => {
+                  const selected = view === opt.id;
+                  const Icon = opt.icon;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={selected}
+                      className={cn(
+                        "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium",
+                        selected
+                          ? "bg-background text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                      onClick={() =>
+                        navigate({
+                          search: (s) => ({
+                            ...s,
+                            view: opt.id === "grid" ? undefined : opt.id,
+                          }),
+                          replace: true,
+                        })
+                      }
+                    >
+                      <Icon className="size-3.5" />
+                      <span className="hidden sm:inline">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
 
         {regsQuery.isPending ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -307,77 +431,25 @@ function RegistrationsList() {
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
-        ) : (
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <SectionLabel count={visible.length}>People</SectionLabel>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="rounded-full"
-                  disabled={!earningsQuery.data}
-                  onClick={() =>
-                    downloadEarningsCsv(
-                      (earningsQuery.data?.receipts ?? []).filter((receipt) => {
-                        if (search.purpose && receipt.purpose !== search.purpose) return false;
-                        if (search.category && (receipt.category || "Unknown") !== search.category) return false;
-                        return visible.some(
-                          (person) => person.email.trim().toLowerCase() === receipt.email.trim().toLowerCase(),
-                        );
-                      }),
-                    )
-                  }
-                >
-                  <Download />
-                  CSV
-                </Button>
-              <div
-                role="group"
-                aria-label="View"
-                className="flex shrink-0 rounded-full border bg-card/80 p-0.5"
-              >
-                {(
-                  [
-                    { id: "grid" as const, label: "Grid", icon: LayoutGrid },
-                    { id: "table" as const, label: "Table", icon: Table2 },
-                  ] as const
-                ).map((opt) => {
-                  const selected = view === opt.id;
-                  const Icon = opt.icon;
-                  return (
-                    <Button
-                      key={opt.id}
-                      type="button"
-                      size="sm"
-                      variant={selected ? "default" : "ghost"}
-                      className="h-8 gap-1.5 rounded-full px-2.5"
-                      aria-pressed={selected}
-                      onClick={() =>
-                        navigate({
-                          search: (s) => ({
-                            ...s,
-                            view: opt.id === "grid" ? undefined : opt.id,
-                          }),
-                          replace: true,
-                        })
-                      }
-                    >
-                      <Icon className="size-3.5" />
-                      <span className="hidden sm:inline">{opt.label}</span>
-                    </Button>
-                  );
-                })}
-              </div>
-              </div>
-            </div>
-            {view === "table" ? (
+        ) : view === "table" ? (
               <RegistrationsTable
-                people={visible}
+                people={tablePeople}
                 roomsById={roomsById}
                 showStayLink={showStayLinks}
                 paidFor={(email) => paidForEmail(receipts, email, withGst, search.purpose)}
+                sort={sort}
+                dir={dir}
+                onSort={(column) => {
+                  const nextDir = sort === column && dir === "asc" ? "desc" : "asc";
+                  navigate({
+                    search: (s) => ({
+                      ...s,
+                      sort: column === "name" && nextDir === "asc" ? undefined : column,
+                      dir: nextDir === "asc" ? undefined : nextDir,
+                    }),
+                    replace: true,
+                  });
+                }}
               />
             ) : (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -391,9 +463,8 @@ function RegistrationsList() {
                   />
                 ))}
               </div>
-            )}
-          </section>
         )}
+        </section>
       </div>
 
       <ConfirmDialog
@@ -512,28 +583,104 @@ function StayCell({
   );
 }
 
+function comparePeople(
+  a: Registration,
+  b: Registration,
+  sort: SortKey,
+  factor: number,
+  roomsById: Map<string, RoomRef>,
+  paidFor: (email: string) => number | null,
+) {
+  let primary = 0;
+  if (sort === "name") {
+    primary = a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  } else if (sort === "status") {
+    primary = a.status.localeCompare(b.status);
+  } else if (sort === "category") {
+    primary = (a.category || "Unknown").localeCompare(b.category || "Unknown", undefined, {
+      sensitivity: "base",
+    });
+  } else if (sort === "paid") {
+    const ap = paidFor(a.email);
+    const bp = paidFor(b.email);
+    if (ap == null && bp == null) primary = 0;
+    else if (ap == null) return 1;
+    else if (bp == null) return -1;
+    else primary = ap - bp;
+  } else {
+    const aStay = a.stay ? 0 : 1;
+    const bStay = b.stay ? 0 : 1;
+    primary = aStay - bStay;
+    if (primary === 0) primary = staySortLabel(a, roomsById).localeCompare(staySortLabel(b, roomsById), undefined, {
+      sensitivity: "base",
+      numeric: true,
+    });
+  }
+  if (primary !== 0) return primary * factor;
+  return a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+    || a.email.localeCompare(b.email, undefined, { sensitivity: "base" });
+}
+
+function staySortLabel(person: Registration, roomsById: Map<string, RoomRef>) {
+  if (!person.stay) return "";
+  const room = roomsById.get(person.stay.room_id);
+  if (room) return `${room.poolName} · ${room.number}`;
+  return allotmentStatusLabel(person.stay.status);
+}
+
+function SortHead({
+  label,
+  column,
+  sort,
+  dir,
+  onSort,
+}: {
+  label: string;
+  column: SortKey;
+  sort: SortKey;
+  dir: "asc" | "desc";
+  onSort: (column: SortKey) => void;
+}) {
+  const active = sort === column;
+  const Icon = dir === "asc" ? ChevronUp : ChevronDown;
+  return (
+    <TableHead aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" className="inline-flex items-center gap-0.5 text-left" onClick={() => onSort(column)}>
+        {label}
+        {active ? <Icon className="size-3.5 shrink-0 opacity-60" aria-hidden /> : null}
+      </button>
+    </TableHead>
+  );
+}
+
 function RegistrationsTable({
   people,
   roomsById,
   showStayLink,
   paidFor,
+  sort,
+  dir,
+  onSort,
 }: {
   people: Registration[];
   roomsById: Map<string, RoomRef>;
   showStayLink: boolean;
   paidFor: (email: string) => number | null;
+  sort: SortKey;
+  dir: "asc" | "desc";
+  onSort: (column: SortKey) => void;
 }) {
   return (
     <div className="overflow-hidden rounded-2xl border bg-card/80 backdrop-blur">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Person</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Category</TableHead>
+            <SortHead label="Person" column="name" sort={sort} dir={dir} onSort={onSort} />
+            <SortHead label="Status" column="status" sort={sort} dir={dir} onSort={onSort} />
+            <SortHead label="Category" column="category" sort={sort} dir={dir} onSort={onSort} />
             <TableHead>Transaction</TableHead>
-            <TableHead>Paid</TableHead>
-            <TableHead>Stay</TableHead>
+            <SortHead label="Paid" column="paid" sort={sort} dir={dir} onSort={onSort} />
+            <SortHead label="Stay" column="stay" sort={sort} dir={dir} onSort={onSort} />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -541,7 +688,7 @@ function RegistrationsTable({
             <TableRow key={person.email}>
               <TableCell className="whitespace-normal">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-medium">{person.name}</span>
+                  <span className="font-medium">{displayName(person.name)}</span>
                   <a
                     className="truncate text-muted-foreground hover:text-foreground hover:underline"
                     href={`mailto:${person.email}`}
@@ -598,23 +745,17 @@ function RegistrationCard({
   showStayLink: boolean;
   paid: number | null;
 }) {
+  const amount = paid == null ? "₹—" : formatRupees(paid);
   return (
-    <article className="flex flex-col gap-1.5 rounded-2xl border bg-card/80 px-3 py-2.5 shadow-sm backdrop-blur">
-      <div className="flex items-start justify-between gap-2">
+    <article className="flex flex-col rounded-2xl border bg-card/80 shadow-sm backdrop-blur">
+      <div className="flex items-start justify-between gap-2 px-3 pt-2.5">
         <div className="min-w-0">
-          <h2 className="truncate font-medium leading-tight">{person.name}</h2>
-          {person.category ? (
-            <p className="truncate text-xs text-muted-foreground">{person.category}</p>
-          ) : null}
+          <h2 className="truncate font-medium leading-tight">{displayName(person.name)}</h2>
+          <p className="truncate text-xs text-muted-foreground">{person.category || "—"}</p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <StatusBadge status={person.status} />
-          {paid != null ? (
-            <p className="text-sm font-medium tabular-nums">{formatRupees(paid)}</p>
-          ) : null}
-        </div>
+        <StatusBadge status={person.status} />
       </div>
-      <div className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
+      <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-xs text-muted-foreground">
         <a className="inline-flex min-w-0 items-center gap-1 hover:text-foreground hover:underline" href={`mailto:${person.email}`}>
           <Mail className="size-3 shrink-0" />
           <span className="truncate">{person.email}</span>
@@ -624,9 +765,93 @@ function RegistrationCard({
             <Phone className="size-3 shrink-0" />
             <span className="truncate">{person.phone}</span>
           </a>
-        ) : null}
+        ) : (
+          <span className="invisible">—</span>
+        )}
       </div>
-      <StayCell person={person} room={room} showStayLink={showStayLink} className="truncate text-xs" />
+      <div className="mt-auto flex items-center justify-between gap-2 border-t px-3 py-2 text-xs">
+        <StayCell person={person} room={room} showStayLink={showStayLink} className="min-w-0 truncate" />
+        <p className={cn("shrink-0 font-medium tabular-nums", paid == null && "text-muted-foreground")}>{amount}</p>
+      </div>
     </article>
+  );
+}
+
+function displayName(name: string) {
+  return name.toLocaleLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (_, boundary: string, letter: string) => {
+    return boundary + letter.toLocaleUpperCase();
+  });
+}
+
+function paymentLabel(purpose: string) {
+  if (purpose === "registration") return "Registration";
+  if (purpose === "accommodation") return "Accommodation";
+  if (!purpose) return "Other";
+  return purpose.charAt(0).toUpperCase() + purpose.slice(1);
+}
+
+function formatAgo(at: number) {
+  const minutes = Math.max(0, Math.round((Date.now() - at) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return `${days}d ago`;
+}
+
+function UpdatedAgo({ at }: { at: number }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((tick) => tick + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return <span className="text-xs tabular-nums text-muted-foreground">Updated {formatAgo(at)}</span>;
+}
+
+function FilterMenu({
+  label,
+  value,
+  current,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  current: string;
+  options: { id: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card/80 px-2.5 text-sm shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="max-w-36 truncate">{value}</span>
+        <ChevronDown className="size-3.5 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-72 min-w-44">
+        <DropdownMenuRadioGroup value={current} onValueChange={onChange}>
+          {options.map((option) => (
+            <DropdownMenuRadioItem key={option.id || "all"} value={option.id}>
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function FilterChip({ label, onClear }: { label: string; onClear: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClear}
+      className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs"
+    >
+      {label}
+      <X className="size-3 text-muted-foreground" />
+      <span className="sr-only">Remove {label}</span>
+    </button>
   );
 }
