@@ -718,15 +718,13 @@ function FilterOption({
 
 function IdentityMeta({ role, typeName, className }: { role: string | null; typeName: string; className?: string }) {
   return (
-    <div className={cn("min-w-0", className)}>
+    <div className={cn("flex min-w-0 flex-col justify-center leading-tight", className)}>
       {role ? (
-        <span className="inline-flex max-w-full flex-wrap items-baseline justify-end gap-x-1 rounded-full border border-foreground/10 bg-foreground/[0.04] px-2.5 py-1 text-right text-xs">
-          <span className="font-medium text-foreground">{role}</span>
-          <span className="text-muted-foreground"> · {typeName}</span>
+        <span className="truncate text-xs font-medium text-foreground" title={role}>
+          {role}
         </span>
-      ) : (
-        <span className="text-xs text-muted-foreground">{typeName}</span>
-      )}
+      ) : null}
+      <span className="truncate text-xs text-muted-foreground">{typeName}</span>
     </div>
   );
 }
@@ -807,9 +805,13 @@ function PersonRow({
           {person.email}
           <Copy className="size-3 shrink-0 opacity-0 group-hover:opacity-70" />
         </button>
-        <IdentityMeta role={conferenceRole} typeName={typeName} className="mt-1 flex sm:hidden" />
+        <IdentityMeta role={conferenceRole} typeName={typeName} className="mt-1 items-start sm:hidden" />
       </div>
-      <IdentityMeta role={conferenceRole} typeName={typeName} className="hidden w-56 shrink-0 justify-end sm:flex" />
+      <IdentityMeta
+        role={conferenceRole}
+        typeName={typeName}
+        className="hidden w-52 shrink-0 items-end text-right sm:flex"
+      />
       <span className="flex w-8 shrink-0 items-center justify-center">
         {person.demo_password ? (
           <IconAction
