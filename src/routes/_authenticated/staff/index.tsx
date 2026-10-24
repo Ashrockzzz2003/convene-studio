@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { StaffMemberDialog } from "@/components/staff/member-dialog";
+import { NewPersonPanel } from "@/components/staff/new-person-panel";
 import { PersonInspector } from "@/components/staff/person-inspector";
 import { Kbd } from "@/components/ui/kbd";
 import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
@@ -89,6 +90,12 @@ function StaffDirectory({ user }: { user: User }) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const openNew = () => {
+    setEditing(null);
+    setSelectedEmail(null);
+    setCreating(true);
+  };
+
   const [provision, setProvision] = useState<{
     name: string;
     email: string;
@@ -255,7 +262,7 @@ function StaffDirectory({ user }: { user: User }) {
             {isFetching ? <Spinner /> : <RotateCw />}
           </Button>
           {canWrite ? (
-            <Button type="button" className="rounded-full" onClick={() => setCreating(true)}>
+            <Button type="button" className="rounded-full" onClick={openNew}>
               <Plus data-icon="inline-start" />
               New
             </Button>
@@ -454,7 +461,7 @@ function StaffDirectory({ user }: { user: User }) {
           </EmptyHeader>
           {canWrite && !narrowed ? (
             <EmptyContent>
-              <Button type="button" className="rounded-full" onClick={() => setCreating(true)}>
+              <Button type="button" className="rounded-full" onClick={openNew}>
                 New
               </Button>
             </EmptyContent>
@@ -486,31 +493,33 @@ function StaffDirectory({ user }: { user: User }) {
         </div>
       )}
 
+      {canWrite && creating && !editing ? (
+        <NewPersonPanel onClose={() => setCreating(false)} onProvisioned={(info) => setProvision(info)} />
+      ) : null}
+
+      {canWrite && editing ? (
+        <StaffMemberDialog
+          open={creating}
+          onOpenChange={(open) => {
+            setCreating(open);
+            if (!open) setEditing(null);
+          }}
+          editing={editing}
+          onProvisioned={(info) => setProvision(info)}
+        />
+      ) : null}
+
       {canWrite ? (
-        <>
-          <StaffMemberDialog
-            open={creating}
-            onOpenChange={(open) => {
-              setCreating(open);
-              if (!open) setEditing(null);
-            }}
-            editing={editing}
-            onProvisioned={(info) => setProvision(info)}
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setCreating(true);
-            }}
-            className={cn(
-              "fixed right-4 bottom-[calc(var(--desk-nav-h,env(safe-area-inset-bottom))+1.25rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg lg:hidden",
-            )}
-            aria-label="New person"
-          >
-            <Plus className="size-6" />
-          </button>
-        </>
+        <button
+          type="button"
+          onClick={openNew}
+          className={cn(
+            "fixed right-4 bottom-[calc(var(--desk-nav-h,env(safe-area-inset-bottom))+1.25rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg lg:hidden",
+          )}
+          aria-label="New person"
+        >
+          <Plus className="size-6" />
+        </button>
       ) : null}
 
       {selected ? (

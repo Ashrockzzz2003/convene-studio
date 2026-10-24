@@ -169,7 +169,20 @@ function FinanceQueue({ user }: { user: User }) {
   const incomeDown = summary.isError;
   const incomeUnconfigured =
     summary.error instanceof ApiError && summary.error.failure === "unavailable";
+  const poolLoading = summary.isPending;
   const spendCents = (cents: number) => (!error && !isPending ? formatAmount(cents) : "—");
+  const poolFigure = (rupees: number | undefined, fallback?: string) => {
+    if (poolLoading) {
+      return (
+        <span className="inline-flex h-8 items-center" role="status">
+          <span className="sr-only">Loading</span>
+          <Skeleton className="h-6 w-24" />
+        </span>
+      );
+    }
+    if (pool && rupees != null) return formatRupees(rupees);
+    return fallback ?? "—";
+  };
   const openApproved = (id: string) => {
     void navigate({
       search: (s) => ({ ...s, tab: "approved" as const }),
@@ -181,7 +194,7 @@ function FinanceQueue({ user }: { user: User }) {
     {
       id: "income",
       label: "Income",
-      value: pool ? formatRupees(pool.income_rupees) : "—",
+      value: poolFigure(pool?.income_rupees),
       tone: "success",
       sub: incomeDown
         ? incomeUnconfigured
@@ -192,14 +205,14 @@ function FinanceQueue({ user }: { user: User }) {
     {
       id: "available",
       label: "Available",
-      value: pool ? formatRupees(pool.available_rupees) : "—",
+      value: poolFigure(pool?.available_rupees),
       tone: "success",
       sub: incomeDown ? "Needs registration income" : "After dispatched",
     },
     {
       id: "to-dispatch",
       label: "To dispatch",
-      value: pool ? formatRupees(pool.pending_dispatch_rupees) : spendCents(listedPool.pendingCents),
+      value: poolFigure(pool?.pending_dispatch_rupees, spendCents(listedPool.pendingCents)),
       tone: "attention",
       sub: "Approved, not yet out",
       onClick:
@@ -210,7 +223,7 @@ function FinanceQueue({ user }: { user: User }) {
     {
       id: "dispatched",
       label: "Dispatched",
-      value: pool ? formatRupees(pool.dispatched_rupees) : spendCents(listedPool.dispatchedCents),
+      value: poolFigure(pool?.dispatched_rupees, spendCents(listedPool.dispatchedCents)),
       tone: "danger",
       sub: "Already out",
       onClick: dispatchedSpends.length ? () => openApproved("dispatched") : undefined,

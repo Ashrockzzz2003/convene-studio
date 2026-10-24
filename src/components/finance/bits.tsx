@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Globe2, ShieldCheck, X } from "lucide-react";
+import { Check, Globe2, ShieldCheck, X } from "lucide-react";
 import { type Step, Stepper, type Tone } from "@/components/desk/kit";
 import {
   type ApprovalStep,
@@ -161,7 +161,7 @@ export function ReviewPipeline({
 }
 
 /**
- * Inline "Hall → Finance" path preview. `verticalAdmin` means the signed-in user
+ * Who has to approve a new spend. `verticalAdmin` means the signed-in user
  * holds that desk's org-admin membership (not platform/general privilege alone).
  */
 export function ApprovalRoute({
@@ -172,23 +172,19 @@ export function ApprovalRoute({
   verticalAdmin: boolean;
 }) {
   return (
-    <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-      <span
-        className={cn(
-          "rounded-full border px-2 py-0.5",
-          verticalAdmin && "border-dashed line-through decoration-muted-foreground/50 opacity-60",
-        )}
-      >
-        {verticalName} admin
-      </span>
-      <ArrowRight className="size-3" aria-hidden />
-      <span className="rounded-full border px-2 py-0.5 text-foreground/80">Finance</span>
+    <p className="text-xs text-muted-foreground">
       {verticalAdmin ? (
-        <span className="inline-flex items-center gap-1">
-          <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-          You hold {verticalName} admin — finance only
-        </span>
-      ) : null}
+        <>
+          Will need approval from <span className="font-medium text-foreground">Finance</span>. You
+          hold {verticalName} admin, so that step is skipped.
+        </>
+      ) : (
+        <>
+          Will need approval from{" "}
+          <span className="font-medium text-foreground">{verticalName} admin</span>, then{" "}
+          <span className="font-medium text-foreground">Finance</span>.
+        </>
+      )}
     </p>
   );
 }

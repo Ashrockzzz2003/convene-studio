@@ -1,12 +1,11 @@
 import { KeyRound, Mail, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DeskAccessList } from "@/components/staff/desk-access";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import {
   canAssignOrgAdmin,
   ORG_IDS,
-  ORG_SLUGS,
   type OrgSlug,
   staffWritableOrgSlugs,
 } from "@/lib/access";
@@ -19,7 +18,7 @@ import {
   formatLoginCredentials,
 } from "@/lib/staff/credentials";
 import { useUpdateStaff } from "@/lib/staff/queries";
-import { categoryLabel, conferenceRoleLabel, deskName, membershipsOf, roleLabel, staffCategory } from "@/lib/staff/sections";
+import { categoryLabel, conferenceRoleLabel, membershipsOf, staffCategory } from "@/lib/staff/sections";
 import {
   CONFERENCE_ROLES,
   type ConferenceRole,
@@ -65,9 +64,6 @@ export function PersonInspector({
     setBaseline(next);
   }
   const label = labelForPerson(person, user.email);
-  const desks = ORG_SLUGS.filter((slug) => slug !== "design").filter(
-    (slug) => writable.includes(slug) || memberships.some((membership) => membership.orgSlug === slug),
-  );
   const dirty =
     conferenceRole !== baseline.role || membershipKey(memberships) !== membershipKey(baseline.memberships);
 
@@ -157,51 +153,14 @@ export function PersonInspector({
 
         <section className="flex flex-col gap-2">
           <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Desks</h2>
-          <div className="overflow-hidden rounded-2xl border border-foreground/10">
-            {desks.map((slug, index) => {
-              const membership = memberships.find((item) => item.orgSlug === slug);
-              const canEdit = writable.includes(slug);
-              return (
-                <div
-                  key={slug}
-                  className={index > 0 ? "flex items-center gap-3 border-t border-foreground/10 px-3 py-2.5" : "flex items-center gap-3 px-3 py-2.5"}
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm">{deskName(slug)}</p>
-                    {membership ? (
-                      <p className="text-xs text-muted-foreground">{roleLabel(membership.role)}</p>
-                    ) : null}
-                  </div>
-                  {membership && canEdit && allowOrgAdmin ? (
-                    <div className="inline-flex rounded-lg bg-muted p-0.5">
-                      {(["member", "admin"] as const).map((role) => (
-                        <button
-                          key={role}
-                          type="button"
-                          aria-pressed={membership.role === role}
-                          disabled={update.isPending}
-                          className={
-                            membership.role === role
-                              ? "rounded-md bg-background px-2 py-1 text-xs font-medium shadow-sm"
-                              : "rounded-md px-2 py-1 text-xs text-muted-foreground"
-                          }
-                          onClick={() => setDeskRole(slug, role)}
-                        >
-                          {roleLabel(role)}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  <Switch
-                    checked={Boolean(membership)}
-                    disabled={!canEdit || update.isPending}
-                    onCheckedChange={(checked) => setDesk(slug, checked)}
-                    aria-label={deskName(slug)}
-                  />
-                </div>
-              );
-            })}
-          </div>
+          <DeskAccessList
+            memberships={memberships}
+            writable={writable}
+            allowOrgAdmin={allowOrgAdmin}
+            pending={update.isPending}
+            onToggle={setDesk}
+            onRole={setDeskRole}
+          />
         </section>
 
         <label className="flex flex-col gap-1.5 text-sm">
