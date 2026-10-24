@@ -24,10 +24,17 @@ import {
   toneText,
 } from "@/components/desk/kit";
 import {
+  ClearAmountDialog,
+  DispatchAmountDialog,
   RejectDialog,
   UploadBillDialog,
 } from "@/components/finance/action-dialogs";
-import { Amount, ReviewPipeline, workflowTone } from "@/components/finance/bits";
+import {
+  Amount,
+  ReviewPipeline,
+  settlementPresentation,
+  workflowTone,
+} from "@/components/finance/bits";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -43,6 +50,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   canActOnFinanceReview,
   canBillWrite,
+  canDispatchProcurement,
   canProcurementComment,
   canProcurementWrite,
   canRejectFinance,
@@ -65,6 +73,7 @@ import {
   approvalSteps,
   buildActivityFeed,
   currentStep,
+  financeFailureMessage,
   statusLabel,
   verticalLabel,
 } from "@/lib/finance/sections";
@@ -113,34 +122,34 @@ function ProcurementDetailPage() {
     <div className="relative min-h-[100dvh]">
       <DeskAtmosphere accent="finance" />
       <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
-      <nav className="flex items-center gap-1 text-sm text-muted-foreground">
-        <Link
-          to="/finance"
-          search={place}
-          className="inline-flex items-center gap-1.5 hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          Finance
-        </Link>
-      </nav>
+        <nav className="flex items-center gap-1 text-sm text-muted-foreground">
+          <Link
+            to="/finance"
+            search={place}
+            className="inline-flex items-center gap-1.5 hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" />
+            Finance
+          </Link>
+        </nav>
 
-      {query.isPending ? (
-        <div className="flex flex-col gap-4">
-          <Skeleton className="h-40 rounded-3xl" />
-          <Skeleton className="h-24 rounded-3xl" />
-        </div>
-      ) : query.error || !query.data ? (
-        <DetailError error={query.error} onRetry={() => query.refetch()} place={place} />
-      ) : (
-        <DetailView
-          user={user}
-          item={query.data}
-          refreshing={query.isFetching}
-          onRefresh={() => query.refetch()}
-          place={place}
-          openAddBill={search.addBill === true}
-        />
-      )}
+        {query.isPending ? (
+          <div className="flex flex-col gap-4">
+            <Skeleton className="h-40 rounded-3xl" />
+            <Skeleton className="h-24 rounded-3xl" />
+          </div>
+        ) : query.error || !query.data ? (
+          <DetailError error={query.error} onRetry={() => query.refetch()} place={place} />
+        ) : (
+          <DetailView
+            user={user}
+            item={query.data}
+            refreshing={query.isFetching}
+            onRefresh={() => query.refetch()}
+            place={place}
+            openAddBill={search.addBill === true}
+          />
+        )}
       </div>
     </div>
   );
@@ -163,9 +172,7 @@ function DetailError({
         <EmptyMedia variant="icon">
           <ShieldAlert />
         </EmptyMedia>
-        <EmptyTitle>
-          {forbidden ? "No access" : missing ? "Not found" : "Couldn't load"}
-        </EmptyTitle>
+        <EmptyTitle>{forbidden ? "No access" : missing ? "Not found" : "Couldn't load"}</EmptyTitle>
         <EmptyDescription>
           {error instanceof ApiError ? error.message : "Try again in a moment."}
         </EmptyDescription>
@@ -227,6 +234,8 @@ function DetailView({
   const addComment = useAddComment(item.id);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [dispatchOpen, setDispatchOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
   const [comment, setComment] = useState("");
 
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -247,7 +256,15 @@ function DetailView({
   const preview = { verticalAdmin: skipsVerticalReview(user, item.vertical_org_id) };
   const waitingOn = currentStep(approvalSteps(item))?.label;
   const feed = buildActivityFeed(item);
-  const tone = workflowTone(item.status, canApprove);
+  const poolState = settlementPresentation(item);
+  const tone = poolState?.tone ?? workflowTone(item.status, canApprove);
+  const label = poolState?.label ?? statusLabel(item.status);
+  const amount = item.amount_cents ?? 0;
+  const marked = item.dispatched_cents ?? 0;
+  const canMoveMoney = item.status === "APPROVED" && amount > 0 && canDispatchProcurement(user);
+  const left = Math.max(0, amount - marked);
+  const canMark = canMoveMoney && item.settlement !== "dispatched" && left > 0;
+  const canClear = canMoveMoney && marked > 0;
 
   return (
     <>
@@ -264,7 +281,7 @@ function DetailView({
             <div className="min-w-0 flex flex-col gap-1">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <ToneDot tone={tone} />
-                <span className={toneText[tone]}>{statusLabel(item.status)}</span>
+                <span className={toneText[tone]}>{label}</span>
                 <span aria-hidden>·</span>
                 <span>{verticalLabel(item.vertical_org_id)}</span>
               </div>
@@ -292,6 +309,12 @@ function DetailView({
             cents={item.amount_cents}
             className="font-heading text-4xl tracking-tight sm:text-5xl"
           />
+          {poolState ? (
+            <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+              <p>{poolState.detail}</p>
+              {poolState.coverage ? <p>{poolState.coverage}</p> : null}
+            </div>
+          ) : null}
 
           <ReviewPipeline
             item={item}
@@ -390,7 +413,10 @@ function DetailView({
                   </div>
                 </li>
               ) : (
-                <li key={entry.id} className="relative flex items-baseline justify-between gap-3 text-sm">
+                <li
+                  key={entry.id}
+                  className="relative flex items-baseline justify-between gap-3 text-sm"
+                >
                   <span className="absolute top-1.5 -left-[1.6rem] size-2 rounded-full bg-muted-foreground/40 ring-4 ring-background" />
                   <span className="min-w-0">
                     {entry.author ? (
@@ -423,7 +449,7 @@ function DetailView({
                   setComment("");
                   toast.success("Posted");
                 },
-                onError: () => toast.error("Couldn't post"),
+                onError: (error) => toast.error(financeFailureMessage(error, "Couldn't post")),
               });
             }}
           >
@@ -447,76 +473,93 @@ function DetailView({
       </section>
 
       <StickyActions>
-          {(item.status === "DRAFT" || item.status === "REJECTED") && canWrite ? (
-            <Button
-              type="button"
-              className="rounded-full"
-              disabled={submit.isPending}
-              onClick={() =>
-                submit.mutate(
-                  {},
-                  {
-                    onSuccess: () => toast.success("Submitted"),
-                    onError: () => toast.error("Couldn't submit"),
-                  },
-                )
-              }
-            >
-              <Send data-icon="inline-start" />
-              Send to {preview.verticalAdmin ? "Finance" : verticalLabel(item.vertical_org_id)}
-            </Button>
-          ) : null}
+        {(item.status === "DRAFT" || item.status === "REJECTED") && canWrite ? (
+          <Button
+            type="button"
+            className="rounded-full"
+            disabled={submit.isPending}
+            onClick={() =>
+              submit.mutate(
+                {},
+                {
+                  onSuccess: () => toast.success("Submitted"),
+                  onError: (error) => toast.error(financeFailureMessage(error, "Couldn't submit")),
+                },
+              )
+            }
+          >
+            <Send data-icon="inline-start" />
+            Send to {preview.verticalAdmin ? "Finance" : verticalLabel(item.vertical_org_id)}
+          </Button>
+        ) : null}
 
-          {canApprove ? (
-            <Button
-              type="button"
-              className="rounded-full"
-              disabled={approve.isPending}
-              onClick={() =>
-                approve.mutate(undefined, {
-                  onSuccess: () =>
-                    toast.success(approveGlobally ? "Approved globally" : "Approved"),
-                  onError: () => toast.error("Couldn't approve"),
-                })
-              }
-            >
-              <Check data-icon="inline-start" />
-              {approveGlobally ? "Approve globally" : "Approve"}
-            </Button>
-          ) : null}
+        {canApprove ? (
+          <Button
+            type="button"
+            className="rounded-full"
+            disabled={approve.isPending}
+            onClick={() =>
+              approve.mutate(undefined, {
+                onSuccess: () => toast.success(approveGlobally ? "Approved globally" : "Approved"),
+                onError: (error) => toast.error(financeFailureMessage(error, "Couldn't approve")),
+              })
+            }
+          >
+            <Check data-icon="inline-start" />
+            {approveGlobally ? "Approve globally" : "Approve"}
+          </Button>
+        ) : null}
 
-          {canReject ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="rounded-full"
-              onClick={() => setRejectOpen(true)}
-            >
-              <X data-icon="inline-start" />
-              Reject
-            </Button>
-          ) : null}
+        {canMark ? (
+          <Button type="button" className="rounded-full" onClick={() => setDispatchOpen(true)}>
+            <Check data-icon="inline-start" />
+            Dispatch
+          </Button>
+        ) : null}
 
-          {canWrite && canCancelProcurement(item.status) ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="rounded-full"
-              disabled={cancel.isPending}
-              aria-label="Cancel spend"
-              onClick={() => setCancelOpen(true)}
-            >
-              <Trash2 />
-            </Button>
-          ) : null}
+        {canClear ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-full"
+            onClick={() => setClearOpen(true)}
+          >
+            Clear dispatch
+          </Button>
+        ) : null}
 
-          {!hasPrimary && item.status === "IN_REVIEW" ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <ToneDot tone="attention" pulse />
-              Waiting on {waitingOn ? `${waitingOn} approval` : "review"}
-            </p>
-          ) : null}
+        {canReject ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-full"
+            onClick={() => setRejectOpen(true)}
+          >
+            <X data-icon="inline-start" />
+            Reject
+          </Button>
+        ) : null}
+
+        {canWrite && canCancelProcurement(item.status) ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            disabled={cancel.isPending}
+            aria-label="Cancel spend"
+            onClick={() => setCancelOpen(true)}
+          >
+            <Trash2 />
+          </Button>
+        ) : null}
+
+        {!hasPrimary && item.status === "IN_REVIEW" ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <ToneDot tone="attention" pulse />
+            Waiting on {waitingOn ? `${waitingOn} approval` : "review"}
+          </p>
+        ) : null}
       </StickyActions>
 
       <ConfirmDialog
@@ -532,10 +575,13 @@ function DetailView({
               setCancelOpen(false);
               toast.success("Cancelled");
             },
-            onError: () => toast.error("Couldn't cancel"),
+            onError: (error) => toast.error(financeFailureMessage(error, "Couldn't cancel")),
           })
         }
       />
+
+      <DispatchAmountDialog open={dispatchOpen} onOpenChange={setDispatchOpen} item={item} />
+      <ClearAmountDialog open={clearOpen} onOpenChange={setClearOpen} item={item} />
 
       <RejectDialog
         open={rejectOpen}
@@ -543,11 +589,7 @@ function DetailView({
         kind="procurement"
         id={item.id}
       />
-      <UploadBillDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        procurementId={item.id}
-      />
+      <UploadBillDialog open={uploadOpen} onOpenChange={setUploadOpen} procurementId={item.id} />
     </>
   );
 }

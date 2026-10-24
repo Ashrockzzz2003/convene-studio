@@ -11,16 +11,23 @@ import {
   approvalSteps,
   buildActivityFeed,
   currentStep,
+  financeFailureMessage,
   formatAmount,
   formatAmountCompact,
   groupByStatus,
+  listPoolTotals,
   parseRupees,
   personLabel,
   stageName,
+  coverageDetail,
+  coveragePhrase,
+  settlementDetail,
+  settlementLabel,
   statusLabel,
   sumCents,
   verticalSkipped,
 } from "@/lib/finance/sections";
+import { ApiError } from "@/lib/api/client";
 import type { Reviewer } from "@/lib/finance/types";
 import type { User } from "@/lib/auth/types";
 
@@ -38,11 +45,76 @@ function user(overrides: Partial<User> = {}): User {
 
 describe("finance sections", () => {
   it("sums and compacts amounts for tiles", () => {
-    expect(sumCents([{ amount_cents: 4_850_000 }, { amount_cents: null }, { amount_cents: 1_200_000 }])).toBe(
-      6_050_000,
-    );
+    expect(
+      sumCents([{ amount_cents: 4_850_000 }, { amount_cents: null }, { amount_cents: 1_200_000 }]),
+    ).toBe(6_050_000);
     expect(formatAmountCompact(null)).toBe("—");
     expect(formatAmountCompact(6_050_000)).toMatch(/60\.5/);
+  });
+
+  it("reads settlement and receipt coverage as separate labels", () => {
+    expect(settlementLabel("pending_dispatch")).toBe("To dispatch");
+    expect(settlementLabel("partially_dispatched")).toBe("Partly dispatched");
+    expect(settlementLabel("dispatched")).toBe("Dispatched");
+    expect(settlementLabel("none")).toBeNull();
+    expect(settlementDetail({ settlement: "pending_dispatch" })).toMatch(/Mark it dispatched/);
+    expect(
+      settlementDetail({
+        settlement: "partially_dispatched",
+        dispatched_cents: 10_000_00,
+        pending_dispatch_cents: 2_500_00,
+      }),
+    ).toMatch(/still to go/);
+    expect(coveragePhrase({ settlement: "pending_dispatch", bill_coverage: "none" })).toBe(
+      "No bills",
+    );
+    expect(coveragePhrase({ settlement: "pending_dispatch", bill_coverage: "partial" })).toBe(
+      "Bills short",
+    );
+    expect(coveragePhrase({ settlement: "dispatched", bill_coverage: "over" })).toBe("Bills over");
+    expect(coveragePhrase({ settlement: "none", bill_coverage: "none" })).toBeNull();
+    expect(
+      coverageDetail({
+        settlement: "pending_dispatch",
+        bill_coverage: "partial",
+        receipt_total_cents: 4_000_00,
+      }),
+    ).toMatch(/cover/);
+    expect(coverageDetail({ settlement: "dispatched", bill_coverage: "full" })).toMatch(/match/);
+    expect(
+      financeFailureMessage(
+        new ApiError({ failure: "unavailable", status: 503 }),
+        "Couldn't approve",
+      ),
+    ).toMatch(/income/);
+    expect(
+      financeFailureMessage(
+        new ApiError({
+          failure: "conflict",
+          status: 409,
+          serverMessage: "new amount is below dispatched amount",
+        }),
+        "Couldn't approve",
+      ),
+    ).toBe("new amount is below dispatched amount");
+    expect(financeFailureMessage(null, "Couldn't approve")).toBeNull();
+    expect(
+      listPoolTotals([
+        {
+          settlement: "pending_dispatch",
+          amount_cents: 1_250_00,
+          pending_dispatch_cents: 1_250_00,
+        },
+        {
+          settlement: "partially_dispatched",
+          amount_cents: 1_500_00,
+          dispatched_cents: 1_000_00,
+          pending_dispatch_cents: 500_00,
+        },
+        { settlement: "dispatched", amount_cents: 420_00, dispatched_cents: null },
+        { settlement: "none", amount_cents: 10_00 },
+      ]),
+    ).toEqual({ pendingCents: 1_750_00, dispatchedCents: 1_420_00 });
   });
 
   it("formats and parses INR amounts", () => {
@@ -60,7 +132,6 @@ describe("finance sections", () => {
     expect(groups.map((g) => g.status)).toEqual(["IN_REVIEW", "DRAFT", "APPROVED"]);
     expect(statusLabel("IN_REVIEW")).toBe("In review");
   });
-
 });
 
 const reviewer = (org: string, stage: number, status: Reviewer["status"]): Reviewer => ({
@@ -204,10 +275,7 @@ describe("approval path", () => {
         },
       ],
     });
-    expect(steps.map((s) => s.actor)).toEqual([
-      "hall.admin@example.com",
-      "admin@gmail.com",
-    ]);
+    expect(steps.map((s) => s.actor)).toEqual(["hall.admin@example.com", "admin@gmail.com"]);
   });
 });
 
@@ -273,6 +341,30 @@ describe("activity identity", () => {
       body: "Approved",
     });
     expect(feed.some((e) => e.detail?.includes("IN_REVIEW"))).toBe(false);
+  });
+
+  it("shows a dispatch sentence once, without the paise detail", () => {
+    const feed = buildActivityFeed({
+      comments: [],
+      reviewers: [],
+      timeline: [
+        {
+          id: "t-dispatch",
+          kind: "DISPATCHED",
+          message: "Priya Sharma (priya@example.com) marked ₹12500 dispatched",
+          detail: "amount_cents=1250000",
+          actor_user_id: "u1",
+          actor_name: "Priya Sharma",
+          actor_email: "priya@example.com",
+          occurred_at: "2026-09-27T12:05:00Z",
+        },
+      ],
+    });
+    expect(feed[0]).toMatchObject({
+      body: "Priya Sharma (priya@example.com) marked ₹12500 dispatched",
+      author: undefined,
+      detail: undefined,
+    });
   });
 });
 

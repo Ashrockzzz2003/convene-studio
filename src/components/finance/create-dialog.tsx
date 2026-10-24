@@ -5,13 +5,9 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { FormAlert } from "@/components/auth/form-alert";
-import {
-  FormDialog,
-  FormDialogBody,
-  saveErrorMessage,
-  useFormDialog,
-} from "@/components/form-dialog";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { FormDialog, FormDialogBody, useFormDialog } from "@/components/form-dialog";
+import { ApiError } from "@/lib/api/client";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApprovalRoute } from "@/components/finance/bits";
@@ -19,7 +15,12 @@ import { VenueEventFields } from "@/components/pr/venue-event-fields";
 import { ORG_IDS, skipsVerticalReview } from "@/lib/access";
 import { useSession } from "@/lib/auth/session";
 import { useCreateProcurement } from "@/lib/finance/queries";
-import { parseRupees, SPEND_VERTICALS, verticalLabel } from "@/lib/finance/sections";
+import {
+  financeFailureMessage,
+  parseRupees,
+  SPEND_VERTICALS,
+  verticalLabel,
+} from "@/lib/finance/sections";
 import { cn } from "cn";
 
 export function CreateProcurementDialog({
@@ -40,13 +41,7 @@ export function CreateProcurementDialog({
   );
 }
 
-function CreateForm({
-  venueId,
-  eventId,
-}: {
-  venueId?: string | null;
-  eventId?: string | null;
-}) {
+function CreateForm({ venueId, eventId }: { venueId?: string | null; eventId?: string | null }) {
   const { done } = useFormDialog();
   const navigate = useNavigate();
   const create = useCreateProcurement();
@@ -122,10 +117,11 @@ function CreateForm({
     >
       <FieldGroup className="gap-4">
         <FormAlert
-          message={saveErrorMessage(
+          message={financeFailureMessage(
             create.error,
-            "You don't have permission to create spend requests.",
-            "Couldn't create the draft.",
+            create.error instanceof ApiError && create.error.failure === "forbidden"
+              ? "You don't have permission to create spend requests."
+              : "Couldn't create the draft.",
           )}
           attempt={attempt}
         />
@@ -147,6 +143,9 @@ function CreateForm({
             <Field data-invalid={fieldState.invalid || undefined}>
               <FieldLabel>Amount (₹)</FieldLabel>
               <Input {...field} inputMode="decimal" placeholder="12,500" />
+              <FieldDescription>
+                Leave this blank to decide later. An amount has to fit what is still available.
+              </FieldDescription>
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}
@@ -158,9 +157,7 @@ function CreateForm({
               <button
                 key={slug}
                 type="button"
-                onClick={() =>
-                  form.setValue("verticalOrgId", ORG_IDS[slug], { shouldDirty: true })
-                }
+                onClick={() => form.setValue("verticalOrgId", ORG_IDS[slug], { shouldDirty: true })}
                 className={cn(
                   "rounded-full border px-3 py-1.5 text-sm",
                   verticalOrgId === ORG_IDS[slug]
@@ -179,11 +176,7 @@ function CreateForm({
             />
           ) : null}
         </Field>
-        <VenueEventFields
-          control={form.control}
-          setValue={form.setValue}
-          lockedHint={lockedHint}
-        />
+        <VenueEventFields control={form.control} setValue={form.setValue} lockedHint={lockedHint} />
         <Controller
           control={form.control}
           name="description"

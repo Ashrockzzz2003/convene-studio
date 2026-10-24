@@ -12,18 +12,20 @@ import {
   saveErrorMessage,
   useFormDialog,
 } from "@/components/form-dialog";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  useDispatchProcurement,
   useRejectBill,
+  useUndispatchProcurement,
   useRejectProcurement,
   useReplaceBillFile,
   useUpdateBill,
   useUploadBill,
 } from "@/lib/finance/queries";
-import { parseRupees } from "@/lib/finance/sections";
-import { BILL_UPLOAD_MAX_BYTES, type Bill } from "@/lib/finance/types";
+import { financeFailureMessage, formatAmount, parseRupees } from "@/lib/finance/sections";
+import { BILL_UPLOAD_MAX_BYTES, type Bill, type Procurement } from "@/lib/finance/types";
 import { cn } from "cn";
 
 export function RejectDialog({
@@ -513,6 +515,207 @@ function UploadForm({
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}
+        />
+      </FieldGroup>
+    </FormDialogBody>
+  );
+}
+
+export function DispatchAmountDialog({
+  open,
+  onOpenChange,
+  item,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item: Procurement;
+}) {
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange}>
+      {open ? <DispatchAmountForm item={item} /> : null}
+    </FormDialog>
+  );
+}
+
+function DispatchAmountForm({ item }: { item: Procurement }) {
+  const { done } = useFormDialog();
+  const dispatch = useDispatchProcurement(item.id);
+  const [attempt, setAttempt] = useState(0);
+  const marked = item.dispatched_cents ?? 0;
+  const left = Math.max(0, (item.amount_cents ?? 0) - marked);
+  const schema = z.object({
+    amount: z.string().superRefine((value, ctx) => {
+      const cents = parseRupees(value);
+      if (cents == null || cents <= 0) {
+        ctx.addIssue({ code: "custom", message: "Enter an amount." });
+        return;
+      }
+      if (cents > left) {
+        ctx.addIssue({ code: "custom", message: `Up to ${formatAmount(left)}.` });
+      }
+    }),
+  });
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { amount: amountInputFromCents(left) },
+  });
+
+  return (
+    <FormDialogBody
+      title="Dispatch"
+      description="This amount is added to what is already out."
+      onSubmit={(event) => {
+        event.preventDefault();
+        const raw =
+          (event.currentTarget.elements.namedItem("amount") as HTMLInputElement | null)?.value ??
+          "";
+        const cents = parseRupees(raw);
+        if (cents == null || cents <= 0) {
+          form.setError("amount", { message: "Enter an amount." });
+          return;
+        }
+        if (cents > left) {
+          form.setError("amount", { message: `Up to ${formatAmount(left)}.` });
+          return;
+        }
+        form.clearErrors("amount");
+        dispatch.mutate(cents, {
+          onError: () => setAttempt((n) => n + 1),
+          onSuccess: () => {
+            toast.success("Dispatched");
+            done();
+          },
+        });
+      }}
+      dirty={form.formState.isDirty}
+      pending={dispatch.isPending}
+      submitLabel="Dispatch"
+      pendingLabel="Dispatching…"
+    >
+      <FieldGroup>
+        <FormAlert
+          message={financeFailureMessage(dispatch.error, "Couldn't dispatch.")}
+          attempt={attempt}
+        />
+        <Controller
+          control={form.control}
+          name="amount"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid || undefined}>
+              <FieldLabel>Amount (₹)</FieldLabel>
+              <Input
+                {...field}
+                onValueChange={(value) => field.onChange(value)}
+                inputMode="decimal"
+                placeholder="5,000"
+              />
+              <FieldDescription>
+                {formatAmount(marked)} already out. {formatAmount(left)} still to go.
+              </FieldDescription>
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+      </FieldGroup>
+    </FormDialogBody>
+  );
+}
+
+export function ClearAmountDialog({
+  open,
+  onOpenChange,
+  item,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item: Procurement;
+}) {
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange}>
+      {open ? <ClearAmountForm item={item} /> : null}
+    </FormDialog>
+  );
+}
+
+function ClearAmountForm({ item }: { item: Procurement }) {
+  const { done } = useFormDialog();
+  const undispatch = useUndispatchProcurement(item.id);
+  const [attempt, setAttempt] = useState(0);
+  const marked = item.dispatched_cents ?? 0;
+  const billsHoldIt = item.bill_coverage === "full";
+  const form = useForm<{ amount: string }>({
+    defaultValues: { amount: amountInputFromCents(marked) },
+  });
+
+  return (
+    <FormDialogBody
+      title="Clear dispatch"
+      description={
+        billsHoldIt
+          ? "This amount is taken back. Bills still match, so the spend stays dispatched."
+          : "This amount is taken back from what is already out."
+      }
+      onSubmit={(event) => {
+        event.preventDefault();
+        const raw =
+          (event.currentTarget.elements.namedItem("amount") as HTMLInputElement | null)?.value ??
+          "";
+        const cents = parseRupees(raw);
+        if (cents == null || cents <= 0) {
+          form.setError("amount", { message: "Enter an amount." });
+          return;
+        }
+        if (cents > marked) {
+          form.setError("amount", { message: `Up to ${formatAmount(marked)}.` });
+          return;
+        }
+        form.clearErrors("amount");
+        undispatch.mutate(cents, {
+          onError: () => setAttempt((n) => n + 1),
+          onSuccess: () => {
+            toast.success(cents === marked ? "Dispatch cleared" : "Cleared");
+            done();
+          },
+        });
+      }}
+      dirty={form.formState.isDirty}
+      pending={undispatch.isPending}
+      submitLabel="Clear"
+      pendingLabel="Clearing…"
+    >
+      <FieldGroup>
+        <FormAlert
+          message={financeFailureMessage(undispatch.error, "Couldn't clear the dispatch.")}
+          attempt={attempt}
+        />
+        <Controller
+          control={form.control}
+          name="amount"
+          render={({ field, fieldState }) => {
+            const taking = parseRupees(field.value);
+            const stays =
+              taking != null && taking > 0 && taking <= marked ? marked - taking : null;
+            return (
+              <Field data-invalid={fieldState.invalid || undefined}>
+                <FieldLabel>Amount (₹)</FieldLabel>
+                <Input
+                  {...field}
+                  onValueChange={(value) => field.onChange(value)}
+                  inputMode="decimal"
+                  placeholder="3,000"
+                />
+                <FieldDescription>
+                  {formatAmount(marked)} is out.
+                  {stays === 0
+                    ? " This clears the dispatch."
+                    : stays != null
+                      ? ` ${formatAmount(stays)} stays out.`
+                      : ""}
+                </FieldDescription>
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            );
+          }}
         />
       </FieldGroup>
     </FormDialogBody>

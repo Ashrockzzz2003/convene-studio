@@ -208,12 +208,10 @@ export const canStayPoolWrite = (user: User) =>
 export const canStayRoomWrite = (user: User) =>
   can(user, "accommodation.room.write", ORG_IDS.accommodation);
 
-export const canStayAllot = (user: User) =>
-  can(user, "accommodation.allot", ORG_IDS.accommodation);
+export const canStayAllot = (user: User) => can(user, "accommodation.allot", ORG_IDS.accommodation);
 
 /** Move room between pools: accommodation admin/member, general, or super. */
-export const canStayMoveRoom = (user: User) =>
-  canStayAllot(user) || canStayRoomWrite(user);
+export const canStayMoveRoom = (user: User) => canStayAllot(user) || canStayRoomWrite(user);
 
 /** Self stay request is for guests only — desk staff manage pools and rooms. */
 export const canStayRequest = (user: User) => isGuest(user);
@@ -268,9 +266,7 @@ export const canApproveProcurement = (user: User, orgId: string) =>
 
 /** True only when the user holds the org's admin membership (not platform/general alone). */
 export const isOrgAdmin = (user: User, orgId: string) =>
-  user.memberships.some(
-    (m) => m.org_id === orgId && m.role.toLowerCase() === "admin",
-  );
+  user.memberships.some((m) => m.org_id === orgId && m.role.toLowerCase() === "admin");
 
 /**
  * Vertical org admins skip their own desk's review on submit (backend
@@ -339,6 +335,11 @@ export function canActOnPosterReview(
   return reviewers.some(
     (r) => r.kind === "OPTIONAL" && r.status === "PENDING" && r.user_id === user.id,
   );
+}
+
+/** Finance approvers may mark an approved spend dispatched or clear that mark. */
+export function canDispatchProcurement(user: User): boolean {
+  return isSuper(user) || isGeneral(user) || canApproveProcurement(user, ORG_IDS.finance);
 }
 
 /** Reject during review, or pull back an already-approved spend/bill. */

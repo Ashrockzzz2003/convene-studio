@@ -6,10 +6,13 @@ import {
   cancelProcurement,
   createProcurement,
   deleteBill,
+  dispatchProcurement,
   getBill,
   getProcurement,
+  getProcurementSummary,
   listBillVersions,
   listProcurements,
+  undispatchProcurement,
   rejectBill,
   rejectProcurement,
   replaceBillFile,
@@ -30,6 +33,7 @@ import type {
 export const financeKeys = {
   all: ["finance"] as const,
   list: () => [...financeKeys.all, "list"] as const,
+  summary: () => [...financeKeys.all, "summary"] as const,
   detail: (id: string) => [...financeKeys.all, "detail", id] as const,
   bill: (id: string) => [...financeKeys.all, "bill", id] as const,
   billVersions: (id: string) => [...financeKeys.all, "bill-versions", id] as const,
@@ -59,8 +63,18 @@ export const billVersionsQuery = (id: string) =>
     queryFn: ({ signal }) => listBillVersions(id, signal),
   });
 
+export const financeSummaryQuery = () =>
+  queryOptions({
+    queryKey: financeKeys.summary(),
+    queryFn: ({ signal }) => getProcurementSummary(signal),
+  });
+
 export function useFinanceList(enabled = true) {
   return useQuery({ ...financeListQuery(), enabled });
+}
+
+export function useProcurementSummary(enabled = true) {
+  return useQuery({ ...financeSummaryQuery(), enabled });
 }
 
 export function useProcurement(id: string, enabled = true) {
@@ -78,7 +92,10 @@ export function useBillVersions(id: string, enabled = false) {
 function useInvalidateFinance() {
   const queryClient = useQueryClient();
   return (procurement?: Procurement | null, billId?: string) => {
-    const tasks = [queryClient.invalidateQueries({ queryKey: financeKeys.list() })];
+    const tasks = [
+      queryClient.invalidateQueries({ queryKey: financeKeys.list() }),
+      queryClient.invalidateQueries({ queryKey: financeKeys.summary() }),
+    ];
     if (procurement?.id) {
       queryClient.setQueryData(financeKeys.detail(procurement.id), procurement);
       tasks.push(queryClient.invalidateQueries({ queryKey: financeKeys.detail(procurement.id) }));
@@ -139,12 +156,27 @@ export function useCancelProcurement(id: string) {
   });
 }
 
+export function useDispatchProcurement(id: string) {
+  const invalidate = useInvalidateFinance();
+  return useMutation({
+    mutationFn: (amountCents: number) => dispatchProcurement(id, amountCents),
+    onSuccess: (item) => invalidate(item),
+  });
+}
+
+export function useUndispatchProcurement(id: string) {
+  const invalidate = useInvalidateFinance();
+  return useMutation({
+    mutationFn: (amountCents: number) => undispatchProcurement(id, amountCents),
+    onSuccess: (item) => invalidate(item),
+  });
+}
+
 export function useAddComment(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: string) => addComment(id, body),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: financeKeys.detail(id) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: financeKeys.detail(id) }),
   });
 }
 

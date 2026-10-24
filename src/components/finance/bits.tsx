@@ -6,10 +6,19 @@ import {
   findGlobalApproval,
   formatAmount,
   globalApprovalBanner,
+  coverageDetail,
   personLabel,
+  settlementDetail,
+  settlementLabel,
   verticalSkipped,
 } from "@/lib/finance/sections";
-import type { Reviewer, ReviewSummary, WorkflowStatus } from "@/lib/finance/types";
+import type {
+  BillCoverage,
+  Reviewer,
+  ReviewSummary,
+  SpendSettlement,
+  WorkflowStatus,
+} from "@/lib/finance/types";
 import { cn } from "cn";
 
 /**
@@ -33,10 +42,35 @@ export function workflowTone(status: WorkflowStatus, needsReview = false): Tone 
   }
 }
 
+/**
+ * Money state from the API. Green stays on the income tiles.
+ * To dispatch is amber. Dispatched is red. Bills are a separate line.
+ */
+export function settlementPresentation(item: {
+  settlement?: SpendSettlement | null;
+  bill_coverage?: BillCoverage | null;
+  dispatched_cents?: number | null;
+  pending_dispatch_cents?: number | null;
+  receipt_total_cents?: number | null;
+}): {
+  tone: Tone;
+  label: string;
+  detail: string;
+  coverage: string | null;
+} | null {
+  const label = settlementLabel(item.settlement);
+  const detail = settlementDetail(item);
+  if (!label || !detail) return null;
+  return {
+    tone: item.settlement === "dispatched" ? "danger" : "attention",
+    label,
+    detail,
+    coverage: coverageDetail(item),
+  };
+}
+
 export function Amount({ cents, className }: { cents?: number | null; className?: string }) {
-  return (
-    <span className={cn("tabular-nums font-medium", className)}>{formatAmount(cents)}</span>
-  );
+  return <span className={cn("tabular-nums font-medium", className)}>{formatAmount(cents)}</span>;
 }
 
 function toStep(step: ApprovalStep): Step {
@@ -92,8 +126,7 @@ export function ReviewPipeline({
 }) {
   const steps = approvalSteps(item, preview);
   if (!steps.length) return null;
-  const isPreview =
-    item.status === "DRAFT" || !item.reviewers.some((r) => r.kind === "MANDATORY");
+  const isPreview = item.status === "DRAFT" || !item.reviewers.some((r) => r.kind === "MANDATORY");
   const skipped = verticalSkipped(steps);
   const vertical = steps.find((s) => s.kind === "vertical");
   // Only while the case is still under / finished with that override — not after reopen to draft.

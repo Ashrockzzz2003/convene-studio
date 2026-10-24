@@ -26,7 +26,22 @@ export const TIMELINE_KINDS = [
   "BILL_ADDED",
   "BILL_EDITED",
   "VERSION_UPLOADED",
+  "DISPATCHED",
+  "UNDISPATCHED",
 ] as const;
+
+/** Money state. Paperwork is `bill_coverage`, tracked separately. */
+export const SPEND_SETTLEMENTS = [
+  "none",
+  "pending_dispatch",
+  "partially_dispatched",
+  "dispatched",
+] as const;
+export type SpendSettlement = (typeof SPEND_SETTLEMENTS)[number];
+
+/** How uploaded receipt heads compare with the spend amount. */
+export const BILL_COVERAGES = ["none", "partial", "full", "over"] as const;
+export type BillCoverage = (typeof BILL_COVERAGES)[number];
 
 export const reviewerSchema = z.object({
   user_id: z.string().nullish(),
@@ -92,9 +107,15 @@ export const billSchema = z.object({
   rejection_reason: z.string().nullish(),
   created_at: z.string(),
   updated_at: z.string(),
-  reviewers: z.array(reviewerSchema).nullish().transform((v) => v ?? []),
+  reviewers: z
+    .array(reviewerSchema)
+    .nullish()
+    .transform((v) => v ?? []),
   review_summary: reviewSummarySchema,
-  timeline: z.array(timelineSchema).nullish().transform((v) => v ?? []),
+  timeline: z
+    .array(timelineSchema)
+    .nullish()
+    .transform((v) => v ?? []),
 });
 
 export const procurementSchema = z.object({
@@ -107,22 +128,49 @@ export const procurementSchema = z.object({
   description: z.string().default(""),
   amount_cents: z.number().nullish(),
   status: z.enum(WORKFLOW_STATUSES),
+  settlement: z.enum(SPEND_SETTLEMENTS).catch("none"),
+  bill_coverage: z.enum(BILL_COVERAGES).catch("none"),
+  dispatched_cents: z.number().nullish(),
+  pending_dispatch_cents: z.number().nullish(),
+  receipt_total_cents: z.number().nullish(),
   requested_by_user_id: z.string(),
   requested_by_name: z.string().optional().default(""),
   rejection_reason: z.string().nullish(),
   created_at: z.string(),
   updated_at: z.string(),
-  reviewers: z.array(reviewerSchema).nullish().transform((v) => v ?? []),
+  reviewers: z
+    .array(reviewerSchema)
+    .nullish()
+    .transform((v) => v ?? []),
   review_summary: reviewSummarySchema,
-  comments: z.array(commentSchema).nullish().transform((v) => v ?? []),
-  timeline: z.array(timelineSchema).nullish().transform((v) => v ?? []),
-  bills: z.array(billSchema).nullish().transform((v) => v ?? []),
+  comments: z
+    .array(commentSchema)
+    .nullish()
+    .transform((v) => v ?? []),
+  timeline: z
+    .array(timelineSchema)
+    .nullish()
+    .transform((v) => v ?? []),
+  bills: z
+    .array(billSchema)
+    .nullish()
+    .transform((v) => v ?? []),
 });
 
 /** Hosted API returns a bare array; mock/Android historically used `{ procurements }`. */
+/** Conference-wide pool. Rupees are whole INR; pending dispatch is not subtracted from available. */
+export const procurementSummarySchema = z.object({
+  income_rupees: z.number(),
+  available_rupees: z.number(),
+  pending_dispatch_rupees: z.number(),
+  dispatched_rupees: z.number(),
+});
+
 export const procurementListSchema = z.union([
   z.array(procurementSchema),
-  z.object({ procurements: z.array(procurementSchema).default([]) }).transform((v) => v.procurements),
+  z
+    .object({ procurements: z.array(procurementSchema).default([]) })
+    .transform((v) => v.procurements),
 ]);
 
 /** Hosted list endpoint returns a bare array. */
@@ -179,6 +227,7 @@ export type Comment = z.infer<typeof commentSchema>;
 export type TimelineEvent = z.infer<typeof timelineSchema>;
 export type Bill = z.infer<typeof billSchema>;
 export type Procurement = z.infer<typeof procurementSchema>;
+export type ProcurementSummary = z.infer<typeof procurementSummarySchema>;
 
 export interface ProcurementDraft {
   title: string;
@@ -220,10 +269,7 @@ export function isTerminal(status: WorkflowStatus) {
  */
 export function canCancelProcurement(status: WorkflowStatus) {
   return (
-    status === "DRAFT" ||
-    status === "IN_REVIEW" ||
-    status === "REJECTED" ||
-    status === "APPROVED"
+    status === "DRAFT" || status === "IN_REVIEW" || status === "REJECTED" || status === "APPROVED"
   );
 }
 

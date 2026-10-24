@@ -1,7 +1,16 @@
 import { useDebouncedCallback } from "@tanstack/react-pacer";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
-import { ChevronRight, FileText, Plus, Receipt, RotateCw, SearchX, ShieldAlert, X } from "lucide-react";
+import {
+  ChevronRight,
+  FileText,
+  Plus,
+  Receipt,
+  RotateCw,
+  SearchX,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { HubBackLink } from "@/components/desk/hub-back-link";
@@ -17,7 +26,7 @@ import {
   toneSurface,
   toneText,
 } from "@/components/desk/kit";
-import { Amount, workflowTone } from "@/components/finance/bits";
+import { Amount, settlementPresentation, workflowTone } from "@/components/finance/bits";
 import { CreateProcurementDialog } from "@/components/finance/create-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,28 +40,26 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  canActOnFinanceReview,
-  canProcurementWrite,
-  needsFinance,
-} from "@/lib/access";
+import { canActOnFinanceReview, canProcurementWrite, needsFinance } from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
 import { getEvent } from "@/lib/events/api";
 import { eventKeys } from "@/lib/events/queries";
-import { useFinanceList } from "@/lib/finance/queries";
+import { useFinanceList, useProcurementSummary } from "@/lib/finance/queries";
 import {
+  coveragePhrase,
   flattenBills,
-  formatAmountCompact,
+  formatAmount,
+  listPoolTotals,
   groupBillsByProcurement,
   groupByStatus,
   matchesBill,
   matchesProcurement,
   statusLabel,
-  sumCents,
   verticalLabel,
 } from "@/lib/finance/sections";
+import { formatRupees } from "@/lib/users/money";
 import type { Bill, Procurement } from "@/lib/finance/types";
 import { placeSearch } from "@/lib/hub-nav";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -61,7 +68,11 @@ import { cn } from "cn";
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
-  tab: z.enum(["procurements", "bills"]).optional().catch(undefined),
+  tab: z
+    .enum(["procurements", "approved", "progress", "bills"])
+    .optional()
+    .catch(undefined)
+    .transform((value) => (value === "procurements" ? ("approved" as const) : value)),
   venueId: z.string().optional().catch(undefined),
   eventId: z.string().optional().catch(undefined),
 });
@@ -86,8 +97,9 @@ function FinanceQueue({ user }: { user: User }) {
   const router = useRouter();
   const canWrite = canProcurementWrite(user);
   const { data: procurements = [], isPending, isFetching, error, refetch } = useFinanceList(true);
+  const summary = useProcurementSummary(true);
 
-  const tab = search.tab ?? "procurements";
+  const tab = search.tab ?? "approved";
   const [query, setQuery] = useState(search.q ?? "");
   const [creating, setCreating] = useState(false);
 
@@ -114,8 +126,7 @@ function FinanceQueue({ user }: { user: User }) {
     { wait: 300 },
   );
 
-  const canAct = (reviewers: Procurement["reviewers"]) =>
-    canActOnFinanceReview(user, reviewers);
+  const canAct = (reviewers: Procurement["reviewers"]) => canActOnFinanceReview(user, reviewers);
 
   const placeFiltered = useMemo(() => {
     if (search.eventId) {
@@ -139,37 +150,70 @@ function FinanceQueue({ user }: { user: User }) {
 
   const needsYou = (item: { status: Procurement["status"]; reviewers: Procurement["reviewers"] }) =>
     item.status === "IN_REVIEW" && canAct(item.reviewers);
-  const yourReview = filteredProcurements.filter(needsYou);
-  const procurementGroups = groupByStatus(filteredProcurements.filter((p) => !needsYou(p)));
+  const approvedSpends = filteredProcurements.filter((p) => p.status === "APPROVED");
+  const progressSpends = filteredProcurements.filter((p) => p.status !== "APPROVED");
+  const yourReview = progressSpends.filter(needsYou);
+  const progressGroups = groupByStatus(progressSpends.filter((p) => !needsYou(p))).filter(
+    (group) => group.status !== "APPROVED",
+  );
+  const toDispatch = approvedSpends.filter(
+    (p) => p.settlement === "pending_dispatch" || (p.settlement ?? "none") === "none",
+  );
+  const partialSpends = approvedSpends.filter((p) => p.settlement === "partially_dispatched");
+  const dispatchedSpends = approvedSpends.filter((p) => p.settlement === "dispatched");
   const billsYours = filteredBills.filter(needsYou);
   const billSpendGroups = groupBillsByProcurement(filteredBills.filter((b) => !needsYou(b)));
 
-  const inReview = placeFiltered.filter((p) => p.status === "IN_REVIEW");
-  const approved = placeFiltered.filter((p) => p.status === "APPROVED");
-  const tiles: StatTile[] = [
+  const pool = summary.data;
+  const listedPool = useMemo(() => listPoolTotals(procurements), [procurements]);
+  const incomeDown = summary.isError;
+  const incomeUnconfigured =
+    summary.error instanceof ApiError && summary.error.failure === "unavailable";
+  const spendCents = (cents: number) => (!error && !isPending ? formatAmount(cents) : "—");
+  const openApproved = (id: string) => {
+    void navigate({
+      search: (s) => ({ ...s, tab: "approved" as const }),
+      hash: id,
+      replace: true,
+    });
+  };
+  const poolTiles: StatTile[] = [
     {
-      id: "yours",
-      label: "Your turn",
-      value: yourReview.length,
-      tone: "attention",
-      sub: yourReview.length ? formatAmountCompact(sumCents(yourReview)) : "Nothing waiting",
-      href: yourReview.length ? "#yours" : undefined,
-    },
-    {
-      id: "review",
-      label: "In review",
-      value: inReview.length,
-      tone: "info",
-      sub: formatAmountCompact(sumCents(inReview)),
-      href: "#IN_REVIEW",
-    },
-    {
-      id: "approved",
-      label: "Approved",
-      value: approved.length,
+      id: "income",
+      label: "Income",
+      value: pool ? formatRupees(pool.income_rupees) : "—",
       tone: "success",
-      sub: formatAmountCompact(sumCents(approved)),
-      href: "#APPROVED",
+      sub: incomeDown
+        ? incomeUnconfigured
+          ? "Registration income isn't connected"
+          : "Couldn't load the pool"
+        : "Registrations, with GST",
+    },
+    {
+      id: "available",
+      label: "Available",
+      value: pool ? formatRupees(pool.available_rupees) : "—",
+      tone: "success",
+      sub: incomeDown ? "Needs registration income" : "After dispatched",
+    },
+    {
+      id: "to-dispatch",
+      label: "To dispatch",
+      value: pool ? formatRupees(pool.pending_dispatch_rupees) : spendCents(listedPool.pendingCents),
+      tone: "attention",
+      sub: "Approved, not yet out",
+      onClick:
+        toDispatch.length || partialSpends.length
+          ? () => openApproved(toDispatch.length ? "to-dispatch" : "partial")
+          : undefined,
+    },
+    {
+      id: "dispatched",
+      label: "Dispatched",
+      value: pool ? formatRupees(pool.dispatched_rupees) : spendCents(listedPool.dispatchedCents),
+      tone: "danger",
+      sub: "Already out",
+      onClick: dispatchedSpends.length ? () => openApproved("dispatched") : undefined,
     },
   ];
 
@@ -183,149 +227,272 @@ function FinanceQueue({ user }: { user: User }) {
     <div className="relative min-h-[100dvh]">
       <DeskAtmosphere accent="finance" />
       <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-8 sm:px-6 lg:py-10">
-      <div className="flex flex-col gap-3">
-        <HubBackLink
-          venueId={search.venueId ?? eventQuery.data?.venue_id}
-          eventId={search.eventId}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <DeskEyebrow accent="finance" earlyAccess>
-              Finance
-            </DeskEyebrow>
-            <h1 className="font-heading text-3xl tracking-tight">Spend</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="rounded-full"
-              onClick={() => refetch()}
-              disabled={isFetching}
-              aria-label="Refresh"
-            >
-              {isFetching ? <Spinner /> : <RotateCw />}
-            </Button>
-            {canWrite ? (
+        <div className="flex flex-col gap-3">
+          <HubBackLink
+            venueId={search.venueId ?? eventQuery.data?.venue_id}
+            eventId={search.eventId}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <DeskEyebrow accent="finance" earlyAccess>
+                Finance
+              </DeskEyebrow>
+              <h1 className="font-heading text-3xl tracking-tight">Spend</h1>
+            </div>
+            <div className="flex items-center gap-2">
               <Button
                 type="button"
-                className="hidden rounded-full lg:inline-flex"
-                onClick={() => setCreating(true)}
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={() => {
+                  void refetch();
+                  void summary.refetch();
+                }}
+                disabled={isFetching || summary.isFetching}
+                aria-label="Refresh"
               >
-                <Plus data-icon="inline-start" />
-                New
+                {isFetching || summary.isFetching ? <Spinner /> : <RotateCw />}
               </Button>
-            ) : null}
+              {canWrite ? (
+                <Button
+                  type="button"
+                  className="hidden rounded-full lg:inline-flex"
+                  onClick={() => setCreating(true)}
+                >
+                  <Plus data-icon="inline-start" />
+                  New
+                </Button>
+              ) : null}
+            </div>
           </div>
         </div>
-      </div>
 
-      {filterLabel ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border bg-card/80 px-3 py-1 text-xs">
-            Showing spend for <span className="font-medium">{filterLabel}</span>
-            <button
-              type="button"
-              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label="Clear place filter"
-              onClick={() =>
-                navigate({
-                  search: (s) => ({ ...s, venueId: undefined, eventId: undefined }),
-                  replace: true,
-                })
-              }
-            >
-              <X className="size-3.5" />
-            </button>
-          </span>
-        </div>
-      ) : null}
+        {filterLabel ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border bg-card/80 px-3 py-1 text-xs">
+              Showing spend for <span className="font-medium">{filterLabel}</span>
+              <button
+                type="button"
+                className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label="Clear place filter"
+                onClick={() =>
+                  navigate({
+                    search: (s) => ({ ...s, venueId: undefined, eventId: undefined }),
+                    replace: true,
+                  })
+                }
+              >
+                <X className="size-3.5" />
+              </button>
+            </span>
+          </div>
+        ) : null}
 
-      {isPending ? (
-        <div className="grid grid-cols-3 gap-2">
-          <Skeleton className="h-20 rounded-2xl" />
-          <Skeleton className="h-20 rounded-2xl" />
-          <Skeleton className="h-20 rounded-2xl" />
-        </div>
-      ) : !error || procurements.length > 0 ? (
-        <StatTiles tiles={tiles} />
-      ) : null}
+        {isPending ? (
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <Skeleton className="h-20 rounded-2xl" />
+            <Skeleton className="h-20 rounded-2xl" />
+            <Skeleton className="h-20 rounded-2xl" />
+            <Skeleton className="h-20 rounded-2xl" />
+          </div>
+        ) : !error || procurements.length > 0 ? (
+          <StatTiles tiles={poolTiles} columns={4} />
+        ) : null}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Tabs
-          value={tab}
-          onValueChange={(value) =>
-            navigate({
-              search: (s) => ({ ...s, tab: value as "procurements" | "bills" }),
-              replace: true,
-            })
-          }
-        >
-          <TabsList>
-            <TabsTrigger value="procurements">
-              Spend
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Tabs
+            value={tab}
+            onValueChange={(value) =>
+              navigate({
+                search: (s) => ({ ...s, tab: value as "approved" | "progress" | "bills" }),
+                replace: true,
+              })
+            }
+          >
+            <TabsList>
+            <TabsTrigger value="approved">
+              Approved
               {!isPending ? (
                 <span className="ml-1.5 tabular-nums text-muted-foreground">
-                  {filteredProcurements.length}
+                  {approvedSpends.length}
                 </span>
               ) : null}
             </TabsTrigger>
-            <TabsTrigger value="bills">
-              Bills
-              {!isPending ? (
-                <span className="ml-1.5 tabular-nums text-muted-foreground">
-                  {filteredBills.length}
+            <TabsTrigger value="progress">
+              In progress
+              {yourReview.length > 0 ? (
+                <span className="ml-1.5 tabular-nums text-amber-700 dark:text-amber-300">
+                  {yourReview.length}
                 </span>
               ) : null}
             </TabsTrigger>
-          </TabsList>
-        </Tabs>
+              <TabsTrigger value="bills">
+                Bills
+                {!isPending ? (
+                  <span className="ml-1.5 tabular-nums text-muted-foreground">
+                    {filteredBills.length}
+                  </span>
+                ) : null}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-        <SearchField
-          value={query}
-          onChange={(value) => {
-            setQuery(value);
-            writeQuery(value);
-          }}
-          placeholder="Title, desk, requester…"
-          label="Search finance"
-          className="min-w-0 flex-1"
-        />
-      </div>
-
-      {isPending ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-36 rounded-2xl" />
-          <Skeleton className="h-36 rounded-2xl" />
-          <Skeleton className="h-36 rounded-2xl" />
+          <SearchField
+            value={query}
+            onChange={(value) => {
+              setQuery(value);
+              writeQuery(value);
+            }}
+            placeholder="Title, desk, requester…"
+            label="Search finance"
+            className="min-w-0 flex-1"
+          />
         </div>
-      ) : error && procurements.length === 0 ? (
-        <Empty className="rounded-3xl border bg-card">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              {forbidden ? <ShieldAlert /> : <Receipt />}
-            </EmptyMedia>
-            <EmptyTitle>{forbidden ? "No access" : "Couldn't load finance"}</EmptyTitle>
-            <EmptyDescription>
-              {forbidden
-                ? "You need a desk membership to open Finance and propose spend."
-                : error instanceof ApiError
-                  ? error.message
-                  : "Try again in a moment."}
-            </EmptyDescription>
-          </EmptyHeader>
-          {!forbidden ? (
-            <EmptyContent>
-              <Button type="button" className="rounded-full" onClick={() => refetch()}>
-                Try again
-              </Button>
-            </EmptyContent>
-          ) : null}
-        </Empty>
-      ) : tab === "procurements" ? (
-        filteredProcurements.length === 0 ? (
+
+        {isPending ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Skeleton className="h-36 rounded-2xl" />
+            <Skeleton className="h-36 rounded-2xl" />
+            <Skeleton className="h-36 rounded-2xl" />
+          </div>
+        ) : error && procurements.length === 0 ? (
+          <Empty className="rounded-3xl border bg-card">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">{forbidden ? <ShieldAlert /> : <Receipt />}</EmptyMedia>
+              <EmptyTitle>{forbidden ? "No access" : "Couldn't load finance"}</EmptyTitle>
+              <EmptyDescription>
+                {forbidden
+                  ? "You need a desk membership to open Finance and propose spend."
+                  : error instanceof ApiError
+                    ? error.message
+                    : "Try again in a moment."}
+              </EmptyDescription>
+            </EmptyHeader>
+            {!forbidden ? (
+              <EmptyContent>
+                <Button type="button" className="rounded-full" onClick={() => refetch()}>
+                  Try again
+                </Button>
+              </EmptyContent>
+            ) : null}
+          </Empty>
+        ) : tab === "progress" ? (
+          progressSpends.length === 0 ? (
+            <EmptyQueue
+              view="progress"
+              searching={!!search.q}
+              canWrite={canWrite}
+              onCreate={() => setCreating(true)}
+              placeLabel={filterLabel}
+            />
+          ) : (
+            <div className="flex flex-col gap-5">
+              {yourReview.length > 0 ? (
+                <QueueSection id="yours" title="Your turn" tone="attention" count={yourReview.length}>
+                  {yourReview.map((item) => (
+                    <ProcurementCard key={item.id} item={item} needsReview place={place} />
+                  ))}
+                </QueueSection>
+              ) : null}
+              {progressGroups.map((group) => (
+                <QueueSection
+                  key={group.status}
+                  id={group.status}
+                  title={statusLabel(group.status)}
+                  tone={workflowTone(group.status)}
+                  count={group.items.length}
+                >
+                  {group.items.map((item) => (
+                    <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
+                  ))}
+                </QueueSection>
+              ))}
+            </div>
+          )
+        ) : tab === "bills" ? (
+          filteredBills.length === 0 ? (
+          <Empty className="rounded-3xl border bg-card">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">{search.q ? <SearchX /> : <FileText />}</EmptyMedia>
+              <EmptyTitle>{search.q ? "No matches" : "No bills"}</EmptyTitle>
+              <EmptyDescription>
+                {search.q
+                  ? "Try another search."
+                  : "Open a spend request and upload a receipt — bills follow the same desk → finance approvals."}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <div className="flex flex-col gap-5">
+            {billsYours.length > 0 ? (
+              <QueueSection
+                id="bills-yours"
+                title="Your turn"
+                tone="attention"
+                count={billsYours.length}
+              >
+                {billsYours.map((item) => (
+                  <BillCard
+                    key={item.id}
+                    bill={item}
+                    parent={item.parent}
+                    needsReview
+                    place={place}
+                    showParent
+                  />
+                ))}
+              </QueueSection>
+            ) : null}
+            {billSpendGroups.map(({ parent, bills: groupBills }) => {
+              const poolState = settlementPresentation(parent);
+              const spendTone = poolState?.tone ?? workflowTone(parent.status);
+              const spendLabel = poolState?.label ?? statusLabel(parent.status);
+              return (
+                <section
+                  key={parent.id}
+                  id={`spend-${parent.id}`}
+                  className="flex scroll-mt-24 flex-col gap-2"
+                >
+                  <Link
+                    to="/finance/procurements/$procurementId/bills"
+                    params={{ procurementId: parent.id }}
+                    search={placeSearch(place)}
+                    className="flex min-w-0 items-center gap-2 px-1 transition-colors hover:text-foreground"
+                  >
+                    <ToneDot tone={spendTone} />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate text-sm font-medium tracking-tight">
+                        {parent.title}
+                      </h2>
+                      <p className="truncate text-xs text-muted-foreground">
+                        <span className={toneText[spendTone]}>{spendLabel}</span>
+                        {coveragePhrase(parent) ? ` · ${coveragePhrase(parent)}` : ""}
+                        {` · ${verticalLabel(parent.vertical_org_id)}`}
+                        {` · ${groupBills.length} bill${groupBills.length === 1 ? "" : "s"}`}
+                      </p>
+                    </div>
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  </Link>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {groupBills.map((item) => (
+                      <BillCard
+                        key={item.id}
+                        bill={item}
+                        parent={item.parent}
+                        needsReview={false}
+                        place={place}
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        )
+        ) : approvedSpends.length === 0 ? (
           <EmptyQueue
+            view="approved"
             searching={!!search.q}
             canWrite={canWrite}
             onCreate={() => setCreating(true)}
@@ -333,118 +500,50 @@ function FinanceQueue({ user }: { user: User }) {
           />
         ) : (
           <div className="flex flex-col gap-5">
-            {yourReview.length > 0 ? (
-              <QueueSection id="yours" title="Your turn" tone="attention" count={yourReview.length}>
-                {yourReview.map((item) => (
-                  <ProcurementCard key={item.id} item={item} needsReview place={place} />
-                ))}
-              </QueueSection>
-            ) : null}
-            {procurementGroups.map((group) => (
-              <QueueSection
-                key={group.status}
-                id={group.status}
-                title={statusLabel(group.status)}
-                tone={workflowTone(group.status)}
-                count={group.items.length}
-              >
-                {group.items.map((item) => (
+            {toDispatch.length > 0 ? (
+              <QueueSection id="to-dispatch" title="To dispatch" tone="attention" count={toDispatch.length}>
+                {toDispatch.map((item) => (
                   <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
                 ))}
               </QueueSection>
-            ))}
-          </div>
-        )
-      ) : filteredBills.length === 0 ? (
-        <Empty className="rounded-3xl border bg-card">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">{search.q ? <SearchX /> : <FileText />}</EmptyMedia>
-            <EmptyTitle>{search.q ? "No matches" : "No bills"}</EmptyTitle>
-            <EmptyDescription>
-              {search.q
-                ? "Try another search."
-                : "Open a spend request and upload a receipt — bills follow the same desk → finance approvals."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <div className="flex flex-col gap-5">
-          {billsYours.length > 0 ? (
-            <QueueSection id="bills-yours" title="Your turn" tone="attention" count={billsYours.length}>
-              {billsYours.map((item) => (
-                <BillCard
-                  key={item.id}
-                  bill={item}
-                  parent={item.parent}
-                  needsReview
-                  place={place}
-                  showParent
-                />
-              ))}
-            </QueueSection>
-          ) : null}
-          {billSpendGroups.map(({ parent, bills: groupBills }) => {
-            const spendTone = workflowTone(parent.status);
-            return (
-            <section
-              key={parent.id}
-              id={`spend-${parent.id}`}
-              className="flex scroll-mt-24 flex-col gap-2"
-            >
-              <Link
-                to="/finance/procurements/$procurementId/bills"
-                params={{ procurementId: parent.id }}
-                search={placeSearch(place)}
-                className="flex min-w-0 items-center gap-2 px-1 transition-colors hover:text-foreground"
-              >
-                <ToneDot tone={spendTone} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-sm font-medium tracking-tight">{parent.title}</h2>
-                  <p className="truncate text-xs text-muted-foreground">
-                    <span className={toneText[spendTone]}>{statusLabel(parent.status)}</span>
-                    {` · ${verticalLabel(parent.vertical_org_id)}`}
-                    {` · ${groupBills.length} bill${groupBills.length === 1 ? "" : "s"}`}
-                  </p>
-                </div>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              </Link>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {groupBills.map((item) => (
-                  <BillCard
-                    key={item.id}
-                    bill={item}
-                    parent={item.parent}
-                    needsReview={false}
-                    place={place}
-                  />
+            ) : null}
+            {partialSpends.length > 0 ? (
+              <QueueSection id="partial" title="Partly dispatched" tone="attention" count={partialSpends.length}>
+                {partialSpends.map((item) => (
+                  <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
                 ))}
-              </div>
-            </section>
-            );
-          })}
-        </div>
-      )}
+              </QueueSection>
+            ) : null}
+            {dispatchedSpends.length > 0 ? (
+              <QueueSection id="dispatched" title="Dispatched" tone="danger" count={dispatchedSpends.length}>
+                {dispatchedSpends.map((item) => (
+                  <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
+                ))}
+              </QueueSection>
+            ) : null}
+          </div>
+        )}
 
-      {canWrite ? (
-        <>
-          <CreateProcurementDialog
-            open={creating}
-            onOpenChange={setCreating}
-            venueId={search.venueId ?? eventQuery.data?.venue_id}
-            eventId={search.eventId}
-          />
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className={cn(
-              "fixed right-4 bottom-[calc(var(--desk-nav-h,env(safe-area-inset-bottom))+1.25rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg lg:hidden",
-            )}
-            aria-label="New"
-          >
-            <Plus className="size-6" />
-          </button>
-        </>
-      ) : null}
+        {canWrite ? (
+          <>
+            <CreateProcurementDialog
+              open={creating}
+              onOpenChange={setCreating}
+              venueId={search.venueId ?? eventQuery.data?.venue_id}
+              eventId={search.eventId}
+            />
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className={cn(
+                "fixed right-4 bottom-[calc(var(--desk-nav-h,env(safe-area-inset-bottom))+1.25rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg lg:hidden",
+              )}
+              aria-label="New"
+            >
+              <Plus className="size-6" />
+            </button>
+          </>
+        ) : null}
       </div>
     </div>
   );
@@ -474,11 +573,13 @@ function QueueSection({
 }
 
 function EmptyQueue({
+  view,
   searching,
   canWrite,
   onCreate,
   placeLabel,
 }: {
+  view: "approved" | "progress";
   searching: boolean;
   canWrite: boolean;
   onCreate: () => void;
@@ -490,7 +591,13 @@ function EmptyQueue({
       <EmptyHeader>
         <EmptyMedia variant="icon">{qOnly ? <SearchX /> : <Receipt />}</EmptyMedia>
         <EmptyTitle>
-          {placeLabel ? "No spend here yet" : qOnly ? "No matches" : "No spend yet"}
+          {placeLabel
+            ? "No spend here yet"
+            : qOnly
+              ? "No matches"
+              : view === "approved"
+                ? "Nothing approved yet"
+                : "Nothing in progress"}
         </EmptyTitle>
         {qOnly || canWrite || placeLabel ? (
           <EmptyDescription>
@@ -498,7 +605,9 @@ function EmptyQueue({
               ? `Nothing linked to ${placeLabel} yet.`
               : qOnly
                 ? "Try another search."
-                : "Any desk member can propose spend for approval."}
+                : view === "approved"
+                  ? "Approved spend shows here, with dispatch and bills."
+                  : "Drafts and reviews show here."}
           </EmptyDescription>
         ) : null}
       </EmptyHeader>
@@ -522,7 +631,10 @@ function ProcurementCard({
   needsReview: boolean;
   place: { venueId?: string; eventId?: string };
 }) {
-  const tone = workflowTone(item.status, needsReview);
+  const poolState = settlementPresentation(item);
+  const tone =
+    poolState?.tone ?? (item.status === "APPROVED" ? "attention" : workflowTone(item.status, needsReview));
+  const label = poolState?.label ?? (item.status === "APPROVED" ? "To dispatch" : statusLabel(item.status));
   return (
     <Link
       to="/finance/procurements/$procurementId"
@@ -544,7 +656,7 @@ function ProcurementCard({
               "bg-background/70 ring-1 ring-border/60",
             )}
           >
-            {statusLabel(item.status)}
+            {label}
           </span>
           <Amount
             cents={item.amount_cents}
@@ -552,12 +664,13 @@ function ProcurementCard({
           />
         </div>
         <p className="line-clamp-2 font-medium text-balance">{item.title}</p>
+        {item.settlement === "partially_dispatched" && poolState ? (
+          <p className="text-xs text-muted-foreground">{poolState.detail}</p>
+        ) : null}
         <p className="mt-auto truncate text-xs text-muted-foreground">
           {verticalLabel(item.vertical_org_id)}
           {item.requested_by_name ? ` · ${item.requested_by_name}` : ""}
-          {item.bills.length
-            ? ` · ${item.bills.length} bill${item.bills.length === 1 ? "" : "s"}`
-            : ""}
+          {coveragePhrase(item) ? ` · ${coveragePhrase(item)}` : ""}
         </p>
       </div>
     </Link>

@@ -1,4 +1,5 @@
 import { ORG_IDS, type OrgSlug, slugForOrgId } from "@/lib/access";
+import { ApiError } from "@/lib/api/client";
 import {
   findGlobalApproval,
   globalApprovalBanner,
@@ -6,10 +7,12 @@ import {
 } from "@/lib/approval-labels";
 import type {
   Bill,
+  BillCoverage,
   Comment,
   Procurement,
   Reviewer,
   ReviewSummary,
+  SpendSettlement,
   TimelineEvent,
   WorkflowStatus,
 } from "@/lib/finance/types";
@@ -56,9 +59,9 @@ export function verticalLabel(orgId: string): string {
 }
 
 /** Verticals a procurement can be charged against (everything except finance). */
-export const SPEND_VERTICALS = (
-  Object.keys(ORG_IDS) as OrgSlug[]
-).filter((slug) => slug !== "finance" && slug !== "design"); // design ≡ pr
+export const SPEND_VERTICALS = (Object.keys(ORG_IDS) as OrgSlug[]).filter(
+  (slug) => slug !== "finance" && slug !== "design",
+); // design ≡ pr
 
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -88,6 +91,118 @@ export function sumCents(items: Array<{ amount_cents?: number | null }>): number
   return items.reduce((total, item) => total + (item.amount_cents ?? 0), 0);
 }
 
+/** Prefer the API sentence. A missing income read gets its own line. */
+export function financeFailureMessage(error: unknown, fallback: string): string | null {
+  if (!error) return null;
+  if (!(error instanceof ApiError)) return fallback;
+  if (error.serverMessage) return error.serverMessage;
+  if (error.failure === "unavailable") {
+    return "Registration income couldn't be read. Try again in a moment.";
+  }
+  return fallback;
+}
+
+export function settlementLabel(settlement: SpendSettlement | null | undefined): string | null {
+  switch (settlement) {
+    case "pending_dispatch":
+      return "To dispatch";
+    case "partially_dispatched":
+      return "Partly dispatched";
+    case "dispatched":
+      return "Dispatched";
+    default:
+      return null;
+  }
+}
+
+/** One sentence for the money. Bills are a separate line. */
+export function settlementDetail(item: {
+  settlement?: SpendSettlement | null;
+  dispatched_cents?: number | null;
+  pending_dispatch_cents?: number | null;
+}): string | null {
+  switch (item.settlement) {
+    case "pending_dispatch":
+      return "Approved. Mark it dispatched when the money goes out.";
+    case "partially_dispatched":
+      return `${formatAmount(item.dispatched_cents)} dispatched. ${formatAmount(item.pending_dispatch_cents)} still to go.`;
+    case "dispatched":
+      return "This amount has gone out.";
+    default:
+      return null;
+  }
+}
+
+/** Short paperwork label for a card meta line. */
+export function coveragePhrase(item: {
+  settlement?: SpendSettlement | null;
+  bill_coverage?: BillCoverage | null;
+}): string | null {
+  const settlement = item.settlement ?? "none";
+  switch (item.bill_coverage) {
+    case "partial":
+      return "Bills short";
+    case "full":
+      return "Bills match";
+    case "over":
+      return "Bills over";
+    default:
+      return settlement === "none" ? null : "No bills";
+  }
+}
+
+/**
+ * Paise sitting in pending dispatch or already dispatched, from the spends in hand.
+ * Used when the conference summary cannot be read.
+ */
+export function listPoolTotals(
+  items: Array<{
+    settlement?: SpendSettlement | null;
+    amount_cents?: number | null;
+    dispatched_cents?: number | null;
+    pending_dispatch_cents?: number | null;
+  }>,
+): { pendingCents: number; dispatchedCents: number } {
+  let pendingCents = 0;
+  let dispatchedCents = 0;
+  for (const item of items) {
+    if (item.settlement === "pending_dispatch" || item.settlement === "partially_dispatched") {
+      pendingCents += item.pending_dispatch_cents ?? 0;
+    }
+    if (item.settlement === "dispatched") {
+      dispatchedCents += item.dispatched_cents ?? item.amount_cents ?? 0;
+    } else if (item.settlement === "partially_dispatched") {
+      dispatchedCents += item.dispatched_cents ?? 0;
+    }
+  }
+  return { pendingCents, dispatchedCents };
+}
+
+/** Longer paperwork sentence under the amount. */
+export function coverageDetail(item: {
+  settlement?: SpendSettlement | null;
+  bill_coverage?: BillCoverage | null;
+  receipt_total_cents?: number | null;
+}): string | null {
+  const phrase = coveragePhrase(item);
+  if (!phrase) return null;
+  const receipts = item.receipt_total_cents;
+  switch (item.bill_coverage) {
+    case "partial":
+      return receipts == null
+        ? "Bills are short of this amount."
+        : `Bills cover ${formatAmount(receipts)}.`;
+    case "full":
+      return "Bills match this amount.";
+    case "over":
+      return receipts == null
+        ? "Bills are over this amount."
+        : `Bills total ${formatAmount(receipts)}, over this amount.`;
+    default:
+      return "No bills yet.";
+  }
+}
+
 export function parseRupees(input: string): number | null {
   const cleaned = input.replace(/[₹,\s]/g, "").trim();
   if (!cleaned) return null;
@@ -110,10 +225,7 @@ export type ApprovalStep = {
 };
 
 /** Prefer email (hosted API resolves it), then name. */
-export function personLabel(person: {
-  email?: string | null;
-  name?: string | null;
-}): string {
+export function personLabel(person: { email?: string | null; name?: string | null }): string {
   const email = person.email?.trim();
   if (email) return email;
   const name = person.name?.trim();
@@ -165,7 +277,11 @@ export function approvalSteps(
   const steps: ApprovalStep[] = mandatory.map((reviewer, i) => {
     const kind = reviewer.org_slug?.toLowerCase() === "finance" ? "finance" : "vertical";
     const label =
-      kind === "finance" ? "Finance" : reviewer.org_slug ? deskName(reviewer.org_slug) : verticalName;
+      kind === "finance"
+        ? "Finance"
+        : reviewer.org_slug
+          ? deskName(reviewer.org_slug)
+          : verticalName;
     let state: ApprovalStepState;
     if (reviewer.status === "APPROVED") state = "done";
     else if (reviewer.status === "SKIPPED") state = "skipped";
@@ -268,7 +384,8 @@ export function buildActivityFeed(item: {
       continue;
     }
     const desk = reviewer.org_slug ? deskName(reviewer.org_slug) : "Desk";
-    const global = isGlobalApprovalReason(reviewer.reason) || (caseGlobal && reviewer.status === "APPROVED");
+    const global =
+      isGlobalApprovalReason(reviewer.reason) || (caseGlobal && reviewer.status === "APPROVED");
     const verb =
       reviewer.status === "APPROVED"
         ? global
@@ -306,6 +423,11 @@ export function buildActivityFeed(item: {
         },
       ];
     }
+    const sentenceNamesActor =
+      !!author &&
+      ((!!event.actor_name && event.message.includes(event.actor_name)) ||
+        (!!event.actor_email && event.message.includes(event.actor_email)));
+    const paiseDetail = event.detail?.trim().startsWith("amount_cents=");
     if (event.kind === "VERSION_UPLOADED") {
       return [
         {
@@ -327,8 +449,8 @@ export function buildActivityFeed(item: {
           /^Stage (\d+)/,
           (match, n) => stageName(item.reviewers, Number(n)) ?? match,
         ),
-        author,
-        detail: event.detail,
+        author: sentenceNamesActor ? undefined : author,
+        detail: paiseDetail ? undefined : event.detail,
       },
     ];
   });
@@ -347,16 +469,14 @@ export function matchesProcurement(item: Procurement, query: string): boolean {
     item.requested_by_name,
     verticalLabel(item.vertical_org_id),
     statusLabel(item.status),
+    settlementLabel(item.settlement),
+    coveragePhrase(item),
   ]
     .filter(Boolean)
     .some((v) => v!.toLowerCase().includes(q));
 }
 
-export function matchesBill(
-  bill: Bill,
-  query: string,
-  parent?: Procurement | null,
-): boolean {
+export function matchesBill(bill: Bill, query: string, parent?: Procurement | null): boolean {
   if (!query.trim()) return true;
   const q = query.trim().toLowerCase();
   return [
@@ -403,8 +523,7 @@ export function groupBillsByProcurement(
     }
   }
   return [...byId.values()].sort(
-    (a, b) =>
-      new Date(b.parent.updated_at).getTime() - new Date(a.parent.updated_at).getTime(),
+    (a, b) => new Date(b.parent.updated_at).getTime() - new Date(a.parent.updated_at).getTime(),
   );
 }
 

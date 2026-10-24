@@ -21,6 +21,7 @@ import {
   type ProcurementDraft,
   procurementListSchema,
   procurementSchema,
+  procurementSummarySchema,
   presignSchema,
   type SubmitDraft,
   type TimelineEvent,
@@ -91,6 +92,29 @@ export async function rejectProcurement(id: string, reason: string) {
 export async function cancelProcurement(id: string) {
   if (USE_MOCK_API) return mock.cancel(id);
   return apiRequest(path(id, "/cancel"), { method: "POST", body: {}, schema: procurementSchema });
+}
+
+export async function getProcurementSummary(signal?: AbortSignal) {
+  if (USE_MOCK_API) return mock.summary();
+  return apiRequest("/procurement/summary", { schema: procurementSummarySchema, signal });
+}
+
+export async function dispatchProcurement(id: string, amountCents: number) {
+  if (USE_MOCK_API) return mock.dispatch(id, amountCents);
+  return apiRequest(path(id, "/dispatch"), {
+    method: "POST",
+    body: { amount_cents: amountCents },
+    schema: procurementSchema,
+  });
+}
+
+export async function undispatchProcurement(id: string, amountCents: number) {
+  if (USE_MOCK_API) return mock.undispatch(id, amountCents);
+  return apiRequest(path(id, "/undispatch"), {
+    method: "POST",
+    body: { amount_cents: amountCents },
+    schema: procurementSchema,
+  });
 }
 
 export async function addComment(id: string, bodyText: string) {
@@ -219,11 +243,7 @@ export async function listBillVersions(lineageId: string, signal?: AbortSignal) 
   });
 }
 
-export async function getBillVersion(
-  lineageId: string,
-  version: number,
-  signal?: AbortSignal,
-) {
+export async function getBillVersion(lineageId: string, version: number, signal?: AbortSignal) {
   if (USE_MOCK_API) return mock.getBillVersion(lineageId, version);
   return apiRequest(billPath(lineageId, `/versions/${version}`), {
     schema: billSchema,
@@ -314,6 +334,16 @@ const wait = () => new Promise((r) => setTimeout(r, 280));
 const notFound = () => new ApiError({ failure: "not-found", status: 404 });
 const invalid = (message: string) =>
   new ApiError({ failure: "invalid", status: 400, serverMessage: message });
+const conflict = (message: string) =>
+  new ApiError({ failure: "conflict", status: 409, serverMessage: message });
+
+const quietPool = {
+  settlement: "none" as const,
+  bill_coverage: "none" as const,
+  dispatched_cents: null,
+  pending_dispatch_cents: null,
+  receipt_total_cents: null,
+};
 
 function loadBillVersions(): Record<string, Bill[]> {
   try {
@@ -451,6 +481,7 @@ function seedProcurements(): Procurement[] {
       title: "Stage lighting for Amriteswari",
       description: "Rental of LED wash lights for keynotes, 27–29 Sep.",
       amount_cents: 48_500_00,
+      ...quietPool,
       status: "IN_REVIEW",
       requested_by_user_id: "mock-requester-1",
       requested_by_name: "Hall Ops",
@@ -524,6 +555,7 @@ function seedProcurements(): Procurement[] {
       title: "Speaker badge printing",
       description: "300 lanyards + badges, printed by Friday.",
       amount_cents: 18_400_00,
+      ...quietPool,
       status: "IN_REVIEW",
       requested_by_user_id: "pr-admin",
       requested_by_name: "PR Admin",
@@ -574,6 +606,7 @@ function seedProcurements(): Procurement[] {
       title: "Airport shuttle fuel top-up",
       description: "Fuel for college cabs during arrival day.",
       amount_cents: 12_000_00,
+      ...quietPool,
       status: "IN_REVIEW",
       requested_by_user_id: "mock-requester-2",
       requested_by_name: "Transport Desk",
@@ -644,6 +677,7 @@ function seedProcurements(): Procurement[] {
       title: "Welcome kits — notebooks",
       description: "200 branded notebooks for speakers and VIPs.",
       amount_cents: 9_800_00,
+      ...quietPool,
       status: "DRAFT",
       requested_by_user_id: "mock-user",
       requested_by_name: "You",
@@ -670,6 +704,11 @@ function seedProcurements(): Procurement[] {
       title: "Coffee station restock",
       description: "Milk, cups and beans for AB3 lounge.",
       amount_cents: 6_200_00,
+      ...quietPool,
+      settlement: "pending_dispatch",
+      bill_coverage: "partial",
+      pending_dispatch_cents: 6_200_00,
+      receipt_total_cents: 6_150_00,
       status: "APPROVED",
       requested_by_user_id: "mock-requester-3",
       requested_by_name: "Food Desk",
@@ -798,6 +837,7 @@ const mock = {
       title: body.title,
       description: body.description,
       amount_cents: body.amount_cents,
+      ...quietPool,
       status: "DRAFT",
       requested_by_user_id: user.id,
       requested_by_name: user.name,
@@ -884,6 +924,12 @@ const mock = {
     return replaceProcurement({
       ...current,
       status: done ? "APPROVED" : "IN_REVIEW",
+      ...(done && (current.amount_cents ?? 0) > 0
+        ? {
+            settlement: "pending_dispatch" as const,
+            pending_dispatch_cents: current.amount_cents,
+          }
+        : {}),
       reviewers,
       review_summary: summary,
       updated_at: now(),
@@ -929,7 +975,114 @@ const mock = {
     return replaceProcurement({
       ...current,
       status: "CANCELLED",
+      ...quietPool,
       updated_at: now(),
+    });
+  },
+  async summary() {
+    await wait();
+    let pending = 0;
+    let dispatched = 0;
+    for (const item of load()) {
+      if (item.settlement === "pending_dispatch" || item.settlement === "partially_dispatched") {
+        pending += item.pending_dispatch_cents ?? item.amount_cents ?? 0;
+      }
+      if (item.settlement === "dispatched" || item.settlement === "partially_dispatched") {
+        dispatched +=
+          item.dispatched_cents ??
+          (item.settlement === "dispatched" ? (item.amount_cents ?? 0) : 0);
+      }
+    }
+    const income = 500_000;
+    const dispatchedRupees = Math.floor(dispatched / 100);
+    return {
+      income_rupees: income,
+      available_rupees: income - dispatchedRupees,
+      pending_dispatch_rupees: Math.floor(pending / 100),
+      dispatched_rupees: dispatchedRupees,
+    };
+  },
+  async dispatch(id: string, amountCents: number) {
+    await wait();
+    const current = load().find((p) => p.id === id);
+    if (!current) throw notFound();
+    const amount = current.amount_cents ?? 0;
+    if (current.status !== "APPROVED" || amount <= 0)
+      throw invalid("Only an approved spend with an amount can be dispatched.");
+    const marked = current.dispatched_cents ?? 0;
+    const left = amount - marked;
+    if (current.settlement === "dispatched" || marked >= amount)
+      throw conflict("This spend is already dispatched.");
+    if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > left)
+      throw conflict("That's more than what is left.");
+    const next = marked + amountCents;
+    const user = sessionUser();
+    const who = `${user.name || "Someone"} (${user.email})`;
+    const rupees = Math.floor(amountCents / 100);
+    return replaceProcurement({
+      ...current,
+      dispatched_cents: next,
+      pending_dispatch_cents: amount - next,
+      settlement: next >= amount ? "dispatched" : "partially_dispatched",
+      updated_at: now(),
+      timeline: [
+        ...current.timeline,
+        {
+          id: crypto.randomUUID(),
+          kind: "DISPATCHED",
+          message: `${who} marked ₹${rupees} dispatched`,
+          detail: `amount_cents=${amountCents}`,
+          actor_user_id: user.id,
+          actor_name: user.name,
+          actor_email: user.email,
+          occurred_at: now(),
+        },
+      ],
+    });
+  },
+  async undispatch(id: string, amountCents: number) {
+    await wait();
+    const current = load().find((p) => p.id === id);
+    if (!current) throw notFound();
+    const marked = current.dispatched_cents ?? 0;
+    if (marked <= 0) throw invalid("Nothing is marked dispatched.");
+    if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > marked)
+      throw conflict("That's more than what is dispatched.");
+    const next = marked - amountCents;
+    const user = sessionUser();
+    const who = `${user.name || "Someone"} (${user.email})`;
+    const amount = current.amount_cents ?? 0;
+    const receiptsHoldIt = current.bill_coverage === "full";
+    const cleared = next === 0;
+    const settlement =
+      receiptsHoldIt || next >= amount
+        ? "dispatched"
+        : next > 0
+          ? "partially_dispatched"
+          : "pending_dispatch";
+    return replaceProcurement({
+      ...current,
+      dispatched_cents: cleared ? null : next,
+      pending_dispatch_cents:
+        settlement === "partially_dispatched" ? amount - next : settlement === "dispatched" ? 0 : amount,
+      settlement,
+      updated_at: now(),
+      timeline: [
+        ...current.timeline,
+        {
+          id: crypto.randomUUID(),
+          kind: "UNDISPATCHED",
+          message:
+            next === 0
+              ? `${who} cleared the dispatch of ₹${Math.floor(amountCents / 100)}`
+              : `${who} cleared ₹${Math.floor(amountCents / 100)} of the dispatch. ₹${Math.floor(next / 100)} stays dispatched`,
+          detail: `amount_cents=${amountCents}`,
+          actor_user_id: user.id,
+          actor_name: user.name,
+          actor_email: user.email,
+          occurred_at: now(),
+        },
+      ],
     });
   },
   async addComment(id: string, body: { body: string }): Promise<Comment> {

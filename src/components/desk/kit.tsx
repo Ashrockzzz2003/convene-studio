@@ -91,6 +91,7 @@ export type StatTile = {
   tone: Tone;
   sub?: React.ReactNode;
   href?: string;
+  onClick?: () => void;
 };
 
 /** Soft fill + border for status-tinted cards and tiles. */
@@ -105,15 +106,22 @@ export const toneSurface: Record<Tone, string> = {
 const tileSurface = toneSurface;
 
 /** At-a-glance counters that double as jump links to their section. */
-export function StatTiles({ tiles }: { tiles: StatTile[] }) {
+export function StatTiles({ tiles, columns }: { tiles: StatTile[]; columns?: 2 | 3 | 4 }) {
   if (!tiles.length) return null;
+  const grid =
+    columns === 4
+      ? "grid-cols-2 lg:grid-cols-4"
+      : columns === 2
+        ? "grid-cols-2"
+        : columns === 3
+          ? "grid-cols-3"
+          : tiles.length >= 3
+            ? "grid-cols-3"
+            : tiles.length === 2
+              ? "grid-cols-2"
+              : "grid-cols-1";
   return (
-    <div
-      className={cn(
-        "grid gap-2",
-        tiles.length >= 3 ? "grid-cols-3" : tiles.length === 2 ? "grid-cols-2" : "grid-cols-1",
-      )}
-    >
+    <div className={cn("grid gap-2", grid)}>
       {tiles.map((tile) => {
         const body = (
           <>
@@ -128,7 +136,9 @@ export function StatTiles({ tiles }: { tiles: StatTile[] }) {
             </span>
             <span className="font-heading text-2xl tracking-tight tabular-nums">{tile.value}</span>
             {tile.sub ? (
-              <span className="truncate text-xs text-muted-foreground tabular-nums">{tile.sub}</span>
+              <span className="truncate text-xs text-muted-foreground tabular-nums">
+                {tile.sub}
+              </span>
             ) : null}
           </>
         );
@@ -136,6 +146,18 @@ export function StatTiles({ tiles }: { tiles: StatTile[] }) {
           "flex min-w-0 flex-col gap-1 rounded-2xl border px-3.5 py-3 text-left transition-colors",
           tileSurface[tile.tone],
         );
+        if (tile.onClick) {
+          return (
+            <button
+              key={tile.id}
+              type="button"
+              onClick={tile.onClick}
+              className={cn(className, "hover:brightness-[0.98]")}
+            >
+              {body}
+            </button>
+          );
+        }
         return tile.href ? (
           <a key={tile.id} href={tile.href} className={cn(className, "hover:brightness-[0.98]")}>
             {body}
@@ -280,9 +302,11 @@ export function StepNode({ state, icon }: { state: StepState; icon?: React.React
         "flex size-7 shrink-0 items-center justify-center rounded-full [&_svg]:size-3.5",
         state === "done" && "bg-emerald-500 text-white",
         state === "failed" && "bg-destructive text-white",
-        state === "current" && "border-2 border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-300",
+        state === "current" &&
+          "border-2 border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-300",
         state === "upcoming" && "border border-border bg-muted/40 text-muted-foreground/50",
-        state === "skipped" && "border border-dashed border-muted-foreground/40 text-muted-foreground/60",
+        state === "skipped" &&
+          "border border-dashed border-muted-foreground/40 text-muted-foreground/60",
       )}
     >
       {icon ??
