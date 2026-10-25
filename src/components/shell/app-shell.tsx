@@ -1,11 +1,12 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
-import { PanelLeftClose, PanelLeftOpen, Users } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Sparkles, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { DottedLogo } from "@/components/brand/dotted-logo";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { DESK_META } from "@/components/shell/desks";
-import { canStaffWriteAnywhere, type Desk, visibleDesks } from "@/lib/access";
+import { buttonVariants } from "@/components/ui/button";
+import { canStaffWriteAnywhere, canUseAgent, type Desk, visibleDesks } from "@/lib/access";
 import type { User } from "@/lib/auth/types";
 
 const SIDEBAR_COLLAPSED_KEY = "convene.sidebar-collapsed";
@@ -33,20 +34,40 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
   // Directory is for org admins — members use Work only.
   const showPeople = canStaffWriteAnywhere(user);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!canUseAgent(user)) return;
+    function onKey(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "k" && key !== "j") return;
+      event.preventDefault();
+      void navigate({ to: isAgentPath(pathname) ? "/hub" : "/agent" });
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate, pathname, user]);
   const peopleActive = isPeoplePath(pathname);
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const liveDesks = desks.flatMap((desk) => {
     const meta = DESK_META[desk];
     return meta.to ? [{ desk, ...meta, to: meta.to }] : [];
   });
+  const agentMode = isAgentPath(pathname);
+
+  if (agentMode) {
+    return (
+      <main id="main" className="h-dvh overflow-hidden">
+        {children}
+      </main>
+    );
+  }
 
   return (
     <div
       className={cn(
         "min-h-dvh lg:grid",
-        collapsed
-          ? "lg:grid-cols-[72px_minmax(0,1fr)]"
-          : "lg:grid-cols-[248px_minmax(0,1fr)]",
+        collapsed ? "lg:grid-cols-[72px_minmax(0,1fr)]" : "lg:grid-cols-[248px_minmax(0,1fr)]",
       )}
     >
       <aside
@@ -95,7 +116,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
           </button>
         </div>
 
-        {desks.length > 0 ? (
+        {desks.length > 0 || canUseAgent(user) ? (
           <nav
             aria-label="Desks"
             className={cn(
@@ -103,6 +124,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
               collapsed ? "w-full items-center" : "px-3",
             )}
           >
+            {canUseAgent(user) ? <AiModeNav pathname={pathname} collapsed={collapsed} /> : null}
             {desks.map((desk) => (
               <DeskLink key={desk} desk={desk} pathname={pathname} collapsed={collapsed} />
             ))}
@@ -159,6 +181,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
                 <Users className="size-5" />
               </Link>
             ) : null}
+            {canUseAgent(user) ? <AiModeLink pathname={pathname} /> : null}
             <AccountMenu user={user} variant="compact" />
           </div>
         </header>
@@ -200,6 +223,45 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
         ) : null}
       </div>
     </div>
+  );
+}
+
+function isAgentPath(pathname: string) {
+  return pathname === "/agent" || pathname.startsWith("/agent/");
+}
+
+function AiModeLink({ pathname }: { pathname: string }) {
+  const active = isAgentPath(pathname);
+  return (
+    <Link
+      to="/agent"
+      aria-current={active ? "page" : undefined}
+      className={buttonVariants({ variant: active ? "default" : "outline", size: "sm" })}
+    >
+      <Sparkles />
+      AI mode
+    </Link>
+  );
+}
+
+function AiModeNav({ pathname, collapsed }: { pathname: string; collapsed: boolean }) {
+  const active = isAgentPath(pathname);
+  return (
+    <Link
+      to="/agent"
+      title={collapsed ? "AI mode" : undefined}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex items-center rounded-xl text-sm font-medium transition-colors [&_svg]:size-[18px]",
+        collapsed ? "size-10 justify-center" : "h-10 gap-3 px-3",
+        active
+          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+          : "text-sidebar-foreground/80 hover:bg-muted hover:text-foreground",
+      )}
+    >
+      <Sparkles />
+      {!collapsed ? <span className="flex-1">AI mode</span> : null}
+    </Link>
   );
 }
 

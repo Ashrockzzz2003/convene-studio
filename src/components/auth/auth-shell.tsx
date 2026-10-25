@@ -76,7 +76,7 @@ function OfflineBanner() {
   const online = useOnline();
   if (online) return null;
   return (
-    <div className="relative mx-4 flex animate-in items-center gap-2 self-center rounded-full bg-foreground px-4 py-2 text-sm text-background fade-in slide-in-from-top-2 sm:mx-6">
+    <div className="relative mx-4 flex animate-in items-center gap-2 self-center rounded-full bg-foreground px-4 py-2 text-sm text-background duration-surface ease-smooth fade-in slide-in-from-top-2 sm:mx-6">
       <WifiOff className="size-4 shrink-0" />
       You're offline. We'll reconnect when you're back online.
     </div>

@@ -9,9 +9,14 @@
       "src": "/api/(.*)",
       "dest": "${CONVENE_API_ORIGIN}/api/$1",
       "env": ["CONVENE_API_ORIGIN"]
+    },
+    {
+      "src": "/agent/(turn|discard|thread|history|runs|stop)(.*)",
+      "dest": "${AGENT_ORIGIN}/agent/$1$2",
+      "env": ["AGENT_ORIGIN"]
     }
   ],
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/((?!api/|agent/(?:turn|discard|thread|history|runs|stop)).*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/assets/(.*)",

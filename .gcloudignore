@@ -1,0 +1,9 @@
+.env
+.env.*
+.git
+.vercel
+node_modules
+dist
+coverage
+src/**/*.test.ts
+agent/**/*.test.mjs

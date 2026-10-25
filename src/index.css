@@ -60,8 +60,16 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
-  --animate-logo-dot: logo-dot 1.8s linear infinite;
-  --animate-rise-in: rise-in 700ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-micro: 220ms;
+  --duration-surface: 380ms;
+  --duration-panel: 560ms;
+
+  --animate-logo-dot: logo-dot 2.4s linear infinite;
+  --animate-rise-in: rise-in 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pulse: soft-pulse 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 
   @keyframes logo-dot {
     0%,
@@ -81,7 +89,17 @@
     }
   }
 
-  --animate-nudge: nudge 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  --animate-nudge: nudge 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes soft-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.55;
+    }
+  }
 
   @keyframes nudge {
     20%,
@@ -97,7 +115,7 @@
   @keyframes rise-in {
     from {
       opacity: 0;
-      transform: translateY(8px) scale(0.98);
+      transform: translateY(8px);
     }
     to {
       opacity: 1;
@@ -200,6 +218,30 @@
   --sidebar-ring: #8ab4f8;
 }
 
+@utility duration-micro {
+  --tw-duration: 220ms;
+  transition-duration: 220ms;
+  animation-duration: 220ms;
+}
+
+@utility duration-surface {
+  --tw-duration: 380ms;
+  transition-duration: 380ms;
+  animation-duration: 380ms;
+}
+
+@utility duration-panel {
+  --tw-duration: 560ms;
+  transition-duration: 560ms;
+  animation-duration: 560ms;
+}
+
+@layer utilities {
+  .ease-smooth {
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -207,8 +249,23 @@
   html {
     @apply font-sans antialiased;
     color-scheme: light;
+    --tw-ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
   html.dark {
+    color-scheme: dark;
+  }
+  .a2ui-surface {
+    color-scheme: light;
+    --a2ui-color-background: transparent;
+    --a2ui-color-on-background: var(--foreground);
+    --a2ui-color-surface: transparent;
+    --a2ui-color-on-surface: var(--foreground);
+    --a2ui-color-border: color-mix(in srgb, var(--foreground) 18%, transparent);
+    --a2ui-color-primary: var(--primary);
+    --a2ui-color-on-primary: var(--primary-foreground);
+    --a2ui-font-family-title: inherit;
+  }
+  html.dark .a2ui-surface {
     color-scheme: dark;
   }
   body {

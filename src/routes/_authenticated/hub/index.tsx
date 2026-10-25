@@ -283,7 +283,7 @@ function HubView({ user }: { user: User }) {
             </p>
             <VenueGrid>
               {visible.map((venue) => (
-                <li key={venue.id} className="animate-in fade-in duration-300">
+                <li key={venue.id} className="animate-in fade-in duration-surface ease-smooth">
                   <VenueCard venue={venue} />
                 </li>
               ))}

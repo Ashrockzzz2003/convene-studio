@@ -9,6 +9,7 @@ import {
   canStaffWriteAnywhere,
   canTransportAllot,
   canTransportRequest,
+  canUseAgent,
   canVenueWrite,
   homePathFor,
   isOrgAdmin,
@@ -56,6 +57,13 @@ describe("access rules", () => {
     const general = user({ is_general_admin: true });
     expect(can(general, "venue.write")).toBe(true);
     expect(can(general, "procurement.approve", ORG_IDS.finance)).toBe(true);
+  });
+
+  it("AI mode is platform and general admins", () => {
+    expect(canUseAgent(user({ is_platform_administrator: true }))).toBe(true);
+    expect(canUseAgent(user({ is_general_admin: true }))).toBe(true);
+    expect(canUseAgent(user({ memberships: [member("finance", "admin")] }))).toBe(false);
+    expect(canUseAgent(user())).toBe(false);
   });
 
   it("vertical permissions are scoped to the member's org", () => {
@@ -115,18 +123,12 @@ describe("access rules", () => {
     const optional = user({ id: "opt1", memberships: [member("hall", "member")] });
     expect(canPosterReview(optional)).toBe(false);
     expect(
-      canActOnPosterReview(optional, [
-        { user_id: "opt1", kind: "OPTIONAL", status: "PENDING" },
-      ]),
+      canActOnPosterReview(optional, [{ user_id: "opt1", kind: "OPTIONAL", status: "PENDING" }]),
     ).toBe(true);
     expect(
-      canActOnPosterReview(optional, [
-        { user_id: "other", kind: "OPTIONAL", status: "PENDING" },
-      ]),
+      canActOnPosterReview(optional, [{ user_id: "other", kind: "OPTIONAL", status: "PENDING" }]),
     ).toBe(false);
-    expect(
-      canRejectPoster(prAdmin, { status: "APPROVED", reviewers: [] }),
-    ).toBe(true);
+    expect(canRejectPoster(prAdmin, { status: "APPROVED", reviewers: [] })).toBe(true);
     expect(
       canRejectPoster(prAdmin, {
         status: "IN_REVIEW",

@@ -11,7 +11,7 @@ import { useOnline } from "@/lib/use-online";
 export function SplashScreen() {
   return (
     <main
-      className="flex min-h-dvh animate-in flex-col items-center justify-center gap-4 fade-in duration-500"
+      className="flex min-h-dvh animate-in flex-col items-center justify-center gap-4 fade-in duration-panel ease-smooth"
       aria-busy="true"
       aria-label="Loading Convene"
     >

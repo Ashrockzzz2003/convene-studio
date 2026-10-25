@@ -835,7 +835,7 @@ function PersonRow({
           </IconAction>
         ) : null}
       </span>
-      <div className="flex shrink-0 items-center justify-end gap-0.5 overflow-hidden transition-all duration-150 max-sm:max-w-16 max-sm:opacity-100 sm:max-w-0 sm:opacity-0 sm:group-focus-within:max-w-16 sm:group-focus-within:opacity-100 sm:group-hover:max-w-16 sm:group-hover:opacity-100">
+      <div className="flex shrink-0 items-center justify-end gap-0.5 overflow-hidden transition-all duration-micro ease-smooth max-sm:max-w-16 max-sm:opacity-100 sm:max-w-0 sm:opacity-0 sm:group-focus-within:max-w-16 sm:group-focus-within:opacity-100 sm:group-hover:max-w-16 sm:group-hover:opacity-100">
         <a
           href={person.demo_password ? credentialsMailtoHref(demoCredsFor(person)) : `mailto:${person.email}`}
           aria-label={person.demo_password ? "Mail login" : "Mail"}

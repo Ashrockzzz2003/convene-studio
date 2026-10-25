@@ -12,10 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as GuestRouteImport } from './routes/_guest'
+import { Route as AuthenticatedAgentRouteRouteImport } from './routes/_authenticated/agent/route'
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
 import { Route as GuestForgotPasswordRouteImport } from './routes/_guest/forgot-password'
 import { Route as GuestSignInRouteImport } from './routes/_guest/sign-in'
 import { Route as GuestWelcomeRouteImport } from './routes/_guest/welcome'
+import { Route as AuthenticatedAgentIndexRouteImport } from './routes/_authenticated/agent/index'
+import { Route as AuthenticatedAgentConversationIdRouteImport } from './routes/_authenticated/agent/$conversationId'
 import { Route as AuthenticatedFinanceIndexRouteImport } from './routes/_authenticated/finance/index'
 import { Route as AuthenticatedHubIndexRouteImport } from './routes/_authenticated/hub/index'
 import { Route as AuthenticatedPrIndexRouteImport } from './routes/_authenticated/pr/index'
@@ -51,6 +54,11 @@ const GuestRoute = GuestRouteImport.update({
   id: '/_guest',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAgentRouteRoute = AuthenticatedAgentRouteRouteImport.update({
+  id: '/agent',
+  path: '/agent',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedHomeRoute = AuthenticatedHomeRouteImport.update({
   id: '/home',
   path: '/home',
@@ -71,6 +79,17 @@ const GuestWelcomeRoute = GuestWelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => GuestRoute,
 } as any)
+const AuthenticatedAgentIndexRoute = AuthenticatedAgentIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedAgentRouteRoute,
+} as any)
+const AuthenticatedAgentConversationIdRoute =
+  AuthenticatedAgentConversationIdRouteImport.update({
+    id: '/$conversationId',
+    path: '/$conversationId',
+    getParentRoute: () => AuthenticatedAgentRouteRoute,
+  } as any)
 const AuthenticatedFinanceIndexRoute =
   AuthenticatedFinanceIndexRouteImport.update({
     id: '/finance/',
@@ -193,14 +212,17 @@ const AuthenticatedStayPoolsPoolIdRoomsRoomIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agent': typeof AuthenticatedAgentRouteRouteWithChildren
   '/home': typeof AuthenticatedHomeRoute
   '/forgot-password': typeof GuestForgotPasswordRoute
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
+  '/agent/$conversationId': typeof AuthenticatedAgentConversationIdRoute
   '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
   '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/staff/work': typeof AuthenticatedStaffWorkRoute
   '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
+  '/agent/': typeof AuthenticatedAgentIndexRoute
   '/finance/': typeof AuthenticatedFinanceIndexRoute
   '/hub/': typeof AuthenticatedHubIndexRoute
   '/pr/': typeof AuthenticatedPrIndexRoute
@@ -225,10 +247,12 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof GuestForgotPasswordRoute
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
+  '/agent/$conversationId': typeof AuthenticatedAgentConversationIdRoute
   '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
   '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/staff/work': typeof AuthenticatedStaffWorkRoute
   '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
+  '/agent': typeof AuthenticatedAgentIndexRoute
   '/finance': typeof AuthenticatedFinanceIndexRoute
   '/hub': typeof AuthenticatedHubIndexRoute
   '/pr': typeof AuthenticatedPrIndexRoute
@@ -252,14 +276,17 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
+  '/_authenticated/agent': typeof AuthenticatedAgentRouteRouteWithChildren
   '/_authenticated/home': typeof AuthenticatedHomeRoute
   '/_guest/forgot-password': typeof GuestForgotPasswordRoute
   '/_guest/sign-in': typeof GuestSignInRoute
   '/_guest/welcome': typeof GuestWelcomeRoute
+  '/_authenticated/agent/$conversationId': typeof AuthenticatedAgentConversationIdRoute
   '/_authenticated/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
   '/_authenticated/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/_authenticated/staff/work': typeof AuthenticatedStaffWorkRoute
   '/_authenticated/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
+  '/_authenticated/agent/': typeof AuthenticatedAgentIndexRoute
   '/_authenticated/finance/': typeof AuthenticatedFinanceIndexRoute
   '/_authenticated/hub/': typeof AuthenticatedHubIndexRoute
   '/_authenticated/pr/': typeof AuthenticatedPrIndexRoute
@@ -282,14 +309,17 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/agent'
     | '/home'
     | '/forgot-password'
     | '/sign-in'
     | '/welcome'
+    | '/agent/$conversationId'
     | '/pr/$posterId'
     | '/staff/$userId'
     | '/staff/work'
     | '/transport/$requestId'
+    | '/agent/'
     | '/finance/'
     | '/hub/'
     | '/pr/'
@@ -314,10 +344,12 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/sign-in'
     | '/welcome'
+    | '/agent/$conversationId'
     | '/pr/$posterId'
     | '/staff/$userId'
     | '/staff/work'
     | '/transport/$requestId'
+    | '/agent'
     | '/finance'
     | '/hub'
     | '/pr'
@@ -340,14 +372,17 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/_guest'
+    | '/_authenticated/agent'
     | '/_authenticated/home'
     | '/_guest/forgot-password'
     | '/_guest/sign-in'
     | '/_guest/welcome'
+    | '/_authenticated/agent/$conversationId'
     | '/_authenticated/pr/$posterId'
     | '/_authenticated/staff/$userId'
     | '/_authenticated/staff/work'
     | '/_authenticated/transport/$requestId'
+    | '/_authenticated/agent/'
     | '/_authenticated/finance/'
     | '/_authenticated/hub/'
     | '/_authenticated/pr/'
@@ -396,6 +431,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/agent': {
+      id: '/_authenticated/agent'
+      path: '/agent'
+      fullPath: '/agent'
+      preLoaderRoute: typeof AuthenticatedAgentRouteRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/home': {
       id: '/_authenticated/home'
       path: '/home'
@@ -423,6 +465,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/welcome'
       preLoaderRoute: typeof GuestWelcomeRouteImport
       parentRoute: typeof GuestRoute
+    }
+    '/_authenticated/agent/': {
+      id: '/_authenticated/agent/'
+      path: '/'
+      fullPath: '/agent/'
+      preLoaderRoute: typeof AuthenticatedAgentIndexRouteImport
+      parentRoute: typeof AuthenticatedAgentRouteRoute
+    }
+    '/_authenticated/agent/$conversationId': {
+      id: '/_authenticated/agent/$conversationId'
+      path: '/$conversationId'
+      fullPath: '/agent/$conversationId'
+      preLoaderRoute: typeof AuthenticatedAgentConversationIdRouteImport
+      parentRoute: typeof AuthenticatedAgentRouteRoute
     }
     '/_authenticated/finance/': {
       id: '/_authenticated/finance/'
@@ -574,7 +630,25 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AuthenticatedAgentRouteRouteChildren {
+  AuthenticatedAgentConversationIdRoute: typeof AuthenticatedAgentConversationIdRoute
+  AuthenticatedAgentIndexRoute: typeof AuthenticatedAgentIndexRoute
+}
+
+const AuthenticatedAgentRouteRouteChildren: AuthenticatedAgentRouteRouteChildren =
+  {
+    AuthenticatedAgentConversationIdRoute:
+      AuthenticatedAgentConversationIdRoute,
+    AuthenticatedAgentIndexRoute: AuthenticatedAgentIndexRoute,
+  }
+
+const AuthenticatedAgentRouteRouteWithChildren =
+  AuthenticatedAgentRouteRoute._addFileChildren(
+    AuthenticatedAgentRouteRouteChildren,
+  )
+
 interface AuthenticatedRouteChildren {
+  AuthenticatedAgentRouteRoute: typeof AuthenticatedAgentRouteRouteWithChildren
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedPrPosterIdRoute: typeof AuthenticatedPrPosterIdRoute
   AuthenticatedStaffUserIdRoute: typeof AuthenticatedStaffUserIdRoute
@@ -600,6 +674,7 @@ interface AuthenticatedRouteChildren {
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedAgentRouteRoute: AuthenticatedAgentRouteRouteWithChildren,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedPrPosterIdRoute: AuthenticatedPrPosterIdRoute,
   AuthenticatedStaffUserIdRoute: AuthenticatedStaffUserIdRoute,

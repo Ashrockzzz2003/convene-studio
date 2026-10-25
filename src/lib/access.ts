@@ -248,6 +248,9 @@ export const canCreateGeneralAdmin = (user: User) => isSuper(user);
 /** Platform or general admin may assign the org admin role. */
 export const canAssignOrgAdmin = (user: User) => isSuper(user) || isGeneral(user);
 
+/** AI mode is platform and general admins until more roles are added. */
+export const canUseAgent = (user: User) => isSuper(user) || isGeneral(user);
+
 /** Any signed-in desk member can propose (backend `anyMembership`); guests cannot. */
 export const canProcurementWrite = (user: User) =>
   isSuper(user) ||

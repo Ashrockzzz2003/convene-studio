@@ -123,7 +123,7 @@ function StepIndicator({ current }: { current: StepName }) {
         {STEPS.map((name, i) => (
           <li key={name} className="flex flex-1 flex-col gap-1.5">
             <span
-              className={`h-1 rounded-full transition-colors duration-500 ${
+              className={`h-1 rounded-full transition-colors duration-panel ease-smooth ${
                 i <= index ? "bg-primary" : "bg-border"
               }`}
             />
@@ -455,7 +455,7 @@ function DoneStep({ email, redirect }: { email: string; redirect?: string }) {
       <AuthHeading
         title={STEP_META.done.title}
         icon={
-          <span className="mb-2 flex size-11 animate-in items-center justify-center rounded-2xl bg-success text-success-foreground zoom-in-50 duration-500">
+          <span className="mb-2 flex size-11 animate-in items-center justify-center rounded-2xl bg-success text-success-foreground duration-panel ease-smooth zoom-in-50">
             <ShieldCheck className="size-5" />
           </span>
         }

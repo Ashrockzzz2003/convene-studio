@@ -171,7 +171,7 @@ export function OccupancyBar({
   return (
     <div className={cn("h-1.5 overflow-hidden rounded-full bg-muted", className)}>
       <div
-        className={cn("h-full rounded-full transition-[width] duration-500 ease-out", color)}
+        className={cn("h-full rounded-full transition-[width] duration-panel ease-smooth", color)}
         style={{ width: `${Math.round(Math.min(1, Math.max(0, ratio)) * 100)}%` }}
       />
     </div>
