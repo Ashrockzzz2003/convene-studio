@@ -38,13 +38,6 @@ const HISTORY_ROWS = [
   { id: "history-6", width: "w-4/5" },
 ];
 
-const STARTERS = [
-  "Who still hasn't paid?",
-  "How much is left in the pool?",
-  "Which spends are waiting to go out?",
-  "Who doesn't have a room yet?",
-];
-
 type HistoryKind = "threads" | "archives" | "open" | "local";
 
 function resolveKind(id: string, history: HistoryPayload | undefined, source: string, userId: string): HistoryKind {
@@ -666,23 +659,6 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
           </div>
         </div>
       </form>
-
-      <div className={cn("flex items-start justify-center overflow-hidden", empty ? "px-4 pt-3" : "p-0")}>
-        {empty ? (
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {STARTERS.map((starter) => (
-              <button
-                key={starter}
-                type="button"
-                className="inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-sm leading-none text-muted-foreground hover:bg-muted hover:text-foreground"
-                onClick={() => void send(undefined, starter)}
-              >
-                {starter}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
     </div>
     </div>
   );
