@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canActOnFinanceReview,
   canProcurementWrite,
+  canReadFinancePool,
   canRejectFinance,
   needsFinance,
   ORG_IDS,
@@ -375,6 +376,39 @@ describe("finance access", () => {
     });
     expect(needsFinance(financeAdmin)).toBe(true);
     expect(canProcurementWrite(financeAdmin)).toBe(true);
+  });
+
+  it("shows the income pool only for finance org, general, and platform", () => {
+    expect(
+      canReadFinancePool(
+        user({
+          memberships: [{ org_id: ORG_IDS.finance, org_slug: "finance", role: "admin" }],
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      canReadFinancePool(
+        user({
+          memberships: [{ org_id: ORG_IDS.finance, org_slug: "finance", role: "member" }],
+        }),
+      ),
+    ).toBe(true);
+    expect(canReadFinancePool(user({ is_platform_administrator: true }))).toBe(true);
+    expect(canReadFinancePool(user({ is_general_admin: true }))).toBe(true);
+    expect(
+      canReadFinancePool(
+        user({
+          memberships: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "admin" }],
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      canReadFinancePool(
+        user({
+          memberships: [{ org_id: ORG_IDS.registration, org_slug: "registration", role: "admin" }],
+        }),
+      ),
+    ).toBe(false);
   });
 
   it("lets any desk member propose, guests cannot", () => {

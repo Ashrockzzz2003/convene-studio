@@ -181,6 +181,10 @@ export const needsFinance = (user: User) =>
   // membership does not — pool and spend APIs require the finance org.
   user.memberships.some((m) => m.org_slug.toLowerCase() !== "registration");
 
+/** Conference income / available from GET /procurement/summary (finance org only). */
+export const canReadFinancePool = (user: User) =>
+  can(user, "procurement.read", ORG_IDS.finance);
+
 export const needsStay = (user: User) => hasVertical(user, "accommodation");
 
 /** Conference registrations desk — Registrations org (`registration.read`). */

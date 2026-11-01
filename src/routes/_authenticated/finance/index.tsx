@@ -40,7 +40,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { canActOnFinanceReview, canProcurementWrite, needsFinance } from "@/lib/access";
+import {
+  canActOnFinanceReview,
+  canProcurementWrite,
+  canReadFinancePool,
+  needsFinance,
+} from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import type { User } from "@/lib/auth/types";
@@ -96,8 +101,9 @@ function FinanceQueue({ user }: { user: User }) {
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
   const canWrite = canProcurementWrite(user);
+  const canPool = canReadFinancePool(user);
   const { data: procurements = [], isPending, isFetching, error, refetch } = useFinanceList(true);
-  const summary = useProcurementSummary(true);
+  const summary = useProcurementSummary(canPool);
 
   const tab = search.tab ?? "approved";
   const [query, setQuery] = useState(search.q ?? "");
@@ -164,12 +170,12 @@ function FinanceQueue({ user }: { user: User }) {
   const billsYours = filteredBills.filter(needsYou);
   const billSpendGroups = groupBillsByProcurement(filteredBills.filter((b) => !needsYou(b)));
 
-  const pool = summary.data;
+  const pool = canPool ? summary.data : undefined;
   const listedPool = useMemo(() => listPoolTotals(procurements), [procurements]);
-  const incomeDown = summary.isError;
+  const incomeDown = canPool && summary.isError;
   const incomeUnconfigured =
-    summary.error instanceof ApiError && summary.error.failure === "unavailable";
-  const poolLoading = summary.isPending;
+    canPool && summary.error instanceof ApiError && summary.error.failure === "unavailable";
+  const poolLoading = canPool && summary.isPending;
   const spendCents = (cents: number) => (!error && !isPending ? formatAmount(cents) : "—");
   const poolFigure = (rupees: number | undefined, fallback?: string) => {
     if (poolLoading) {
@@ -191,28 +197,32 @@ function FinanceQueue({ user }: { user: User }) {
     });
   };
   const poolTiles: StatTile[] = [
-    {
-      id: "income",
-      label: "Income",
-      value: poolFigure(pool?.income_rupees),
-      tone: "success",
-      sub: incomeDown
-        ? incomeUnconfigured
-          ? "Sync Registrations first"
-          : "Couldn't load the pool"
-        : "Registrations, with GST",
-    },
-    {
-      id: "available",
-      label: "Available",
-      value: poolFigure(pool?.available_rupees),
-      tone: "success",
-      sub: incomeDown
-        ? incomeUnconfigured
-          ? "Needs a registration snapshot"
-          : "Needs registration income"
-        : "After dispatched",
-    },
+    ...(canPool
+      ? ([
+          {
+            id: "income",
+            label: "Income",
+            value: poolFigure(pool?.income_rupees),
+            tone: "success",
+            sub: incomeDown
+              ? incomeUnconfigured
+                ? "Sync Registrations first"
+                : "Couldn't load the pool"
+              : "Registrations, with GST",
+          },
+          {
+            id: "available",
+            label: "Available",
+            value: poolFigure(pool?.available_rupees),
+            tone: "success",
+            sub: incomeDown
+              ? incomeUnconfigured
+                ? "Needs a registration snapshot"
+                : "Needs registration income"
+              : "After dispatched",
+          },
+        ] satisfies StatTile[])
+      : []),
     {
       id: "to-dispatch",
       label: "To dispatch",
@@ -264,12 +274,12 @@ function FinanceQueue({ user }: { user: User }) {
                 className="rounded-full"
                 onClick={() => {
                   void refetch();
-                  void summary.refetch();
+                  if (canPool) void summary.refetch();
                 }}
-                disabled={isFetching || summary.isFetching}
+                disabled={isFetching || (canPool && summary.isFetching)}
                 aria-label="Refresh"
               >
-                {isFetching || summary.isFetching ? <Spinner /> : <RotateCw />}
+                {isFetching || (canPool && summary.isFetching) ? <Spinner /> : <RotateCw />}
               </Button>
               {canWrite ? (
                 <Button
@@ -307,14 +317,22 @@ function FinanceQueue({ user }: { user: User }) {
         ) : null}
 
         {isPending ? (
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div
+            className={
+              canPool ? "grid grid-cols-2 gap-2 lg:grid-cols-4" : "grid grid-cols-2 gap-2"
+            }
+          >
             <Skeleton className="h-20 rounded-2xl" />
             <Skeleton className="h-20 rounded-2xl" />
-            <Skeleton className="h-20 rounded-2xl" />
-            <Skeleton className="h-20 rounded-2xl" />
+            {canPool ? (
+              <>
+                <Skeleton className="h-20 rounded-2xl" />
+                <Skeleton className="h-20 rounded-2xl" />
+              </>
+            ) : null}
           </div>
         ) : !error || procurements.length > 0 ? (
-          <StatTiles tiles={poolTiles} columns={4} />
+          <StatTiles tiles={poolTiles} columns={canPool ? 4 : 2} />
         ) : null}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
