@@ -21,7 +21,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { ConfirmDialog, SearchField, SectionLabel } from "@/components/desk/kit";
-import { EarningsPanel } from "@/components/users/earnings-panel";
+import { EarningsPanel, RosterCountsPanel } from "@/components/users/earnings-panel";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -48,7 +48,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { canStaffWriteAnywhere, needsStay, needsUsers } from "@/lib/access";
+import {
+  canRegistrationDetail,
+  canRegistrationSync,
+  needsStay,
+  needsUsers,
+} from "@/lib/access";
 import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { stayPoolsQuery } from "@/lib/stay/queries";
@@ -97,8 +102,9 @@ function RegistrationsList() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const canSync = user ? canStaffWriteAnywhere(user) : false;
-  const showStayLinks = user ? needsStay(user) : false;
+  const canSync = user ? canRegistrationSync(user) : false;
+  const showDetail = user ? canRegistrationDetail(user) : false;
+  const showStayLinks = showDetail && user ? needsStay(user) : false;
   const [syncOpen, setSyncOpen] = useState(false);
   const [withGst, setWithGst] = useState(true);
   const [query, setQuery] = useState(search.q ?? "");
@@ -110,7 +116,7 @@ function RegistrationsList() {
     { wait: 300 },
   );
   const regsQuery = useUsersRegistrations(search.q, search.status);
-  const earningsQuery = useUsersRevenue(true);
+  const earningsQuery = useUsersRevenue(showDetail);
   const poolsQuery = useQuery({ ...stayPoolsQuery(), enabled: showStayLinks });
   const sync = useSyncRegistrations();
   const roomsById = useMemo(() => {
@@ -126,14 +132,15 @@ function RegistrationsList() {
   }, [poolsQuery.data]);
 
   const people = regsQuery.data ?? EMPTY_PEOPLE;
-  const receipts = earningsQuery.data?.receipts ?? EMPTY_RECEIPTS;
+  const receipts = showDetail ? (earningsQuery.data?.receipts ?? EMPTY_RECEIPTS) : EMPTY_RECEIPTS;
   const roster = useMemo(() => {
     const byCategory = new Map<string, number>();
     const listed: Registration[] = [];
     for (const person of people) {
-      if (search.stay === "with" && !person.stay) continue;
-      if (search.stay === "without" && person.stay) continue;
+      if (showDetail && search.stay === "with" && !person.stay) continue;
+      if (showDetail && search.stay === "without" && person.stay) continue;
       if (
+        showDetail &&
         search.purpose &&
         earningsQuery.data &&
         receiptsForEmail(receipts, person.email, search.purpose).length === 0
@@ -147,12 +154,22 @@ function RegistrationsList() {
     let total = 0;
     for (const count of byCategory.values()) total += count;
     return { counts: { total, byCategory }, visible: listed };
-  }, [people, receipts, earningsQuery.data, search.stay, search.purpose, search.category]);
+  }, [
+    people,
+    receipts,
+    earningsQuery.data,
+    showDetail,
+    search.stay,
+    search.purpose,
+    search.category,
+  ]);
   const { counts: categoryCounts, visible } = roster;
   const categoryOptions = useMemo(() => {
     const names = new Set(categoryCounts.byCategory.keys());
-    for (const item of earningsQuery.data?.registration_by_category ?? []) {
-      names.add(item.category || "Unknown");
+    if (showDetail) {
+      for (const item of earningsQuery.data?.registration_by_category ?? []) {
+        names.add(item.category || "Unknown");
+      }
     }
     if (search.category) names.add(search.category);
     return [...names].toSorted(
@@ -160,19 +177,26 @@ function RegistrationsList() {
         (categoryCounts.byCategory.get(b) ?? 0) - (categoryCounts.byCategory.get(a) ?? 0) ||
         a.localeCompare(b),
     );
-  }, [categoryCounts, earningsQuery.data?.registration_by_category, search.category]);
+  }, [categoryCounts, earningsQuery.data?.registration_by_category, search.category, showDetail]);
   const view = search.view === "table" ? "table" : "grid";
   const sort = search.sort ?? "name";
   const dir = search.dir ?? "asc";
   const tablePeople = useMemo(() => {
     if (view !== "table") return visible;
     const factor = dir === "asc" ? 1 : -1;
-    const paidFor = (email: string) => paidForEmail(receipts, email, withGst, search.purpose);
-    return visible.toSorted((a, b) => comparePeople(a, b, sort, factor, roomsById, paidFor));
-  }, [view, visible, sort, dir, roomsById, receipts, withGst, search.purpose]);
+    const paidFor = (email: string) =>
+      showDetail ? paidForEmail(receipts, email, withGst, search.purpose) : null;
+    const effectiveSort =
+      !showDetail && (sort === "paid" || sort === "stay") ? "name" : sort;
+    return visible.toSorted((a, b) =>
+      comparePeople(a, b, effectiveSort, factor, roomsById, paidFor),
+    );
+  }, [view, visible, sort, dir, roomsById, receipts, withGst, search.purpose, showDetail]);
   const pending = people.filter((p) => p.status === "pending").length;
   const done = people.filter((p) => p.status === "done").length;
   const forbidden = regsQuery.error instanceof ApiError && regsQuery.error.failure === "forbidden";
+  const snapshotMissing =
+    regsQuery.error instanceof ApiError && regsQuery.error.failure === "unavailable";
 
   return (
     <div className="relative min-h-[100dvh]">
@@ -207,22 +231,36 @@ function RegistrationsList() {
           </div>
         </header>
 
-        <EarningsPanel
-          revenue={earningsQuery.data}
-          loading={earningsQuery.isPending}
-          error={earningsQuery.error}
-          withGst={withGst}
-          onWithGst={setWithGst}
-          purpose={search.purpose}
-          category={search.category}
-          onPurpose={(purpose) =>
-            navigate({ search: (s) => ({ ...s, purpose }), replace: true })
-          }
-          onCategory={(category) =>
-            navigate({ search: (s) => ({ ...s, category }), replace: true })
-          }
-          counts={categoryCounts}
-        />
+        {showDetail ? (
+          <EarningsPanel
+            revenue={earningsQuery.data}
+            loading={earningsQuery.isPending}
+            error={earningsQuery.error}
+            withGst={withGst}
+            onWithGst={setWithGst}
+            purpose={search.purpose}
+            category={search.category}
+            onPurpose={(purpose) =>
+              navigate({ search: (s) => ({ ...s, purpose }), replace: true })
+            }
+            onCategory={(category) =>
+              navigate({ search: (s) => ({ ...s, category }), replace: true })
+            }
+            counts={categoryCounts}
+          />
+        ) : (
+          <RosterCountsPanel
+            loading={regsQuery.isPending}
+            error={regsQuery.error}
+            counts={categoryCounts}
+            done={done}
+            pending={pending}
+            category={search.category}
+            onCategory={(category) =>
+              navigate({ search: (s) => ({ ...s, category }), replace: true })
+            }
+          />
+        )}
 
         <section className="flex flex-col gap-3">
           <SectionLabel count={regsQuery.isPending ? undefined : visible.length}>People</SectionLabel>
@@ -234,7 +272,11 @@ function RegistrationsList() {
                 setQuery(value);
                 writeQuery(value);
               }}
-              placeholder="Search by name, email, or transaction id…"
+              placeholder={
+                showDetail
+                  ? "Search by name, email, or transaction id…"
+                  : "Search by name, email, or category…"
+              }
               className="min-w-0 lg:flex-1"
             />
             <div className="flex flex-wrap items-center gap-2">
@@ -257,25 +299,29 @@ function RegistrationsList() {
                   })
                 }
               />
-              <FilterMenu
-                label="Stay"
-                value={search.stay === "with" ? "With stay" : search.stay === "without" ? "No stay" : "Any"}
-                current={search.stay ?? ""}
-                options={[
-                  { id: "", label: "Any" },
-                  { id: "with", label: "With stay" },
-                  { id: "without", label: "No stay" },
-                ]}
-                onChange={(value) =>
-                  navigate({
-                    search: (s) => ({
-                      ...s,
-                      stay: value === "with" || value === "without" ? value : undefined,
-                    }),
-                    replace: true,
-                  })
-                }
-              />
+              {showDetail ? (
+                <FilterMenu
+                  label="Stay"
+                  value={
+                    search.stay === "with" ? "With stay" : search.stay === "without" ? "No stay" : "Any"
+                  }
+                  current={search.stay ?? ""}
+                  options={[
+                    { id: "", label: "Any" },
+                    { id: "with", label: "With stay" },
+                    { id: "without", label: "No stay" },
+                  ]}
+                  onChange={(value) =>
+                    navigate({
+                      search: (s) => ({
+                        ...s,
+                        stay: value === "with" || value === "without" ? value : undefined,
+                      }),
+                      replace: true,
+                    })
+                  }
+                />
+              ) : null}
               <FilterMenu
                 label="User type"
                 value={search.category ?? "All"}
@@ -301,13 +347,13 @@ function RegistrationsList() {
                   onClear={() => navigate({ search: (s) => ({ ...s, status: undefined }), replace: true })}
                 />
               ) : null}
-              {search.stay ? (
+              {showDetail && search.stay ? (
                 <FilterChip
                   label={search.stay === "with" ? "With stay" : "No stay"}
                   onClear={() => navigate({ search: (s) => ({ ...s, stay: undefined }), replace: true })}
                 />
               ) : null}
-              {search.purpose ? (
+              {showDetail && search.purpose ? (
                 <FilterChip
                   label={paymentLabel(search.purpose)}
                   onClear={() => navigate({ search: (s) => ({ ...s, purpose: undefined }), replace: true })}
@@ -321,27 +367,31 @@ function RegistrationsList() {
               ) : null}
             </div>
             <div className="ml-auto flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="rounded-lg"
-                disabled={!earningsQuery.data}
-                onClick={() =>
-                  downloadEarningsCsv(
-                    (earningsQuery.data?.receipts ?? []).filter((receipt) => {
-                      if (search.purpose && receipt.purpose !== search.purpose) return false;
-                      if (search.category && (receipt.category || "Unknown") !== search.category) return false;
-                      return visible.some(
-                        (person) => person.email.trim().toLowerCase() === receipt.email.trim().toLowerCase(),
-                      );
-                    }),
-                  )
-                }
-              >
-                <Download />
-                Export CSV
-              </Button>
+              {showDetail ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="rounded-lg"
+                  disabled={!earningsQuery.data}
+                  onClick={() =>
+                    downloadEarningsCsv(
+                      (earningsQuery.data?.receipts ?? []).filter((receipt) => {
+                        if (search.purpose && receipt.purpose !== search.purpose) return false;
+                        if (search.category && (receipt.category || "Unknown") !== search.category)
+                          return false;
+                        return visible.some(
+                          (person) =>
+                            person.email.trim().toLowerCase() === receipt.email.trim().toLowerCase(),
+                        );
+                      }),
+                    )
+                  }
+                >
+                  <Download />
+                  Export CSV
+                </Button>
+              ) : null}
               <div aria-label="View" className="inline-flex rounded-lg bg-muted p-0.5">
                 {(
                   [
@@ -392,7 +442,13 @@ function RegistrationsList() {
               <EmptyMedia variant="icon">
                 {forbidden ? <ShieldAlert /> : <Users />}
               </EmptyMedia>
-              <EmptyTitle>{forbidden ? "No access" : "Couldn't load registrations"}</EmptyTitle>
+              <EmptyTitle>
+                {forbidden
+                  ? "No access"
+                  : snapshotMissing
+                    ? "Snapshot not ready"
+                    : "Couldn't load registrations"}
+              </EmptyTitle>
               <EmptyDescription>
                 {regsQuery.error instanceof ApiError
                   ? regsQuery.error.message
@@ -401,9 +457,15 @@ function RegistrationsList() {
             </EmptyHeader>
             {!forbidden ? (
               <EmptyContent>
-                <Button type="button" className="rounded-full" onClick={() => regsQuery.refetch()}>
-                  Try again
-                </Button>
+                {snapshotMissing && canSync ? (
+                  <Button type="button" className="rounded-full" onClick={() => setSyncOpen(true)}>
+                    Sync now
+                  </Button>
+                ) : (
+                  <Button type="button" className="rounded-full" onClick={() => regsQuery.refetch()}>
+                    Try again
+                  </Button>
+                )}
               </EmptyContent>
             ) : null}
           </Empty>
@@ -411,23 +473,35 @@ function RegistrationsList() {
           <Empty className="rounded-3xl border bg-card/80 backdrop-blur">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                {search.q || search.status || search.stay || search.purpose || search.category ? (
+                {search.q ||
+                search.status ||
+                (showDetail && search.stay) ||
+                (showDetail && search.purpose) ||
+                search.category ? (
                   <SearchX />
                 ) : (
                   <BadgeCheck />
                 )}
               </EmptyMedia>
               <EmptyTitle>
-                {search.q || search.status || search.stay || search.purpose || search.category
+                {search.q ||
+                search.status ||
+                (showDetail && search.stay) ||
+                (showDetail && search.purpose) ||
+                search.category
                   ? "No matches"
                   : "No registrations"}
               </EmptyTitle>
               <EmptyDescription>
-                {search.q || search.status || search.stay || search.purpose || search.category
+                {search.q ||
+                search.status ||
+                (showDetail && search.stay) ||
+                (showDetail && search.purpose) ||
+                search.category
                   ? "Try another search or clear the filters."
                   : canSync
-                    ? "Run Sync to pull conference registrations from ACM Compute."
-                    : "Conference registrations from ACM Compute will show up here."}
+                    ? "Run Sync to refresh the conference snapshot from ACM."
+                    : "A Registrations admin syncs the roster."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -435,11 +509,15 @@ function RegistrationsList() {
               <RegistrationsTable
                 people={tablePeople}
                 roomsById={roomsById}
+                showDetail={showDetail}
                 showStayLink={showStayLinks}
-                paidFor={(email) => paidForEmail(receipts, email, withGst, search.purpose)}
+                paidFor={(email) =>
+                  showDetail ? paidForEmail(receipts, email, withGst, search.purpose) : null
+                }
                 sort={sort}
                 dir={dir}
                 onSort={(column) => {
+                  if (!showDetail && (column === "paid" || column === "stay")) return;
                   const nextDir = sort === column && dir === "asc" ? "desc" : "asc";
                   navigate({
                     search: (s) => ({
@@ -457,9 +535,14 @@ function RegistrationsList() {
                   <RegistrationCard
                     key={person.email}
                     person={person}
-                    room={person.stay ? roomsById.get(person.stay.room_id) : undefined}
+                    room={showDetail && person.stay ? roomsById.get(person.stay.room_id) : undefined}
+                    showDetail={showDetail}
                     showStayLink={showStayLinks}
-                    paid={paidForEmail(receipts, person.email, withGst, search.purpose)}
+                    paid={
+                      showDetail
+                        ? paidForEmail(receipts, person.email, withGst, search.purpose)
+                        : null
+                    }
                   />
                 ))}
               </div>
@@ -470,8 +553,8 @@ function RegistrationsList() {
       <ConfirmDialog
         open={syncOpen}
         onOpenChange={setSyncOpen}
-        title="Sync with ACM Compute?"
-        description="This syncs with ACM Compute 2026 registrations."
+        title="Refresh the registrations snapshot?"
+        description="Pulls the latest ACM Compute roster and revenue into Convene. List and earnings keep showing the previous snapshot if this fails."
         confirmLabel="Sync now"
         cancelLabel="Cancel"
         destructive={false}
@@ -656,6 +739,7 @@ function SortHead({
 function RegistrationsTable({
   people,
   roomsById,
+  showDetail,
   showStayLink,
   paidFor,
   sort,
@@ -664,6 +748,7 @@ function RegistrationsTable({
 }: {
   people: Registration[];
   roomsById: Map<string, RoomRef>;
+  showDetail: boolean;
   showStayLink: boolean;
   paidFor: (email: string) => number | null;
   sort: SortKey;
@@ -678,9 +763,13 @@ function RegistrationsTable({
             <SortHead label="Person" column="name" sort={sort} dir={dir} onSort={onSort} />
             <SortHead label="Status" column="status" sort={sort} dir={dir} onSort={onSort} />
             <SortHead label="Category" column="category" sort={sort} dir={dir} onSort={onSort} />
-            <TableHead>Transaction</TableHead>
-            <SortHead label="Paid" column="paid" sort={sort} dir={dir} onSort={onSort} />
-            <SortHead label="Stay" column="stay" sort={sort} dir={dir} onSort={onSort} />
+            {showDetail ? (
+              <>
+                <TableHead>Transaction</TableHead>
+                <SortHead label="Paid" column="paid" sort={sort} dir={dir} onSort={onSort} />
+                <SortHead label="Stay" column="stay" sort={sort} dir={dir} onSort={onSort} />
+              </>
+            ) : null}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -711,21 +800,25 @@ function RegistrationsTable({
               <TableCell className="max-w-[12rem] truncate text-muted-foreground">
                 {person.category || "—"}
               </TableCell>
-              <TableCell className="max-w-[14rem] truncate tabular-nums text-muted-foreground">
-                {person.registration_transaction_ids.length > 0
-                  ? person.registration_transaction_ids.join(" · ")
-                  : "—"}
-              </TableCell>
-              <TableCell className="font-medium tabular-nums">
-                {paidFor(person.email) == null ? "—" : formatRupees(paidFor(person.email)!)}
-              </TableCell>
-              <TableCell>
-                <TableStayAction
-                  person={person}
-                  room={person.stay ? roomsById.get(person.stay.room_id) : undefined}
-                  showStayLink={showStayLink}
-                />
-              </TableCell>
+              {showDetail ? (
+                <>
+                  <TableCell className="max-w-[14rem] truncate tabular-nums text-muted-foreground">
+                    {(person.registration_transaction_ids?.length ?? 0) > 0
+                      ? person.registration_transaction_ids!.join(" · ")
+                      : "—"}
+                  </TableCell>
+                  <TableCell className="font-medium tabular-nums">
+                    {paidFor(person.email) == null ? "—" : formatRupees(paidFor(person.email)!)}
+                  </TableCell>
+                  <TableCell>
+                    <TableStayAction
+                      person={person}
+                      room={person.stay ? roomsById.get(person.stay.room_id) : undefined}
+                      showStayLink={showStayLink}
+                    />
+                  </TableCell>
+                </>
+              ) : null}
             </TableRow>
           ))}
         </TableBody>
@@ -737,11 +830,13 @@ function RegistrationsTable({
 function RegistrationCard({
   person,
   room,
+  showDetail,
   showStayLink,
   paid,
 }: {
   person: Registration;
   room?: RoomRef;
+  showDetail: boolean;
   showStayLink: boolean;
   paid: number | null;
 }) {
@@ -769,10 +864,14 @@ function RegistrationCard({
           <span className="invisible">—</span>
         )}
       </div>
-      <div className="mt-auto flex items-center justify-between gap-2 border-t px-3 py-2 text-xs">
-        <StayCell person={person} room={room} showStayLink={showStayLink} className="min-w-0 truncate" />
-        <p className={cn("shrink-0 font-medium tabular-nums", paid == null && "text-muted-foreground")}>{amount}</p>
-      </div>
+      {showDetail ? (
+        <div className="mt-auto flex items-center justify-between gap-2 border-t px-3 py-2 text-xs">
+          <StayCell person={person} room={room} showStayLink={showStayLink} className="min-w-0 truncate" />
+          <p className={cn("shrink-0 font-medium tabular-nums", paid == null && "text-muted-foreground")}>
+            {amount}
+          </p>
+        </div>
+      ) : null}
     </article>
   );
 }

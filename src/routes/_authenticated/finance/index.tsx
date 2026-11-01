@@ -198,7 +198,7 @@ function FinanceQueue({ user }: { user: User }) {
       tone: "success",
       sub: incomeDown
         ? incomeUnconfigured
-          ? "Registration income isn't connected"
+          ? "Sync Registrations first"
           : "Couldn't load the pool"
         : "Registrations, with GST",
     },
@@ -207,7 +207,11 @@ function FinanceQueue({ user }: { user: User }) {
       label: "Available",
       value: poolFigure(pool?.available_rupees),
       tone: "success",
-      sub: incomeDown ? "Needs registration income" : "After dispatched",
+      sub: incomeDown
+        ? incomeUnconfigured
+          ? "Needs a registration snapshot"
+          : "Needs registration income"
+        : "After dispatched",
     },
     {
       id: "to-dispatch",

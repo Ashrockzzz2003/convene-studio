@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  allotmentGuestCategoryLabel,
   deskStats,
   filterPoolRooms,
   filterRooms,
+  findStaffForAllotment,
   flattenPoolRooms,
   groupPoolRooms,
   groupPoolsByUrgency,
@@ -117,6 +119,41 @@ describe("stay sections", () => {
         }),
       ),
     ).toBe("Girls · Shared · AC · Shared bath");
+  });
+
+  it("resolves guest category from the people directory", () => {
+    const staff = [
+      {
+        id: "u1",
+        name: "Ananya Rao",
+        email: "ananya@example.com",
+        type: "faculty" as const,
+        conference_role: "PAPER_AUTHOR" as const,
+        affiliation: null,
+        is_general_admin: false,
+        is_platform_administrator: false,
+        demo_password: false,
+        orgs: [],
+      },
+    ];
+    expect(
+      allotmentGuestCategoryLabel(
+        findStaffForAllotment(staff, {
+          guest_email: "ananya@example.com",
+        })!,
+      ),
+    ).toBe("Faculty · Paper author");
+    expect(
+      findStaffForAllotment(staff, {
+        user_id: "u1",
+        guest_email: "other@example.com",
+      })?.email,
+    ).toBe("ananya@example.com");
+    expect(
+      findStaffForAllotment(staff, {
+        guest_email: "missing@example.com",
+      }),
+    ).toBeUndefined();
   });
 
   it("filters rooms by category and openness", () => {

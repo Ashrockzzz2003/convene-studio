@@ -63,9 +63,15 @@ export function EarningsPanel({
     );
   }
   if (error || !revenue) {
+    const message =
+      error instanceof ApiError
+        ? error.failure === "unavailable"
+          ? error.message || "Registrations have not been synced."
+          : error.message
+        : "Couldn't load earnings.";
     return (
       <p className="rounded-2xl border border-dashed px-4 py-5 text-sm text-muted-foreground">
-        {error instanceof ApiError ? error.message : "Couldn't load earnings."}
+        {message}
       </p>
     );
   }
@@ -80,6 +86,104 @@ export function EarningsPanel({
       onCategory={onCategory}
       counts={counts}
     />
+  );
+}
+
+/** Headcount split for registration members (no revenue / finance). */
+export function RosterCountsPanel({
+  loading,
+  error,
+  counts,
+  done,
+  pending,
+  category,
+  onCategory,
+}: {
+  loading: boolean;
+  error: unknown;
+  counts: CategoryCounts;
+  done: number;
+  pending: number;
+  category?: string;
+  onCategory: (category: string | undefined) => void;
+}) {
+  if (loading) {
+    return (
+      <div className="grid gap-3 md:grid-cols-2">
+        <Skeleton className="h-44 rounded-2xl" />
+        <Skeleton className="h-44 rounded-2xl" />
+      </div>
+    );
+  }
+  if (error) {
+    const snapshotMissing = error instanceof ApiError && error.failure === "unavailable";
+    return (
+      <p className="rounded-2xl border border-dashed px-4 py-5 text-sm text-muted-foreground">
+        {error instanceof ApiError
+          ? error.message ||
+            (snapshotMissing ? "Registrations have not been synced." : "Couldn't load registrations.")
+          : "Couldn't load registrations."}
+      </p>
+    );
+  }
+
+  const statusRows: Slice[] = [
+    { key: "done", label: "Done", value: done, color: COLORS[2]! },
+    { key: "pending", label: "Pending", value: pending, color: COLORS[4]! },
+  ];
+  const categoryRows = [...counts.byCategory.entries()]
+    .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, count], index) => ({
+      key: name,
+      label: name,
+      value: count,
+      count,
+      color: COLORS[index % COLORS.length]!,
+    }));
+
+  return (
+    <div className="grid items-stretch gap-3 md:grid-cols-2">
+      <article className="flex flex-col rounded-2xl border bg-card/80 p-4 shadow-sm backdrop-blur">
+        <p className="text-[0.65rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+          Registrations
+        </p>
+        <p className="mt-3 font-heading text-4xl tracking-tight tabular-nums">{counts.total}</p>
+        <p className="mt-1 text-sm tabular-nums text-muted-foreground">
+          {done} done · {pending} pending
+        </p>
+        <div className="mt-4">
+          <ShareBar slices={statusRows.filter((row) => row.value > 0)} unit="count" />
+        </div>
+        <ul className="mt-3 flex flex-col gap-0.5">
+          {statusRows.map((row) => (
+            <ShareRow
+              key={row.key}
+              row={row}
+              total={counts.total}
+              unit="count"
+              selected={false}
+              onClick={() => {}}
+              interactive={false}
+            />
+          ))}
+        </ul>
+      </article>
+
+      <article className="flex flex-col rounded-2xl border bg-card/80 p-4 shadow-sm backdrop-blur">
+        <p className="text-[0.65rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+          User type split
+        </p>
+        <div className="mt-4">
+          <ShareBar slices={categoryRows.filter((row) => row.value > 0)} unit="count" />
+        </div>
+        <UserTypeList
+          rows={categoryRows}
+          category={category}
+          onCategory={onCategory}
+          unit="count"
+        />
+      </article>
+    </div>
   );
 }
 
@@ -227,10 +331,12 @@ function UserTypeList({
   rows,
   category,
   onCategory,
+  unit = "money",
 }: {
   rows: (Slice & { count: number })[];
   category?: string;
   onCategory: (category: string | undefined) => void;
+  unit?: "money" | "count";
 }) {
   let shown = rows.slice(0, FEATURED_TYPES);
   let more = rows.slice(FEATURED_TYPES);
@@ -243,6 +349,7 @@ function UserTypeList({
   if (rows.length === 0) {
     return <p className="mt-3 text-sm text-muted-foreground">No user types yet.</p>;
   }
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
   return (
     <div className="mt-3 flex flex-col gap-0.5">
       <ul className="flex flex-col gap-0.5">
@@ -250,7 +357,9 @@ function UserTypeList({
           <ShareRow
             key={row.key}
             row={row}
-            count={row.count}
+            total={unit === "count" ? total : undefined}
+            count={unit === "money" ? row.count : undefined}
+            unit={unit}
             selected={category === row.key}
             onClick={() => onCategory(category === row.key ? undefined : row.key)}
           />
@@ -266,8 +375,12 @@ function UserTypeList({
               <DropdownMenuItem key={row.key} onClick={() => onCategory(category === row.key ? undefined : row.key)}>
                 <span className="size-2 shrink-0 rounded-full" style={{ background: row.color }} />
                 <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                <span className="tabular-nums text-muted-foreground">{row.count}</span>
-                <span className="tabular-nums text-muted-foreground">{formatRupees(row.value)}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  {unit === "count" ? row.value : row.count}
+                </span>
+                {unit === "money" ? (
+                  <span className="tabular-nums text-muted-foreground">{formatRupees(row.value)}</span>
+                ) : null}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -277,7 +390,7 @@ function UserTypeList({
   );
 }
 
-function ShareBar({ slices }: { slices: Slice[] }) {
+function ShareBar({ slices, unit = "money" }: { slices: Slice[]; unit?: "money" | "count" }) {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0) || 1;
   if (slices.length === 0) {
     return <div className="h-2 rounded-full bg-muted" />;
@@ -289,7 +402,11 @@ function ShareBar({ slices }: { slices: Slice[] }) {
           key={slice.key}
           className="h-full"
           style={{ width: `${(slice.value / total) * 100}%`, background: slice.color }}
-          title={`${slice.label} ${formatRupees(slice.value)}`}
+          title={
+            unit === "count"
+              ? `${slice.label} ${slice.value}`
+              : `${slice.label} ${formatRupees(slice.value)}`
+          }
         />
       ))}
     </div>
@@ -302,33 +419,44 @@ function ShareRow({
   count,
   selected,
   onClick,
+  unit = "money",
+  interactive = true,
 }: {
   row: Slice;
   total?: number;
   count?: number;
   selected: boolean;
   onClick: () => void;
+  unit?: "money" | "count";
+  interactive?: boolean;
 }) {
   const percent = total && total > 0 ? Math.round((row.value / total) * 100) : null;
+  const className = cn(
+    "flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm",
+    interactive ? (selected ? "bg-muted" : "hover:bg-muted/60") : "cursor-default",
+  );
+  const body = (
+    <>
+      <span className="size-2 shrink-0 rounded-full" style={{ background: row.color }} />
+      <span className="min-w-0 flex-1 truncate">{row.label}</span>
+      {count != null ? <span className="tabular-nums text-muted-foreground">{count}</span> : null}
+      <span className="tabular-nums text-muted-foreground">
+        {unit === "count" ? row.value : formatRupees(row.value)}
+      </span>
+      {percent != null ? (
+        <span className="w-9 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{percent}%</span>
+      ) : null}
+    </>
+  );
   return (
     <li>
-      <button
-        type="button"
-        aria-pressed={selected}
-        onClick={onClick}
-        className={cn(
-          "flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm",
-          selected ? "bg-muted" : "hover:bg-muted/60",
-        )}
-      >
-        <span className="size-2 shrink-0 rounded-full" style={{ background: row.color }} />
-        <span className="min-w-0 flex-1 truncate">{row.label}</span>
-        {count != null ? <span className="tabular-nums text-muted-foreground">{count}</span> : null}
-        <span className="tabular-nums text-muted-foreground">{formatRupees(row.value)}</span>
-        {percent != null ? (
-          <span className="w-9 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{percent}%</span>
-        ) : null}
-      </button>
+      {interactive ? (
+        <button type="button" aria-pressed={selected} onClick={onClick} className={className}>
+          {body}
+        </button>
+      ) : (
+        <div className={className}>{body}</div>
+      )}
     </li>
   );
 }

@@ -4,6 +4,8 @@ import {
   canActOnPosterReview,
   canPosterReview,
   canPosterWrite,
+  canRegistrationDetail,
+  canRegistrationSync,
   canRejectPoster,
   canStaffReadAnywhere,
   canStaffWriteAnywhere,
@@ -73,7 +75,7 @@ describe("access rules", () => {
     expect(canTransportRequest(transportAdmin)).toBe(true);
     expect(needsTransport(transportAdmin)).toBe(true);
     expect(can(transportAdmin, "procurement.approve", ORG_IDS.finance)).toBe(false);
-    expect(visibleDesks(transportAdmin)).toEqual(["transport", "finance", "users"]);
+    expect(visibleDesks(transportAdmin)).toEqual(["transport", "finance"]);
     expect(needsHub(transportAdmin)).toBe(false);
   });
 
@@ -85,6 +87,7 @@ describe("access rules", () => {
     expect(readableVenueOrgs(hallMember)).toEqual(["hall"]);
     expect(needsHub(hallMember)).toBe(false);
     expect(visibleDesks(hallMember)).toEqual(["work", "finance"]);
+    expect(needsUsers(hallMember)).toBe(false);
   });
 
   it("transport members can read but not allot or create", () => {
@@ -99,8 +102,9 @@ describe("access rules", () => {
     const stayAdmin = user({ memberships: [member("accommodation", "admin")] });
     expect(needsStay(stayAdmin)).toBe(true);
     expect(can(stayAdmin, "accommodation.allot", ORG_IDS.accommodation)).toBe(true);
-    expect(visibleDesks(stayAdmin)).toEqual(["stay", "finance", "users"]);
+    expect(visibleDesks(stayAdmin)).toEqual(["stay", "finance"]);
     expect(homePathFor(stayAdmin)).toBe("/stay");
+    expect(needsUsers(stayAdmin)).toBe(false);
   });
 
   it("Work is members-only; admins land on their first desk", () => {
@@ -117,7 +121,7 @@ describe("access rules", () => {
     expect(needsPr(prAdmin)).toBe(true);
     expect(canPosterWrite(prAdmin)).toBe(true);
     expect(canPosterReview(prAdmin)).toBe(true);
-    expect(visibleDesks(prAdmin)).toEqual(["hub", "finance", "pr", "users"]);
+    expect(visibleDesks(prAdmin)).toEqual(["hub", "finance", "pr"]);
     expect(canActOnPosterReview(prAdmin, [])).toBe(true);
 
     const optional = user({ id: "opt1", memberships: [member("hall", "member")] });
@@ -145,8 +149,28 @@ describe("access rules", () => {
 
   it("only venue-owning orgs put someone on the hub", () => {
     const multi = user({ memberships: [member("food", "admin"), member("finance", "member")] });
-    expect(visibleDesks(multi)).toEqual(["work", "hub", "finance", "users"]);
+    expect(visibleDesks(multi)).toEqual(["work", "hub", "finance"]);
     expect(readableVenueOrgs(multi)).toEqual(["food"]);
+  });
+
+  it("registrations desk follows registration org membership", () => {
+    const regMember = user({ memberships: [member("registration", "member")] });
+    expect(needsUsers(regMember)).toBe(true);
+    expect(canRegistrationDetail(regMember)).toBe(false);
+    expect(canRegistrationSync(regMember)).toBe(false);
+    expect(visibleDesks(regMember)).toEqual(["work", "users"]);
+
+    const regAdmin = user({ memberships: [member("registration", "admin")] });
+    expect(needsUsers(regAdmin)).toBe(true);
+    expect(canRegistrationDetail(regAdmin)).toBe(true);
+    expect(canRegistrationSync(regAdmin)).toBe(true);
+    expect(visibleDesks(regAdmin)).toEqual(["users"]);
+    expect(staffWritableOrgSlugs(regAdmin)).toEqual(["registration"]);
+
+    const regPlusHall = user({
+      memberships: [member("registration", "member"), member("hall", "member")],
+    });
+    expect(visibleDesks(regPlusHall)).toEqual(["work", "finance", "users"]);
   });
 
   it("guests see no desks", () => {
@@ -166,7 +190,7 @@ describe("access rules", () => {
 
     const financeAdmin = user({ memberships: [member("finance", "admin")] });
     expect(canStaffWriteAnywhere(financeAdmin)).toBe(true);
-    expect(needsUsers(financeAdmin)).toBe(true);
+    expect(needsUsers(financeAdmin)).toBe(false);
     expect(staffWritableOrgSlugs(financeAdmin)).toEqual(["finance"]);
   });
 

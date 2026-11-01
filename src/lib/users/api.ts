@@ -42,7 +42,8 @@ export async function getRevenue(signal?: AbortSignal) {
   });
 }
 
-const MOCK: Registration[] = [
+/** Admin/detail shape — stay + transaction ids present after sync. */
+const MOCK_DETAIL: Registration[] = [
   {
     email: "ada@example.com",
     name: "Ada Lovelace",
@@ -73,7 +74,8 @@ const MOCK: Registration[] = [
 const mock = {
   async list(params?: { q?: string; status?: "pending" | "done" }) {
     const needle = params?.q?.trim().toLowerCase() ?? "";
-    return MOCK.filter((r) => {
+    // Mock defaults to detail shape (admin). Member UI ignores stay/txn fields.
+    return MOCK_DETAIL.filter((r) => {
       if (params?.status && r.status !== params.status) return false;
       if (!needle) return true;
       return (
@@ -81,12 +83,12 @@ const mock = {
         r.email.toLowerCase().includes(needle) ||
         r.category.toLowerCase().includes(needle) ||
         r.status.includes(needle) ||
-        r.registration_transaction_ids.some((id) => id.toLowerCase().includes(needle))
+        (r.registration_transaction_ids ?? []).some((id) => id.toLowerCase().includes(needle))
       );
     });
   },
   async sync(): Promise<SyncReport> {
-    const registrations = [...MOCK];
+    const registrations = [...MOCK_DETAIL];
     return {
       pending: registrations.filter((r) => r.status === "pending").length,
       done: registrations.filter((r) => r.status === "done").length,

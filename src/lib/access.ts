@@ -14,6 +14,7 @@ export const ORG_SLUGS = [
   "finance",
   "food",
   "sponsor",
+  "registration",
 ] as const;
 export type OrgSlug = (typeof ORG_SLUGS)[number];
 
@@ -27,6 +28,7 @@ export const ORG_IDS: Record<OrgSlug, string> = {
   finance: "0198c2d1-0000-7000-8000-000000000006",
   food: "0198c2d1-0000-7000-8000-000000000007",
   sponsor: "0198c2d1-0000-7000-8000-000000000008",
+  registration: "0198c2d1-0000-7000-8000-000000000009",
 };
 
 const SLUG_BY_ORG_ID = new Map(Object.entries(ORG_IDS).map(([slug, id]) => [id, slug as OrgSlug]));
@@ -84,6 +86,9 @@ const ADMIN_PERMS = new Set([
   "poster.read",
   "poster.write",
   "poster.review",
+  "registration.read",
+  "registration.detail",
+  "registration.sync",
 ]);
 
 const MEMBER_PERMS = new Set([
@@ -109,6 +114,7 @@ const MEMBER_PERMS = new Set([
   "bill.write",
   "poster.read",
   "poster.write",
+  "registration.read",
 ]);
 
 const GENERAL_ADMIN_PERMS = new Set([...ADMIN_PERMS, "venue.write"]);
@@ -171,13 +177,22 @@ export const needsFinance = (user: User) =>
   isSuper(user) ||
   isGeneral(user) ||
   hasVertical(user, "finance") ||
-  // Venue desks open Finance filtered from Hub to propose / track spend.
-  user.memberships.length > 0;
+  // Venue / ops desks open Finance to propose spend. Registrations-only
+  // membership does not — pool and spend APIs require the finance org.
+  user.memberships.some((m) => m.org_slug.toLowerCase() !== "registration");
 
 export const needsStay = (user: User) => hasVertical(user, "accommodation");
 
-/** Conference registrations: org admins plus platform / general admin — not desk members. */
-export const needsUsers = (user: User) => canStaffWriteAnywhere(user);
+/** Conference registrations desk — Registrations org (`registration.read`). */
+export const needsUsers = (user: User) => can(user, "registration.read", ORG_IDS.registration);
+
+/** Stay, txn ids, and revenue on the registrations desk. */
+export const canRegistrationDetail = (user: User) =>
+  can(user, "registration.detail", ORG_IDS.registration);
+
+/** Refresh the Convene registrations snapshot from ACM. */
+export const canRegistrationSync = (user: User) =>
+  can(user, "registration.sync", ORG_IDS.registration);
 
 export const needsPr = (user: User) =>
   isSuper(user) ||

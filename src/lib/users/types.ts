@@ -13,16 +13,14 @@ export const registrationStaySchema = z.object({
   check_out_at: z.string(),
 });
 
+/** Member list omits stay and transaction ids; detail always sends txn ids (possibly empty). */
 export const registrationSchema = z.object({
   email: z.string(),
   name: z.string(),
   phone: z.string().nullish(),
   category: z.string().catch(""),
   status: z.enum(REGISTRATION_STATUSES).catch("pending"),
-  registration_transaction_ids: z
-    .array(z.string())
-    .nullish()
-    .transform((v) => v ?? []),
+  registration_transaction_ids: z.array(z.string()).nullish(),
   stay: registrationStaySchema.nullish(),
 });
 

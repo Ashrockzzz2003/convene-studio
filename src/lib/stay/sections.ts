@@ -1,6 +1,12 @@
 import type { Tone } from "@/components/desk/kit";
 import { formatDateTime } from "@/lib/format";
 import {
+  categoryLabel,
+  conferenceRoleLabel,
+  staffCategory,
+} from "@/lib/staff/sections";
+import type { StaffUser } from "@/lib/staff/types";
+import {
   activeAllotments,
   availableBeds,
   type AllotmentSource,
@@ -102,6 +108,31 @@ export function sortRoomAllotments(allotments: BedAllotment[], now = Date.now())
 
 export function allotmentSourceLabel(source: AllotmentSource) {
   return source === "PARTNER" ? "Partner" : "Staff";
+}
+
+/** Match a stay guest to the people directory by user id, then email. */
+export function findStaffForAllotment(
+  staff: readonly StaffUser[],
+  allotment: Pick<BedAllotment, "user_id" | "guest_email">,
+) {
+  const userId = allotment.user_id?.trim();
+  if (userId) {
+    const byId = staff.find((person) => person.id === userId);
+    if (byId) return byId;
+  }
+  const email = allotment.guest_email.trim().toLowerCase();
+  if (!email) return undefined;
+  return staff.find((person) => person.email.trim().toLowerCase() === email);
+}
+
+/** Guest type / conference role from the directory, same shape as Transport. */
+export function allotmentGuestCategoryLabel(person: StaffUser) {
+  return [
+    categoryLabel(staffCategory(person)),
+    person.conference_role ? conferenceRoleLabel(person.conference_role) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Compact category line for room lists and headers. */

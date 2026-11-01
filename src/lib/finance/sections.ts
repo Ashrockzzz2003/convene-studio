@@ -45,6 +45,7 @@ export function statusLabel(status: WorkflowStatus): string {
 const DESK_NAMES: Partial<Record<string, string>> = {
   pr: "Design",
   design: "Design",
+  registration: "Registrations",
 };
 
 /** "hall" → "Hall", "pr"/"design" → "Design" (same desk). */
@@ -58,10 +59,10 @@ export function verticalLabel(orgId: string): string {
   return slug ? deskName(slug) : "Vertical";
 }
 
-/** Verticals a procurement can be charged against (everything except finance). */
+/** Verticals a procurement can be charged against (everything except finance / registration). */
 export const SPEND_VERTICALS = (Object.keys(ORG_IDS) as OrgSlug[]).filter(
-  (slug) => slug !== "finance" && slug !== "design",
-); // design ≡ pr
+  (slug) => slug !== "finance" && slug !== "design" && slug !== "registration",
+); // design ≡ pr; registration is the conference roster desk
 
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -97,7 +98,7 @@ export function financeFailureMessage(error: unknown, fallback: string): string 
   if (!(error instanceof ApiError)) return fallback;
   if (error.serverMessage) return error.serverMessage;
   if (error.failure === "unavailable") {
-    return "Registration income couldn't be read. Try again in a moment.";
+    return "Registrations have not been synced. Sync from the Registrations desk first.";
   }
   return fallback;
 }

@@ -86,7 +86,7 @@ describe("finance sections", () => {
         new ApiError({ failure: "unavailable", status: 503 }),
         "Couldn't approve",
       ),
-    ).toMatch(/income/);
+    ).toMatch(/synced/i);
     expect(
       financeFailureMessage(
         new ApiError({

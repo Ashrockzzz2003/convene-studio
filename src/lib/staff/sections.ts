@@ -16,6 +16,7 @@ export const PLATFORM_ORG_LABEL = "Convene platform";
 export function deskName(slug: string): string {
   const key = slug.toLowerCase();
   if (key === "pr" || key === "design") return "Design";
+  if (key === "registration") return "Registrations";
   return key.charAt(0).toUpperCase() + key.slice(1);
 }
 

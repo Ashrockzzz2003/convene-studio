@@ -17,11 +17,14 @@ import {
 import { Link } from "@tanstack/react-router";
 import { CircleHelp, ChevronDown, Mail, MoreHorizontal, Pencil, Phone, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useStaffList } from "@/lib/staff/queries";
 import {
+  allotmentGuestCategoryLabel,
   allotmentStatusLabel,
   clearRoomFilterChip,
   emptyRoomListFilters,
   fillRatio,
+  findStaffForAllotment,
   poolDisplayName,
   poolStatusLabel,
   poolTone,
@@ -559,6 +562,7 @@ function nextStayWindowLabel(guests: BedAllotment[]) {
 
 function GuestContactButton({ guests }: { guests: BedAllotment[] }) {
   const [open, setOpen] = useState(false);
+  const staffQuery = useStaffList(undefined, open);
   if (guests.length === 0) return null;
   const linkClass = cn(
     buttonVariants({ variant: "outline", size: "sm" }),
@@ -588,6 +592,8 @@ function GuestContactButton({ guests }: { guests: BedAllotment[] }) {
           <ul className="flex flex-col gap-3">
             {guests.map((guest) => {
               const phone = guest.guest_phone?.trim() || null;
+              const person = findStaffForAllotment(staffQuery.data ?? [], guest);
+              const category = person ? allotmentGuestCategoryLabel(person) : null;
               return (
                 <li
                   key={guest.id}
@@ -596,7 +602,9 @@ function GuestContactButton({ guests }: { guests: BedAllotment[] }) {
                   <div className="min-w-0">
                     <p className="truncate font-medium">{guest.guest_name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {allotmentStatusLabel(guest.status)}
+                      {[category, allotmentStatusLabel(guest.status)]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
                   </div>
                   <div className="flex min-w-0 flex-wrap gap-2">
@@ -649,6 +657,7 @@ export function StayRoomRow({
   onDelete: () => void;
   onMove?: () => void;
 }) {
+  const staffQuery = useStaffList();
   const tone = roomAvailabilityTone(room);
   const open = availableBeds(room);
   const guests = activeAllotments(room);
@@ -657,6 +666,13 @@ export function StayRoomRow({
   const showAssign = canAllot && open > 0;
   const guestLabel = guestNamesLabel(guests);
   const nextWindow = nextStayWindowLabel(guests);
+  const singleGuestCategory =
+    guests.length === 1
+      ? (() => {
+          const person = findStaffForAllotment(staffQuery.data ?? [], guests[0]!);
+          return person ? allotmentGuestCategoryLabel(person) : null;
+        })()
+      : null;
   const showMenu = canWrite || (canMove && !!onMove);
   const showActions = canWrite || showAssign || guests.length > 0 || showMenu;
 
@@ -672,6 +688,9 @@ export function StayRoomRow({
         {guestLabel ? (
           <div className="min-w-0 space-y-0.5">
             <p className="truncate text-sm text-foreground/90">{guestLabel}</p>
+            {singleGuestCategory ? (
+              <p className="truncate text-xs text-muted-foreground">{singleGuestCategory}</p>
+            ) : null}
             {nextWindow ? (
               <p className="truncate text-xs tabular-nums text-muted-foreground">
                 {guests.length > 1 ? `Next · ${nextWindow}` : nextWindow}

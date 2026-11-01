@@ -12,7 +12,7 @@ Name a spend as `[title](/finance/procurements/PROCUREMENT_ID)` and a bill as `[
 Money:
 
 - Summary fields `income_rupees`, `available_rupees`, `pending_dispatch_rupees`, and `dispatched_rupees` are whole rupees.
-- `income_rupees` comes from `get_revenue` `earned.amount_with_gst`.
+- `income_rupees` comes from the Convene revenue snapshot (`earned.amount_with_gst`), the same cache `get_revenue` reads — not a live ACM call. HTTP 503 means registrations have not been synced yet.
 - `available_rupees` is income minus what has already been dispatched. Pending dispatch is still available.
 - Spend fields `amount_cents`, `dispatched_cents`, `pending_dispatch_cents`, and `receipt_total_cents` are paise. 100 paise is one rupee.
 

@@ -39,10 +39,13 @@ import {
   useStayRoom,
   useUnassignGuest,
 } from "@/lib/stay/queries";
+import { useStaffList } from "@/lib/staff/queries";
 import {
+  allotmentGuestCategoryLabel,
   allotmentSourceLabel,
   allotmentStatusLabel,
   allotmentStatusTone,
+  findStaffForAllotment,
   roomCategoryLabel,
   roomOccupancyLabel,
   roomTypeLabel,
@@ -475,6 +478,9 @@ function GuestRow({
   pending: boolean;
   onUnassign: () => void;
 }) {
+  const staffQuery = useStaffList();
+  const person = findStaffForAllotment(staffQuery.data ?? [], guest);
+  const category = person ? allotmentGuestCategoryLabel(person) : null;
   const window = stayWindowLabel(guest.check_in_at, guest.check_out_at);
   const active = isActiveAllotment(guest);
   const status = active ? guest.status : "EXPIRED";
@@ -493,6 +499,11 @@ function GuestRow({
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <p className="truncate font-medium">{guest.guest_name}</p>
+          {category ? (
+            <span className="text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+              {category}
+            </span>
+          ) : null}
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <ToneDot tone={statusTone} />
             {allotmentStatusLabel(status)}
