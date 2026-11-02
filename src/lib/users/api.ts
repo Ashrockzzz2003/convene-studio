@@ -42,7 +42,7 @@ export async function getRevenue(signal?: AbortSignal) {
   });
 }
 
-/** Admin/detail shape — stay + transaction ids present after sync. */
+/** Admin/detail shape — papers, stay, and transaction ids present after sync. */
 const MOCK_DETAIL: Registration[] = [
   {
     email: "ada@example.com",
@@ -50,6 +50,7 @@ const MOCK_DETAIL: Registration[] = [
     phone: "+910000000000",
     category: "Paper Authors (ACM)",
     status: "done",
+    papers: [{ paper_id: "31", title: "W1" }],
     registration_transaction_ids: ["COMPUTE26-REG-DEMO"],
     stay: {
       allotment_id: "mock-allot-1",
@@ -66,6 +67,7 @@ const MOCK_DETAIL: Registration[] = [
     phone: null,
     category: "Working Group",
     status: "pending",
+    papers: [],
     registration_transaction_ids: [],
     stay: null,
   },
@@ -74,7 +76,7 @@ const MOCK_DETAIL: Registration[] = [
 const mock = {
   async list(params?: { q?: string; status?: "pending" | "done" }) {
     const needle = params?.q?.trim().toLowerCase() ?? "";
-    // Mock defaults to detail shape (admin). Member UI ignores stay/txn fields.
+    // Mock defaults to detail shape (admin). Member UI ignores stay/txn/papers fields.
     return MOCK_DETAIL.filter((r) => {
       if (params?.status && r.status !== params.status) return false;
       if (!needle) return true;
@@ -83,7 +85,12 @@ const mock = {
         r.email.toLowerCase().includes(needle) ||
         r.category.toLowerCase().includes(needle) ||
         r.status.includes(needle) ||
-        (r.registration_transaction_ids ?? []).some((id) => id.toLowerCase().includes(needle))
+        (r.registration_transaction_ids ?? []).some((id) => id.toLowerCase().includes(needle)) ||
+        (r.papers ?? []).some(
+          (paper) =>
+            paper.paper_id.toLowerCase().includes(needle) ||
+            paper.title.toLowerCase().includes(needle),
+        )
       );
     });
   },

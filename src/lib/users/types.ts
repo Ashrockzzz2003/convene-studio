@@ -13,13 +13,19 @@ export const registrationStaySchema = z.object({
   check_out_at: z.string(),
 });
 
-/** Member list omits stay and transaction ids; detail always sends txn ids (possibly empty). */
+export const registrationPaperSchema = z.object({
+  paper_id: z.string(),
+  title: z.string().catch(""),
+});
+
+/** Member list omits papers, stay, and transaction ids; detail sends them (possibly empty). */
 export const registrationSchema = z.object({
   email: z.string(),
   name: z.string(),
   phone: z.string().nullish(),
   category: z.string().catch(""),
   status: z.enum(REGISTRATION_STATUSES).catch("pending"),
+  papers: z.array(registrationPaperSchema).nullish(),
   registration_transaction_ids: z.array(z.string()).nullish(),
   stay: registrationStaySchema.nullish(),
 });
@@ -74,6 +80,7 @@ export const syncReportSchema = z.object({
 });
 
 export type RegistrationStay = z.infer<typeof registrationStaySchema>;
+export type RegistrationPaper = z.infer<typeof registrationPaperSchema>;
 export type Registration = z.infer<typeof registrationSchema>;
 export type RevenueMoney = z.infer<typeof moneySchema>;
 export type Revenue = z.infer<typeof revenueSchema>;

@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  FileText,
   LayoutGrid,
   Mail,
   Phone,
@@ -48,6 +49,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   canRegistrationDetail,
   canRegistrationSync,
@@ -58,9 +61,20 @@ import { ApiError } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { stayPoolsQuery } from "@/lib/stay/queries";
 import { allotmentStatusLabel, flattenPoolRooms, stayWindowLabel } from "@/lib/stay/sections";
-import { downloadEarningsCsv, formatRupees, paidForEmail, receiptsForEmail } from "@/lib/users/money";
+import {
+  downloadEarningsCsv,
+  formatRupees,
+  paidForEmail,
+  receiptsForEmail,
+  taken,
+} from "@/lib/users/money";
 import { useSyncRegistrations, useUsersRegistrations, useUsersRevenue } from "@/lib/users/queries";
-import type { Registration, RegistrationStatus, RevenueReceipt } from "@/lib/users/types";
+import type {
+  Registration,
+  RegistrationPaper,
+  RegistrationStatus,
+  RevenueReceipt,
+} from "@/lib/users/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
 
@@ -79,6 +93,7 @@ const searchSchema = z.object({
   view: z.enum(["grid", "table"]).optional().catch(undefined),
   purpose: z.string().optional().catch(undefined),
   category: z.string().optional().catch(undefined),
+  paper: z.string().optional().catch(undefined),
   sort: z.enum(SORTS).optional().catch(undefined),
   dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
@@ -147,6 +162,13 @@ function RegistrationsList() {
       ) {
         continue;
       }
+      if (
+        showDetail &&
+        search.paper &&
+        !(person.papers ?? []).some((paper) => paper.paper_id === search.paper)
+      ) {
+        continue;
+      }
       const key = person.category || "Unknown";
       byCategory.set(key, (byCategory.get(key) ?? 0) + 1);
       if (!search.category || key === search.category) listed.push(person);
@@ -162,6 +184,7 @@ function RegistrationsList() {
     search.stay,
     search.purpose,
     search.category,
+    search.paper,
   ]);
   const { counts: categoryCounts, visible } = roster;
   const categoryOptions = useMemo(() => {
@@ -178,6 +201,36 @@ function RegistrationsList() {
         a.localeCompare(b),
     );
   }, [categoryCounts, earningsQuery.data?.registration_by_category, search.category, showDetail]);
+  const paperOptions = useMemo(() => {
+    if (!showDetail) return [] as RegistrationPaper[];
+    const byId = new Map<string, RegistrationPaper>();
+    for (const person of people) {
+      for (const paper of person.papers ?? []) {
+        const id = paper.paper_id.trim();
+        if (!id || byId.has(id)) continue;
+        byId.set(id, { paper_id: id, title: paper.title.trim() });
+      }
+    }
+    if (search.paper && !byId.has(search.paper)) {
+      byId.set(search.paper, { paper_id: search.paper, title: "" });
+    }
+    return [...byId.values()].toSorted(
+      (a, b) =>
+        a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) ||
+        a.paper_id.localeCompare(b.paper_id, undefined, { numeric: true }),
+    );
+  }, [people, search.paper, showDetail]);
+  const selectedPaper = showDetail
+    ? paperOptions.find((paper) => paper.paper_id === search.paper)
+    : undefined;
+  const hasListFilters = Boolean(
+    search.q ||
+      search.status ||
+      (showDetail && search.stay) ||
+      (showDetail && search.purpose) ||
+      (showDetail && search.paper) ||
+      search.category,
+  );
   const view = search.view === "table" ? "table" : "grid";
   const sort = search.sort ?? "name";
   const dir = search.dir ?? "asc";
@@ -274,7 +327,7 @@ function RegistrationsList() {
               }}
               placeholder={
                 showDetail
-                  ? "Search by name, email, or transaction id…"
+                  ? "Search by name, email, transaction id, or paper…"
                   : "Search by name, email, or category…"
               }
               className="min-w-0 lg:flex-1"
@@ -337,6 +390,27 @@ function RegistrationsList() {
                   })
                 }
               />
+              {showDetail ? (
+                <FilterMenu
+                  label="Paper"
+                  value={selectedPaper ? paperMenuLabel(selectedPaper) : "All"}
+                  current={search.paper ?? ""}
+                  wide
+                  options={[
+                    { id: "", label: "All" },
+                    ...paperOptions.map((paper) => ({
+                      id: paper.paper_id,
+                      label: paperMenuLabel(paper),
+                    })),
+                  ]}
+                  onChange={(value) =>
+                    navigate({
+                      search: (s) => ({ ...s, paper: value || undefined }),
+                      replace: true,
+                    })
+                  }
+                />
+              ) : null}
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -363,6 +437,12 @@ function RegistrationsList() {
                 <FilterChip
                   label={search.category}
                   onClear={() => navigate({ search: (s) => ({ ...s, category: undefined }), replace: true })}
+                />
+              ) : null}
+              {showDetail && selectedPaper ? (
+                <FilterChip
+                  label={paperChipLabel(selectedPaper)}
+                  onClear={() => navigate({ search: (s) => ({ ...s, paper: undefined }), replace: true })}
                 />
               ) : null}
             </div>
@@ -473,31 +553,11 @@ function RegistrationsList() {
           <Empty className="rounded-3xl border bg-card/80 backdrop-blur">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                {search.q ||
-                search.status ||
-                (showDetail && search.stay) ||
-                (showDetail && search.purpose) ||
-                search.category ? (
-                  <SearchX />
-                ) : (
-                  <BadgeCheck />
-                )}
+                {hasListFilters ? <SearchX /> : <BadgeCheck />}
               </EmptyMedia>
-              <EmptyTitle>
-                {search.q ||
-                search.status ||
-                (showDetail && search.stay) ||
-                (showDetail && search.purpose) ||
-                search.category
-                  ? "No matches"
-                  : "No registrations"}
-              </EmptyTitle>
+              <EmptyTitle>{hasListFilters ? "No matches" : "No registrations"}</EmptyTitle>
               <EmptyDescription>
-                {search.q ||
-                search.status ||
-                (showDetail && search.stay) ||
-                (showDetail && search.purpose) ||
-                search.category
+                {hasListFilters
                   ? "Try another search or clear the filters."
                   : canSync
                     ? "Run Sync to refresh the conference snapshot from ACM."
@@ -511,6 +571,9 @@ function RegistrationsList() {
                 roomsById={roomsById}
                 showDetail={showDetail}
                 showStayLink={showStayLinks}
+                receipts={receipts}
+                withGst={withGst}
+                purpose={search.purpose}
                 paidFor={(email) =>
                   showDetail ? paidForEmail(receipts, email, withGst, search.purpose) : null
                 }
@@ -538,6 +601,9 @@ function RegistrationsList() {
                     room={showDetail && person.stay ? roomsById.get(person.stay.room_id) : undefined}
                     showDetail={showDetail}
                     showStayLink={showStayLinks}
+                    receipts={receipts}
+                    withGst={withGst}
+                    purpose={search.purpose}
                     paid={
                       showDetail
                         ? paidForEmail(receipts, person.email, withGst, search.purpose)
@@ -596,7 +662,7 @@ function StatusBadge({ status }: { status: RegistrationStatus }) {
   );
 }
 
-function TableStayAction({
+function StayButton({
   person,
   room,
   showStayLink,
@@ -605,64 +671,62 @@ function TableStayAction({
   room?: RoomRef;
   showStayLink: boolean;
 }) {
-  if (!person.stay) {
-    return <span className="text-muted-foreground">—</span>;
+  const stay = person.stay;
+  if (!stay) {
+    return <span className="text-muted-foreground">No stay booked</span>;
   }
-  if (showStayLink && room) {
-    return (
-      <Button
-        size="sm"
-        variant="outline"
-        className="rounded-full"
-        render={
-          <Link
-            to="/stay/pools/$poolId/rooms/$roomId"
-            params={{ poolId: room.poolId, roomId: person.stay.room_id }}
-          />
-        }
-      >
-        View stay
-      </Button>
-    );
-  }
-  return (
-    <span className="text-muted-foreground">{allotmentStatusLabel(person.stay.status)}</span>
+  const windowLabel = stayWindowLabel(stay.check_in_at, stay.check_out_at);
+  const isLink = Boolean(showStayLink && room);
+  const hostelName = room?.poolName.trim() || "";
+  const roomNumber = room?.number.trim() || "";
+  const triggerLabel =
+    hostelName && roomNumber
+      ? `${hostelName} · ${roomNumber}`
+      : hostelName || roomNumber || allotmentStatusLabel(stay.status);
+  const triggerClass = cn(
+    "inline-flex h-8 max-w-full min-w-0 items-center rounded-full border px-2.5 text-xs font-medium shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+    isLink
+      ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/15 dark:text-indigo-300"
+      : "bg-card/80 text-muted-foreground hover:bg-muted hover:text-foreground",
   );
-}
-
-function StayCell({
-  person,
-  room,
-  showStayLink,
-  className,
-}: {
-  person: Registration;
-  room?: RoomRef;
-  showStayLink: boolean;
-  className?: string;
-}) {
-  if (!person.stay) {
-    return <span className={cn("text-muted-foreground", className)}>No stay</span>;
-  }
-  const windowLabel = stayWindowLabel(person.stay.check_in_at, person.stay.check_out_at);
-  if (showStayLink && room) {
-    return (
-      <Link
-        to="/stay/pools/$poolId/rooms/$roomId"
-        params={{ poolId: room.poolId, roomId: person.stay.room_id }}
-        className={cn("text-indigo-700 underline-offset-2 hover:underline dark:text-indigo-300", className)}
-      >
-        {room.poolName} · {room.number}
-        {windowLabel ? ` · ${windowLabel}` : ""}
-        {` · ${allotmentStatusLabel(person.stay.status)}`}
-      </Link>
-    );
-  }
+  const detail = (
+    <div className="flex flex-col gap-0.5 text-left">
+      <p className="font-medium">{allotmentStatusLabel(stay.status)}</p>
+      {windowLabel ? <p>{windowLabel}</p> : null}
+      {room ? (
+        <p>
+          {room.poolName} · {room.number}
+        </p>
+      ) : null}
+      {isLink ? <p className="opacity-80">Click to open room</p> : null}
+    </div>
+  );
+  const label = <span className="min-w-0 truncate">{triggerLabel}</span>;
   return (
-    <span className={cn("text-muted-foreground", className)}>
-      Stay {allotmentStatusLabel(person.stay.status)}
-      {windowLabel ? ` · ${windowLabel}` : ""}
-    </span>
+    <Tooltip>
+      {isLink ? (
+        <TooltipTrigger
+          delay={0}
+          render={
+            <Link
+              to="/stay/pools/$poolId/rooms/$roomId"
+              params={{ poolId: room!.poolId, roomId: stay.room_id }}
+              className={triggerClass}
+              title={triggerLabel}
+            />
+          }
+        >
+          {label}
+        </TooltipTrigger>
+      ) : (
+        <TooltipTrigger type="button" delay={0} className={triggerClass} title={triggerLabel}>
+          {label}
+        </TooltipTrigger>
+      )}
+      <TooltipContent side="top" align="start" className="max-w-xs whitespace-normal text-pretty">
+        {detail}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -741,6 +805,9 @@ function RegistrationsTable({
   roomsById,
   showDetail,
   showStayLink,
+  receipts,
+  withGst,
+  purpose,
   paidFor,
   sort,
   dir,
@@ -750,6 +817,9 @@ function RegistrationsTable({
   roomsById: Map<string, RoomRef>;
   showDetail: boolean;
   showStayLink: boolean;
+  receipts: RevenueReceipt[];
+  withGst: boolean;
+  purpose?: string;
   paidFor: (email: string) => number | null;
   sort: SortKey;
   dir: "asc" | "desc";
@@ -762,10 +832,9 @@ function RegistrationsTable({
           <TableRow>
             <SortHead label="Person" column="name" sort={sort} dir={dir} onSort={onSort} />
             <SortHead label="Status" column="status" sort={sort} dir={dir} onSort={onSort} />
-            <SortHead label="Category" column="category" sort={sort} dir={dir} onSort={onSort} />
+            <SortHead label="Role" column="category" sort={sort} dir={dir} onSort={onSort} />
             {showDetail ? (
               <>
-                <TableHead>Transaction</TableHead>
                 <SortHead label="Paid" column="paid" sort={sort} dir={dir} onSort={onSort} />
                 <SortHead label="Stay" column="stay" sort={sort} dir={dir} onSort={onSort} />
               </>
@@ -773,7 +842,9 @@ function RegistrationsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {people.map((person) => (
+          {people.map((person) => {
+            const paid = paidFor(person.email);
+            return (
             <TableRow key={person.email}>
               <TableCell className="whitespace-normal">
                 <div className="flex min-w-0 flex-col gap-0.5">
@@ -797,21 +868,24 @@ function RegistrationsTable({
               <TableCell>
                 <StatusBadge status={person.status} />
               </TableCell>
-              <TableCell className="max-w-[12rem] truncate text-muted-foreground">
-                {person.category || "—"}
+              <TableCell className="max-w-[16rem] whitespace-normal">
+                <RoleWithPapersButton
+                  category={person.category}
+                  papers={showDetail ? person.papers : undefined}
+                />
               </TableCell>
               {showDetail ? (
                 <>
-                  <TableCell className="max-w-[14rem] truncate tabular-nums text-muted-foreground">
-                    {(person.registration_transaction_ids?.length ?? 0) > 0
-                      ? person.registration_transaction_ids!.join(" · ")
-                      : "—"}
-                  </TableCell>
-                  <TableCell className="font-medium tabular-nums">
-                    {paidFor(person.email) == null ? "—" : formatRupees(paidFor(person.email)!)}
+                  <TableCell>
+                    <PaidAmountButton
+                      paid={paid}
+                      ids={person.registration_transaction_ids}
+                      receipts={receiptsForEmail(receipts, person.email, purpose)}
+                      withGst={withGst}
+                    />
                   </TableCell>
                   <TableCell>
-                    <TableStayAction
+                    <StayButton
                       person={person}
                       room={person.stay ? roomsById.get(person.stay.room_id) : undefined}
                       showStayLink={showStayLink}
@@ -820,7 +894,8 @@ function RegistrationsTable({
                 </>
               ) : null}
             </TableRow>
-          ))}
+            );
+          })}
         </TableBody>
       </Table>
     </div>
@@ -832,21 +907,25 @@ function RegistrationCard({
   room,
   showDetail,
   showStayLink,
+  receipts,
+  withGst,
+  purpose,
   paid,
 }: {
   person: Registration;
   room?: RoomRef;
   showDetail: boolean;
   showStayLink: boolean;
+  receipts: RevenueReceipt[];
+  withGst: boolean;
+  purpose?: string;
   paid: number | null;
 }) {
-  const amount = paid == null ? "₹—" : formatRupees(paid);
   return (
     <article className="flex flex-col rounded-2xl border bg-card/80 shadow-sm backdrop-blur">
       <div className="flex items-start justify-between gap-2 px-3 pt-2.5">
         <div className="min-w-0">
           <h2 className="truncate font-medium leading-tight">{displayName(person.name)}</h2>
-          <p className="truncate text-xs text-muted-foreground">{person.category || "—"}</p>
         </div>
         <StatusBadge status={person.status} />
       </div>
@@ -860,20 +939,177 @@ function RegistrationCard({
             <Phone className="size-3 shrink-0" />
             <span className="truncate">{person.phone}</span>
           </a>
-        ) : (
-          <span className="invisible">—</span>
-        )}
+        ) : null}
+        <RoleWithPapersButton
+          category={person.category}
+          papers={showDetail ? person.papers : undefined}
+          withIcon
+        />
       </div>
       {showDetail ? (
         <div className="mt-auto flex items-center justify-between gap-2 border-t px-3 py-2 text-xs">
-          <StayCell person={person} room={room} showStayLink={showStayLink} className="min-w-0 truncate" />
-          <p className={cn("shrink-0 font-medium tabular-nums", paid == null && "text-muted-foreground")}>
-            {amount}
-          </p>
+          <div className="min-w-0 flex-1">
+            <StayButton person={person} room={room} showStayLink={showStayLink} />
+          </div>
+          <PaidAmountButton
+            paid={paid}
+            ids={person.registration_transaction_ids}
+            receipts={receiptsForEmail(receipts, person.email, purpose)}
+            withGst={withGst}
+          />
         </div>
       ) : null}
     </article>
   );
+}
+
+function RoleWithPapersButton({
+  category,
+  papers,
+  withIcon = false,
+}: {
+  category: string;
+  papers?: RegistrationPaper[] | null;
+  withIcon?: boolean;
+}) {
+  const label = category.trim();
+  const list = (papers ?? []).filter((paper) => paper.paper_id.trim() || paper.title.trim());
+  if (withIcon && !label && !list.length) return null;
+  const roleText = label || "—";
+  return (
+    <div
+      className={cn(
+        "inline-flex min-w-0 max-w-full items-center gap-1",
+        withIcon ? "text-xs text-muted-foreground" : "text-sm",
+      )}
+    >
+      {withIcon ? <Users className="size-3 shrink-0" /> : null}
+      <span className="min-w-0 truncate leading-snug">{roleText}</span>
+      {list.length ? (
+        <Popover>
+          <PopoverTrigger
+            type="button"
+            aria-label={`Show ${list.length} paper${list.length === 1 ? "" : "s"}`}
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <FileText className="size-3.5" />
+          </PopoverTrigger>
+          <PopoverContent align="start" className="min-w-56 max-w-sm space-y-2 p-3">
+            <p className="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">
+              Paper{list.length === 1 ? "" : "s"}
+            </p>
+            <ul className="flex list-none flex-col gap-1.5 p-0">
+              {list.map((paper) => {
+                const title = paper.title.trim();
+                const id = paper.paper_id.trim();
+                return (
+                  <li key={id || title} className="rounded-lg bg-muted/60 px-2.5 py-2">
+                    {title ? (
+                      <p className="text-pretty text-xs leading-snug break-words">{title}</p>
+                    ) : null}
+                    {id ? (
+                      <p
+                        className={cn(
+                          "font-mono text-[0.65rem] tabular-nums text-muted-foreground",
+                          title && "mt-0.5",
+                        )}
+                      >
+                        {id}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      ) : null}
+    </div>
+  );
+}
+
+function PaidAmountButton({
+  paid,
+  ids,
+  receipts,
+  withGst,
+}: {
+  paid: number | null;
+  ids: string[] | null | undefined;
+  receipts: RevenueReceipt[];
+  withGst: boolean;
+}) {
+  const list = (ids ?? []).map((id) => id.trim()).filter(Boolean);
+  const label = paid == null ? "—" : formatRupees(paid);
+  if (!list.length) {
+    return (
+      <span className={cn("font-medium tabular-nums", paid == null && "text-muted-foreground")}>
+        {label}
+      </span>
+    );
+  }
+  const amountByTxn = new Map<string, number>();
+  const purposeByTxn = new Map<string, string>();
+  for (const receipt of receipts) {
+    const key = receipt.transaction_id.trim();
+    if (!key) continue;
+    amountByTxn.set(key, (amountByTxn.get(key) ?? 0) + taken(receipt, withGst));
+    if (!purposeByTxn.has(key) && receipt.purpose) {
+      purposeByTxn.set(key, receipt.purpose);
+    }
+  }
+  return (
+    <Popover>
+      <PopoverTrigger
+        type="button"
+        className={cn(
+          "inline-flex shrink-0 items-center rounded-full border bg-card/80 px-2.5 h-8 text-sm font-medium tabular-nums shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+          paid == null && "text-muted-foreground",
+        )}
+      >
+        {label}
+      </PopoverTrigger>
+      <PopoverContent align="end" className="min-w-56 space-y-2 p-3">
+        <p className="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">
+          Transaction{list.length === 1 ? "" : "s"}
+        </p>
+        <ul className="flex list-none flex-col gap-1.5 p-0">
+          {list.map((id) => {
+            const amount = amountByTxn.get(id);
+            const purpose = purposeByTxn.get(id);
+            return (
+              <li key={id} className="rounded-lg bg-muted/60 px-2.5 py-2">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 font-mono text-xs break-all tabular-nums">{id}</p>
+                  {amount != null ? (
+                    <p className="shrink-0 text-xs font-medium tabular-nums">{formatRupees(amount)}</p>
+                  ) : null}
+                </div>
+                {purpose ? (
+                  <p className="mt-0.5 text-[0.65rem] text-muted-foreground">{paymentLabel(purpose)}</p>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function paperMenuLabel(paper: RegistrationPaper) {
+  const title = paper.title.trim();
+  const id = paper.paper_id.trim();
+  if (title && id) return `${title} · ${id}`;
+  return title || id;
+}
+
+function paperChipLabel(paper: RegistrationPaper) {
+  const title = paper.title.trim();
+  const id = paper.paper_id.trim();
+  if (!title) return id;
+  if (title.length <= 36) return title;
+  return `${title.slice(0, 35)}…`;
 }
 
 function displayName(name: string) {
@@ -914,24 +1150,33 @@ function FilterMenu({
   current,
   options,
   onChange,
+  wide = false,
 }: {
   label: string;
   value: string;
   current: string;
   options: { id: string; label: string }[];
   onChange: (value: string) => void;
+  wide?: boolean;
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card/80 px-2.5 text-sm shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
         <span className="text-muted-foreground">{label}</span>
-        <span className="max-w-36 truncate">{value}</span>
+        <span className={cn("truncate", wide ? "max-w-48" : "max-w-36")}>{value}</span>
         <ChevronDown className="size-3.5 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-72 min-w-44">
+      <DropdownMenuContent
+        align="start"
+        className={cn("max-h-72 min-w-44", wide && "w-[min(24rem,calc(100vw-2rem))]")}
+      >
         <DropdownMenuRadioGroup value={current} onValueChange={onChange}>
           {options.map((option) => (
-            <DropdownMenuRadioItem key={option.id || "all"} value={option.id}>
+            <DropdownMenuRadioItem
+              key={option.id || "all"}
+              value={option.id}
+              className={wide ? "items-start whitespace-normal" : undefined}
+            >
               {option.label}
             </DropdownMenuRadioItem>
           ))}
