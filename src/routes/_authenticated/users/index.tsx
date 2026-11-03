@@ -1039,15 +1039,9 @@ function PaidAmountButton({
   receipts: RevenueReceipt[];
   withGst: boolean;
 }) {
-  const list = (ids ?? []).map((id) => id.trim()).filter(Boolean);
   const label = paid == null ? "—" : formatRupees(paid);
-  if (!list.length) {
-    return (
-      <span className={cn("font-medium tabular-nums", paid == null && "text-muted-foreground")}>
-        {label}
-      </span>
-    );
-  }
+  // Rows come from the same receipts that compose `paid` (reg + stay, or purpose filter).
+  // Fall back to registration txn ids when revenue has nothing for this email yet.
   const amountByTxn = new Map<string, number>();
   const purposeByTxn = new Map<string, string>();
   for (const receipt of receipts) {
@@ -1057,6 +1051,16 @@ function PaidAmountButton({
     if (!purposeByTxn.has(key) && receipt.purpose) {
       purposeByTxn.set(key, receipt.purpose);
     }
+  }
+  const fromReceipts = [...amountByTxn.keys()];
+  const fromIds = (ids ?? []).map((id) => id.trim()).filter(Boolean);
+  const list = fromReceipts.length > 0 ? fromReceipts : fromIds;
+  if (!list.length) {
+    return (
+      <span className={cn("font-medium tabular-nums", paid == null && "text-muted-foreground")}>
+        {label}
+      </span>
+    );
   }
   return (
     <Popover>
