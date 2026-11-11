@@ -8,6 +8,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { formatRupees, taken } from "@/lib/users/money";
+import { inSelectedCategories } from "@/lib/users/sections";
 import type { Revenue, RevenueReceipt } from "@/lib/users/types";
 import { cn } from "cn";
 
@@ -38,8 +39,8 @@ export function EarningsPanel({
   onWithGst,
   purpose,
   onPurpose,
-  category,
-  onCategory,
+  categories,
+  onToggleCategory,
   counts,
 }: {
   revenue?: Revenue;
@@ -49,8 +50,8 @@ export function EarningsPanel({
   onWithGst: (withGst: boolean) => void;
   purpose?: string;
   onPurpose: (purpose: string | undefined) => void;
-  category?: string;
-  onCategory: (category: string | undefined) => void;
+  categories: string[];
+  onToggleCategory: (category: string) => void;
   counts: CategoryCounts;
 }) {
   if (loading) {
@@ -82,8 +83,8 @@ export function EarningsPanel({
       onWithGst={onWithGst}
       purpose={purpose}
       onPurpose={onPurpose}
-      category={category}
-      onCategory={onCategory}
+      categories={categories}
+      onToggleCategory={onToggleCategory}
       counts={counts}
     />
   );
@@ -96,16 +97,16 @@ export function RosterCountsPanel({
   counts,
   done,
   pending,
-  category,
-  onCategory,
+  categories,
+  onToggleCategory,
 }: {
   loading: boolean;
   error: unknown;
   counts: CategoryCounts;
   done: number;
   pending: number;
-  category?: string;
-  onCategory: (category: string | undefined) => void;
+  categories: string[];
+  onToggleCategory: (category: string) => void;
 }) {
   if (loading) {
     return (
@@ -178,8 +179,8 @@ export function RosterCountsPanel({
         </div>
         <UserTypeList
           rows={categoryRows}
-          category={category}
-          onCategory={onCategory}
+          categories={categories}
+          onToggleCategory={onToggleCategory}
           unit="count"
         />
       </article>
@@ -193,8 +194,8 @@ function EarningsBody({
   onWithGst,
   purpose,
   onPurpose,
-  category,
-  onCategory,
+  categories,
+  onToggleCategory,
   counts,
 }: {
   revenue: Revenue;
@@ -202,33 +203,22 @@ function EarningsBody({
   onWithGst: (withGst: boolean) => void;
   purpose?: string;
   onPurpose: (purpose: string | undefined) => void;
-  category?: string;
-  onCategory: (category: string | undefined) => void;
+  categories: string[];
+  onToggleCategory: (category: string) => void;
   counts: CategoryCounts;
 }) {
-  const purposeAmounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const item of revenue.by_purpose) {
-      map.set(item.purpose, (map.get(item.purpose) ?? 0) + taken(item, withGst));
-    }
-    return map;
-  }, [revenue.by_purpose, withGst]);
-
   const userTypes = useMemo(() => {
     const map = new Map<string, number>();
     for (const receipt of revenue.receipts) {
       const key = receipt.category || "Unknown";
+      if (!inSelectedCategories(key, categories)) continue;
       map.set(key, (map.get(key) ?? 0) + taken(receipt, withGst));
-    }
-    for (const item of revenue.registration_by_category) {
-      const key = item.category || "Unknown";
-      if (!map.has(key)) map.set(key, taken(item, withGst));
     }
     for (const name of counts.byCategory.keys()) {
       if (!map.has(name)) map.set(name, 0);
     }
     return [...map.entries()].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [counts.byCategory, revenue.registration_by_category, revenue.receipts, withGst]);
+  }, [categories, counts.byCategory, revenue.receipts, withGst]);
 
   const paymentTypes = useMemo(() => {
     const extras = revenue.by_purpose
@@ -237,34 +227,39 @@ function EarningsBody({
     return [...PAYMENT_TYPES, ...extras];
   }, [revenue.by_purpose]);
 
-  const sumReceipts = (nextPurpose?: string, nextCategory?: string) =>
+  const sumReceipts = (nextPurpose?: string, nextCategories: string[] = []) =>
     revenue.receipts.reduce((total, receipt) => {
       if (nextPurpose && receipt.purpose !== nextPurpose) return total;
-      if (nextCategory && (receipt.category || "Unknown") !== nextCategory) return total;
+      if (!inSelectedCategories(receipt.category || "Unknown", nextCategories)) return total;
       return total + taken(receipt, withGst);
     }, 0);
 
   const paymentRows: Slice[] = paymentTypes.map((item, index) => ({
     key: item,
     label: purposeLabel(item),
-    value: category ? sumReceipts(item, category) : (purposeAmounts.get(item) ?? 0),
+    value: sumReceipts(item, categories),
     color: COLORS[index % COLORS.length]!,
   }));
 
   const userRows = userTypes.map(([name, amount], index) => ({
     key: name,
     label: name,
-    value: purpose ? sumReceipts(purpose, name) : amount,
+    value: purpose ? sumReceipts(purpose, [name]) : amount,
     count: counts.byCategory.get(name) ?? 0,
     color: COLORS[index % COLORS.length]!,
   }));
 
-  const filtered = Boolean(purpose || category);
   const earned = taken(revenue.earned, withGst);
-  const shown = filtered ? sumReceipts(purpose, category) : earned;
+  const shown = sumReceipts(purpose, categories);
+  const paymentCount = revenue.receipts.filter(
+    (receipt) =>
+      (!purpose || receipt.purpose === purpose) &&
+      inSelectedCategories(receipt.category || "Unknown", categories),
+  ).length;
+  const filtered = shown !== earned || paymentCount !== revenue.earned.payments;
   const trend = useMemo(
-    () => cumulativeByDay(revenue.receipts, withGst, purpose, category),
-    [revenue.receipts, withGst, purpose, category],
+    () => cumulativeByDay(revenue.receipts, withGst, purpose, categories),
+    [revenue.receipts, withGst, purpose, categories],
   );
 
   return (
@@ -287,7 +282,7 @@ function EarningsBody({
         <p className="mt-3 font-heading text-4xl tracking-tight tabular-nums">{formatRupees(shown)}</p>
         <p className="mt-1 text-sm tabular-nums text-muted-foreground">
           {filtered ? <>of {formatRupees(earned)} · </> : null}
-          {revenue.earned.payments} payment{revenue.earned.payments === 1 ? "" : "s"}
+          {paymentCount} payment{paymentCount === 1 ? "" : "s"}
         </p>
         <div className="mt-auto pt-3">
           <Sparkline values={trend} />
@@ -321,7 +316,7 @@ function EarningsBody({
         <div className="mt-4">
           <ShareBar slices={userRows.filter((row) => row.value > 0)} />
         </div>
-        <UserTypeList rows={userRows} category={category} onCategory={onCategory} />
+        <UserTypeList rows={userRows} categories={categories} onToggleCategory={onToggleCategory} />
       </article>
     </div>
   );
@@ -329,22 +324,24 @@ function EarningsBody({
 
 function UserTypeList({
   rows,
-  category,
-  onCategory,
+  categories,
+  onToggleCategory,
   unit = "money",
 }: {
   rows: (Slice & { count: number })[];
-  category?: string;
-  onCategory: (category: string | undefined) => void;
+  categories: string[];
+  onToggleCategory: (category: string) => void;
   unit?: "money" | "count";
 }) {
+  const picked = new Set(categories);
   let shown = rows.slice(0, FEATURED_TYPES);
   let more = rows.slice(FEATURED_TYPES);
-  const selected = category ? rows.find((row) => row.key === category) : undefined;
-  if (selected && !shown.some((row) => row.key === selected.key) && shown.length > 0) {
-    const displaced = shown[shown.length - 1]!;
-    shown = [...shown.slice(0, -1), selected];
-    more = [displaced, ...more.filter((row) => row.key !== selected.key)];
+  const extras = rows.filter((row) => picked.has(row.key) && !shown.some((item) => item.key === row.key));
+  if (extras.length > 0 && shown.length > 0) {
+    const keep = Math.max(1, FEATURED_TYPES - extras.length);
+    const displaced = shown.slice(keep);
+    shown = [...shown.slice(0, keep), ...extras];
+    more = [...displaced, ...more.filter((row) => !picked.has(row.key))];
   }
   if (rows.length === 0) {
     return <p className="mt-3 text-sm text-muted-foreground">No user types yet.</p>;
@@ -360,8 +357,8 @@ function UserTypeList({
             total={unit === "count" ? total : undefined}
             count={unit === "money" ? row.count : undefined}
             unit={unit}
-            selected={category === row.key}
-            onClick={() => onCategory(category === row.key ? undefined : row.key)}
+            selected={picked.has(row.key)}
+            onClick={() => onToggleCategory(row.key)}
           />
         ))}
       </ul>
@@ -372,7 +369,7 @@ function UserTypeList({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-h-72 w-72">
             {more.map((row) => (
-              <DropdownMenuItem key={row.key} onClick={() => onCategory(category === row.key ? undefined : row.key)}>
+              <DropdownMenuItem key={row.key} onClick={() => onToggleCategory(row.key)}>
                 <span className="size-2 shrink-0 rounded-full" style={{ background: row.color }} />
                 <span className="min-w-0 flex-1 truncate">{row.label}</span>
                 <span className="tabular-nums text-muted-foreground">
@@ -514,11 +511,16 @@ function Sparkline({ values }: { values: number[] }) {
   );
 }
 
-function cumulativeByDay(receipts: RevenueReceipt[], withGst: boolean, purpose?: string, category?: string) {
+function cumulativeByDay(
+  receipts: RevenueReceipt[],
+  withGst: boolean,
+  purpose?: string,
+  categories: string[] = [],
+) {
   const byDay = new Map<string, number>();
   for (const receipt of receipts) {
     if (purpose && receipt.purpose !== purpose) continue;
-    if (category && (receipt.category || "Unknown") !== category) continue;
+    if (!inSelectedCategories(receipt.category || "Unknown", categories)) continue;
     const day = receipt.paid_at.slice(0, 10);
     if (!day) continue;
     byDay.set(day, (byDay.get(day) ?? 0) + taken(receipt, withGst));

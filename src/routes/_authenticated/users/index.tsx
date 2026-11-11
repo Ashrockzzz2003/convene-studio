@@ -69,6 +69,7 @@ import {
   taken,
 } from "@/lib/users/money";
 import { useSyncRegistrations, useUsersRegistrations, useUsersRevenue } from "@/lib/users/queries";
+import { categoryList, inSelectedCategories, toggleCategory } from "@/lib/users/sections";
 import type {
   Registration,
   RegistrationPaper,
@@ -92,7 +93,14 @@ const searchSchema = z.object({
   stay: z.enum(["with", "without"]).optional().catch(undefined),
   view: z.enum(["grid", "table"]).optional().catch(undefined),
   purpose: z.string().optional().catch(undefined),
-  category: z.string().optional().catch(undefined),
+  category: z
+    .union([z.string(), z.array(z.string())])
+    .optional()
+    .catch(undefined)
+    .transform((value) => {
+      const list = categoryList(value);
+      return list.length ? list : undefined;
+    }),
   paper: z.string().optional().catch(undefined),
   sort: z.enum(SORTS).optional().catch(undefined),
   dir: z.enum(["asc", "desc"]).optional().catch(undefined),
@@ -148,7 +156,9 @@ function RegistrationsList() {
 
   const people = regsQuery.data ?? EMPTY_PEOPLE;
   const receipts = showDetail ? (earningsQuery.data?.receipts ?? EMPTY_RECEIPTS) : EMPTY_RECEIPTS;
+  const selectedCategories = categoryList(search.category);
   const roster = useMemo(() => {
+    const allByCategory = new Map<string, number>();
     const byCategory = new Map<string, number>();
     const listed: Registration[] = [];
     for (const person of people) {
@@ -170,12 +180,18 @@ function RegistrationsList() {
         continue;
       }
       const key = person.category || "Unknown";
+      allByCategory.set(key, (allByCategory.get(key) ?? 0) + 1);
+      if (!inSelectedCategories(key, selectedCategories)) continue;
       byCategory.set(key, (byCategory.get(key) ?? 0) + 1);
-      if (!search.category || key === search.category) listed.push(person);
+      listed.push(person);
     }
-    let total = 0;
-    for (const count of byCategory.values()) total += count;
-    return { counts: { total, byCategory }, visible: listed };
+    return {
+      allByCategory,
+      counts: { total: listed.length, byCategory },
+      visible: listed,
+      done: listed.filter((person) => person.status === "done").length,
+      pending: listed.filter((person) => person.status === "pending").length,
+    };
   }, [
     people,
     receipts,
@@ -183,24 +199,22 @@ function RegistrationsList() {
     showDetail,
     search.stay,
     search.purpose,
-    search.category,
+    selectedCategories,
     search.paper,
   ]);
-  const { counts: categoryCounts, visible } = roster;
+  const { allByCategory, counts: categoryCounts, visible, done, pending } = roster;
   const categoryOptions = useMemo(() => {
-    const names = new Set(categoryCounts.byCategory.keys());
+    const names = new Set(allByCategory.keys());
     if (showDetail) {
       for (const item of earningsQuery.data?.registration_by_category ?? []) {
         names.add(item.category || "Unknown");
       }
     }
-    if (search.category) names.add(search.category);
+    for (const name of selectedCategories) names.add(name);
     return [...names].toSorted(
-      (a, b) =>
-        (categoryCounts.byCategory.get(b) ?? 0) - (categoryCounts.byCategory.get(a) ?? 0) ||
-        a.localeCompare(b),
+      (a, b) => (allByCategory.get(b) ?? 0) - (allByCategory.get(a) ?? 0) || a.localeCompare(b),
     );
-  }, [categoryCounts, earningsQuery.data?.registration_by_category, search.category, showDetail]);
+  }, [allByCategory, earningsQuery.data?.registration_by_category, selectedCategories, showDetail]);
   const paperOptions = useMemo(() => {
     if (!showDetail) return [] as RegistrationPaper[];
     const byId = new Map<string, RegistrationPaper>();
@@ -229,7 +243,7 @@ function RegistrationsList() {
       (showDetail && search.stay) ||
       (showDetail && search.purpose) ||
       (showDetail && search.paper) ||
-      search.category,
+      selectedCategories.length > 0,
   );
   const view = search.view === "table" ? "table" : "grid";
   const sort = search.sort ?? "name";
@@ -245,8 +259,16 @@ function RegistrationsList() {
       comparePeople(a, b, effectiveSort, factor, roomsById, paidFor),
     );
   }, [view, visible, sort, dir, roomsById, receipts, withGst, search.purpose, showDetail]);
-  const pending = people.filter((p) => p.status === "pending").length;
-  const done = people.filter((p) => p.status === "done").length;
+  const scopedRevenue = useMemo(() => {
+    if (!earningsQuery.data) return undefined;
+    const emails = new Set(visible.map((person) => person.email.trim().toLowerCase()));
+    return {
+      ...earningsQuery.data,
+      receipts: earningsQuery.data.receipts.filter((receipt) =>
+        emails.has(receipt.email.trim().toLowerCase()),
+      ),
+    };
+  }, [earningsQuery.data, visible]);
   const forbidden = regsQuery.error instanceof ApiError && regsQuery.error.failure === "forbidden";
   const snapshotMissing =
     regsQuery.error instanceof ApiError && regsQuery.error.failure === "unavailable";
@@ -262,8 +284,8 @@ function RegistrationsList() {
               <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Registrations</h1>
               {!regsQuery.isPending ? (
                 <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-                  {people.length} registration{people.length === 1 ? "" : "s"} · {done} done ·{" "}
-                  {pending} pending
+                  {categoryCounts.total} registration{categoryCounts.total === 1 ? "" : "s"} · {done}{" "}
+                  done · {pending} pending
                 </p>
               ) : null}
             </div>
@@ -286,18 +308,21 @@ function RegistrationsList() {
 
         {showDetail ? (
           <EarningsPanel
-            revenue={earningsQuery.data}
+            revenue={scopedRevenue}
             loading={earningsQuery.isPending}
             error={earningsQuery.error}
             withGst={withGst}
             onWithGst={setWithGst}
             purpose={search.purpose}
-            category={search.category}
+            categories={selectedCategories}
             onPurpose={(purpose) =>
               navigate({ search: (s) => ({ ...s, purpose }), replace: true })
             }
-            onCategory={(category) =>
-              navigate({ search: (s) => ({ ...s, category }), replace: true })
+            onToggleCategory={(name) =>
+              navigate({
+                search: (s) => ({ ...s, category: toggleCategory(categoryList(s.category), name) }),
+                replace: true,
+              })
             }
             counts={categoryCounts}
           />
@@ -308,9 +333,12 @@ function RegistrationsList() {
             counts={categoryCounts}
             done={done}
             pending={pending}
-            category={search.category}
-            onCategory={(category) =>
-              navigate({ search: (s) => ({ ...s, category }), replace: true })
+            categories={selectedCategories}
+            onToggleCategory={(name) =>
+              navigate({
+                search: (s) => ({ ...s, category: toggleCategory(categoryList(s.category), name) }),
+                replace: true,
+              })
             }
           />
         )}
@@ -375,19 +403,36 @@ function RegistrationsList() {
                   }
                 />
               ) : null}
-              <FilterMenu
+              <FilterMultiMenu
                 label="User type"
-                value={search.category ?? "All"}
-                current={search.category ?? ""}
-                options={[
-                  { id: "", label: "All" },
-                  ...categoryOptions.map((name) => ({ id: name, label: name })),
-                ]}
-                onChange={(value) =>
+                value={
+                  selectedCategories.length === 0
+                    ? "All"
+                    : selectedCategories.length === categoryOptions.length && categoryOptions.length > 0
+                      ? "All"
+                      : selectedCategories.length === 1
+                        ? selectedCategories[0]!
+                        : `${selectedCategories.length} selected`
+                }
+                selected={selectedCategories}
+                options={categoryOptions.map((name) => ({ id: name, label: name }))}
+                onToggle={(name) =>
                   navigate({
-                    search: (s) => ({ ...s, category: value || undefined }),
+                    search: (s) => ({ ...s, category: toggleCategory(categoryList(s.category), name) }),
                     replace: true,
                   })
+                }
+                onSelectAll={() =>
+                  navigate({
+                    search: (s) => ({
+                      ...s,
+                      category: categoryOptions.length ? categoryOptions : undefined,
+                    }),
+                    replace: true,
+                  })
+                }
+                onClear={() =>
+                  navigate({ search: (s) => ({ ...s, category: undefined }), replace: true })
                 }
               />
               {showDetail ? (
@@ -433,12 +478,18 @@ function RegistrationsList() {
                   onClear={() => navigate({ search: (s) => ({ ...s, purpose: undefined }), replace: true })}
                 />
               ) : null}
-              {search.category ? (
+              {selectedCategories.map((name) => (
                 <FilterChip
-                  label={search.category}
-                  onClear={() => navigate({ search: (s) => ({ ...s, category: undefined }), replace: true })}
+                  key={name}
+                  label={name}
+                  onClear={() =>
+                    navigate({
+                      search: (s) => ({ ...s, category: toggleCategory(categoryList(s.category), name) }),
+                      replace: true,
+                    })
+                  }
                 />
-              ) : null}
+              ))}
               {showDetail && selectedPaper ? (
                 <FilterChip
                   label={paperChipLabel(selectedPaper)}
@@ -458,7 +509,10 @@ function RegistrationsList() {
                     downloadEarningsCsv(
                       (earningsQuery.data?.receipts ?? []).filter((receipt) => {
                         if (search.purpose && receipt.purpose !== search.purpose) return false;
-                        if (search.category && (receipt.category || "Unknown") !== search.category)
+                        if (
+                          selectedCategories.length > 0 &&
+                          !inSelectedCategories(receipt.category || "Unknown", selectedCategories)
+                        )
                           return false;
                         return visible.some(
                           (person) =>
@@ -1146,6 +1200,64 @@ function UpdatedAgo({ at }: { at: number }) {
     return () => window.clearInterval(id);
   }, []);
   return <span className="text-xs tabular-nums text-muted-foreground">Updated {formatAgo(at)}</span>;
+}
+
+function FilterMultiMenu({
+  label,
+  value,
+  selected,
+  options,
+  onToggle,
+  onSelectAll,
+  onClear,
+}: {
+  label: string;
+  value: string;
+  selected: string[];
+  options: { id: string; label: string }[];
+  onToggle: (id: string) => void;
+  onSelectAll: () => void;
+  onClear: () => void;
+}) {
+  const picked = new Set(selected);
+  const allSelected = options.length > 0 && options.every((option) => picked.has(option.id));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card/80 px-2.5 text-sm shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="max-w-36 truncate">{value}</span>
+        <ChevronDown className="size-3.5 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-72 min-w-56 p-1">
+        <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
+          <input
+            type="checkbox"
+            className="size-4 rounded accent-primary"
+            checked={allSelected}
+            onChange={() => {
+              if (allSelected) onClear();
+              else onSelectAll();
+            }}
+          />
+          All
+        </label>
+        {options.map((option) => (
+          <label
+            key={option.id}
+            className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+          >
+            <input
+              type="checkbox"
+              className="size-4 rounded accent-primary"
+              checked={picked.has(option.id)}
+              onChange={() => onToggle(option.id)}
+            />
+            <span className="min-w-0 flex-1 whitespace-normal">{option.label}</span>
+          </label>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 function FilterMenu({
