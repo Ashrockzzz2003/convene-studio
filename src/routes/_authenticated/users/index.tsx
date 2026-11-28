@@ -1265,7 +1265,6 @@ function RegistrationCard({
             <Tooltip>
               <TooltipTrigger
                 delay={0}
-                nativeButton={false}
                 render={
                   <p
                     tabIndex={0}
