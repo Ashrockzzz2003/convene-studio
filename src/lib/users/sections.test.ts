@@ -4,11 +4,16 @@ import {
   doneCategorySplit,
   findPaidZeroFeeRegistrations,
   formatDoneSplit,
+  GROUP_FILTER_ANY,
+  GROUP_FILTER_COORDINATORS,
+  GROUP_FILTER_INDIVIDUAL,
   groupMembersById,
+  groupRegistrationOptions,
   hasStay,
   inSelectedCategories,
   isOrgTeamCategory,
   isZeroFeeCategory,
+  matchesGroupFilter,
   toggleCategory,
   zeroFeeCategoryBucket,
 } from "@/lib/users/sections";
@@ -203,6 +208,100 @@ describe("org stay helpers", () => {
       "annapook@srmist.edu.in",
       "karthikc@srmist.edu.in",
       "visalakp@srmist.edu.in",
+    ]);
+  });
+
+  it("filters by all group registrations, coordinators only, individual, or a specific group", () => {
+    const lead: Registration = {
+      email: "lead@srmist.edu.in",
+      name: "Dr. Annapurani.K",
+      category: "Attendee – Group",
+      affiliation: "SRM Institute of Science and Technology",
+      status: "done",
+      group: {
+        id: "grp-1",
+        institution: "SRM",
+        coordinator_name: "Dr. Annapurani.K",
+        coordinator_email: "lead@srmist.edu.in",
+        is_coordinator: true,
+      },
+    };
+    const member: Registration = {
+      email: "member@srmist.edu.in",
+      name: "Dr. P. Visalakshi",
+      category: "Attendee – Group",
+      affiliation: "SRM",
+      status: "done",
+      group: {
+        id: "grp-1",
+        institution: "SRM",
+        coordinator_name: "Dr. Annapurani.K",
+        coordinator_email: "lead@srmist.edu.in",
+        is_coordinator: false,
+      },
+    };
+    const otherLead: Registration = {
+      email: "meera@iitm.ac.in",
+      name: "Prof. Meera Nair",
+      category: "Attendee – Group",
+      affiliation: "",
+      status: "done",
+      group: {
+        id: "grp-2",
+        institution: "IIT Madras",
+        coordinator_name: "Prof. Meera Nair",
+        coordinator_email: "meera@iitm.ac.in",
+        is_coordinator: true,
+      },
+    };
+    const solo: Registration = {
+      email: "solo@amrita.edu",
+      name: "Solo Attendee",
+      category: "Faculty",
+      affiliation: "Amrita",
+      status: "done",
+      group: null,
+    };
+    const people = [lead, member, otherLead, solo];
+
+    expect(people.filter((p) => matchesGroupFilter(p, undefined)).map((p) => p.email)).toEqual([
+      "lead@srmist.edu.in",
+      "member@srmist.edu.in",
+      "meera@iitm.ac.in",
+      "solo@amrita.edu",
+    ]);
+    expect(people.filter((p) => matchesGroupFilter(p, GROUP_FILTER_ANY)).map((p) => p.email)).toEqual([
+      "lead@srmist.edu.in",
+      "member@srmist.edu.in",
+      "meera@iitm.ac.in",
+    ]);
+    expect(
+      people.filter((p) => matchesGroupFilter(p, GROUP_FILTER_COORDINATORS)).map((p) => p.email),
+    ).toEqual(["lead@srmist.edu.in", "meera@iitm.ac.in"]);
+    expect(
+      people.filter((p) => matchesGroupFilter(p, GROUP_FILTER_INDIVIDUAL)).map((p) => p.email),
+    ).toEqual(["solo@amrita.edu"]);
+    expect(people.filter((p) => matchesGroupFilter(p, "grp-1")).map((p) => p.email)).toEqual([
+      "lead@srmist.edu.in",
+      "member@srmist.edu.in",
+    ]);
+
+    const options = groupRegistrationOptions(groupMembersById(people));
+    expect(options).toEqual([
+      {
+        id: "grp-1",
+        coordinatorName: "Dr. Annapurani.K",
+        coordinatorEmail: "lead@srmist.edu.in",
+        affiliation: "SRM Institute of Science and Technology",
+        memberCount: 2,
+      },
+      {
+        id: "grp-2",
+        coordinatorName: "Prof. Meera Nair",
+        coordinatorEmail: "meera@iitm.ac.in",
+        affiliation: "IIT Madras",
+        memberCount: 1,
+      },
     ]);
   });
 });

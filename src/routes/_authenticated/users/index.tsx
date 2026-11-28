@@ -39,8 +39,11 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -88,10 +91,16 @@ import {
   doneCategorySplit,
   findPaidZeroFeeRegistrations,
   formatDoneSplit,
+  GROUP_FILTER_ANY,
+  GROUP_FILTER_COORDINATORS,
+  GROUP_FILTER_INDIVIDUAL,
   groupMembersById,
+  type GroupRegistrationOption,
+  groupRegistrationOptions,
   hasStay,
   inSelectedCategories,
   isOrgTeamCategory,
+  matchesGroupFilter,
   type PaidZeroFeeFlag,
   toggleCategory,
 } from "@/lib/users/sections";
@@ -212,7 +221,7 @@ function RegistrationsList() {
       ) {
         continue;
       }
-      if (showDetail && search.group && person.group?.id !== search.group) {
+      if (showDetail && search.group && !matchesGroupFilter(person, search.group)) {
         continue;
       }
       const key = person.category || "Unknown";
@@ -326,6 +335,13 @@ function RegistrationsList() {
   }, [people, search.paper, showDetail]);
   const selectedPaper = showDetail
     ? paperOptions.find((paper) => paper.paper_id === search.paper)
+    : undefined;
+  const groupOptions = useMemo(
+    () => (showDetail ? groupRegistrationOptions(groupById, search.group) : []),
+    [groupById, search.group, showDetail],
+  );
+  const selectedGroup = showDetail
+    ? groupOptions.find((option) => option.id === search.group)
     : undefined;
   const statusFilterActive = search.status === "pending" || search.status === "all";
   const hasListFilters = Boolean(
@@ -560,6 +576,19 @@ function RegistrationsList() {
                 }
               />
               {showDetail ? (
+                <GroupFilterMenu
+                  current={search.group ?? ""}
+                  selected={selectedGroup}
+                  options={groupOptions}
+                  onChange={(value) =>
+                    navigate({
+                      search: (s) => ({ ...s, group: value || undefined }),
+                      replace: true,
+                    })
+                  }
+                />
+              ) : null}
+              {showDetail ? (
                 <FilterMenu
                   label="Paper"
                   value={selectedPaper ? paperMenuLabel(selectedPaper) : "All"}
@@ -622,7 +651,7 @@ function RegistrationsList() {
               ) : null}
               {showDetail && search.group ? (
                 <FilterChip
-                  label={groupChipLabel(search.group, groupById.get(search.group))}
+                  label={groupChipLabel(search.group, selectedGroup)}
                   onClear={() => navigate({ search: (s) => ({ ...s, group: undefined }), replace: true })}
                 />
               ) : null}
@@ -1684,13 +1713,30 @@ function PaidAmountButton({
   );
 }
 
-function groupChipLabel(groupId: string, members?: Registration[]) {
-  const sample = members?.[0]?.group;
-  const lead = sample ? displayName(sample.coordinator_name || sample.coordinator_email) : "";
-  const count = members?.length ?? 0;
-  if (lead && count > 0) return `Group · ${lead} (${count})`;
-  if (lead) return `Group · ${lead}`;
-  return `Group · ${groupId.slice(0, 8)}`;
+function groupMenuValue(current: string, selected?: GroupRegistrationOption) {
+  if (!current) return "All";
+  if (current === GROUP_FILTER_ANY) return "Group registrations";
+  if (current === GROUP_FILTER_COORDINATORS) return "Group coordinators";
+  if (current === GROUP_FILTER_INDIVIDUAL) return "Individual";
+  if (!selected) return current.slice(0, 8);
+  const lead = displayName(selected.coordinatorName);
+  return selected.affiliation ? `${lead} · ${selected.affiliation}` : lead;
+}
+
+function groupChipLabel(groupFilter: string, selected?: GroupRegistrationOption) {
+  if (groupFilter === GROUP_FILTER_ANY) return "Group registrations";
+  if (groupFilter === GROUP_FILTER_COORDINATORS) return "Group coordinators";
+  if (groupFilter === GROUP_FILTER_INDIVIDUAL) return "Individual";
+  if (!selected) return `Group · ${groupFilter.slice(0, 8)}`;
+  const lead = displayName(selected.coordinatorName);
+  const affiliation =
+    selected.affiliation.length > 32
+      ? `${selected.affiliation.slice(0, 31)}…`
+      : selected.affiliation;
+  const parts = [`Group · ${lead}`];
+  if (affiliation) parts.push(affiliation);
+  const text = parts.join(" · ");
+  return selected.memberCount > 0 ? `${text} (${selected.memberCount})` : text;
 }
 
 function paperMenuLabel(paper: RegistrationPaper) {
@@ -1856,6 +1902,79 @@ function SortMenu({
         {ascending ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
       </button>
     </div>
+  );
+}
+
+function GroupFilterMenu({
+  current,
+  selected,
+  options,
+  onChange,
+}: {
+  current: string;
+  selected?: GroupRegistrationOption;
+  options: GroupRegistrationOption[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card/80 px-2.5 text-sm shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
+        <span className="text-muted-foreground">Group</span>
+        <span className="max-w-48 truncate">{groupMenuValue(current, selected)}</span>
+        <ChevronDown className="size-3.5 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="max-h-80 w-[min(24rem,calc(100vw-2rem))]"
+      >
+        <DropdownMenuRadioGroup value={current} onValueChange={onChange}>
+          <DropdownMenuRadioItem value="">All</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value={GROUP_FILTER_ANY}>Group registrations</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value={GROUP_FILTER_COORDINATORS}>
+            Group coordinators
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value={GROUP_FILTER_INDIVIDUAL}>Individual</DropdownMenuRadioItem>
+          {options.length > 0 ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Registered by</DropdownMenuLabel>
+                {options.map((option) => (
+                  <DropdownMenuRadioItem
+                    key={option.id}
+                    value={option.id}
+                    className="items-start py-1.5 whitespace-normal"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="truncate font-medium">
+                          {displayName(option.coordinatorName)}
+                        </span>
+                        {option.memberCount > 0 ? (
+                          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                            {option.memberCount}
+                          </span>
+                        ) : null}
+                      </div>
+                      {option.affiliation ? (
+                        <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                          <Building2 className="size-3 shrink-0" />
+                          <span className="line-clamp-2 text-pretty">{option.affiliation}</span>
+                        </span>
+                      ) : option.coordinatorEmail ? (
+                        <span className="truncate text-xs text-muted-foreground">
+                          {option.coordinatorEmail}
+                        </span>
+                      ) : null}
+                    </div>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuGroup>
+            </>
+          ) : null}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
