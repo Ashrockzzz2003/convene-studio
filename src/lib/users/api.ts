@@ -49,6 +49,7 @@ const MOCK_DETAIL: Registration[] = [
     name: "Ada Lovelace",
     phone: "+910000000000",
     category: "Paper Authors (ACM)",
+    affiliation: "Amrita Vishwa Vidyapeetham",
     status: "done",
     papers: [{ paper_id: "31", title: "W1" }],
     registration_transaction_ids: ["COMPUTE26-REG-DEMO"],
@@ -66,6 +67,7 @@ const MOCK_DETAIL: Registration[] = [
     name: "Pending Guest",
     phone: null,
     category: "Working Group",
+    affiliation: "",
     status: "pending",
     papers: [],
     registration_transaction_ids: [],
@@ -76,6 +78,7 @@ const MOCK_DETAIL: Registration[] = [
     name: "Org Lead",
     phone: null,
     category: "Organizer",
+    affiliation: "UNSW | Acme Labs",
     status: "done",
     papers: [],
     registration_transaction_ids: [],
@@ -97,6 +100,7 @@ const mock = {
       return (
         r.name.toLowerCase().includes(needle) ||
         r.email.toLowerCase().includes(needle) ||
+        r.affiliation.toLowerCase().includes(needle) ||
         r.category.toLowerCase().includes(needle) ||
         r.status.includes(needle) ||
         (r.registration_transaction_ids ?? []).some((id) => id.toLowerCase().includes(needle)) ||

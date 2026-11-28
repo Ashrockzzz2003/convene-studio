@@ -23,8 +23,20 @@ export function receiptsForEmail(receipts: RevenueReceipt[], email: string, purp
   });
 }
 
-export function downloadEarningsCsv(receipts: RevenueReceipt[]) {
-  const header = ["name", "email", "phone", "category", "purpose", "transaction_id", "amount", "gst", "amount_with_gst", "paid_at"];
+export function earningsCsv(receipts: RevenueReceipt[], affiliationByEmail?: Map<string, string>) {
+  const header = [
+    "name",
+    "email",
+    "phone",
+    "affiliation",
+    "category",
+    "purpose",
+    "transaction_id",
+    "amount",
+    "gst",
+    "amount_with_gst",
+    "paid_at",
+  ];
   const lines = [
     header.join(","),
     ...receipts.map((receipt) =>
@@ -32,6 +44,7 @@ export function downloadEarningsCsv(receipts: RevenueReceipt[]) {
         receipt.name,
         receipt.email,
         receipt.phone ?? "",
+        affiliationByEmail?.get(receipt.email.trim().toLowerCase()) ?? "",
         receipt.category,
         receipt.purpose,
         receipt.transaction_id,
@@ -44,7 +57,11 @@ export function downloadEarningsCsv(receipts: RevenueReceipt[]) {
         .join(","),
     ),
   ];
-  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  return lines.join("\n");
+}
+
+export function downloadEarningsCsv(receipts: RevenueReceipt[], affiliationByEmail?: Map<string, string>) {
+  const blob = new Blob([earningsCsv(receipts, affiliationByEmail)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

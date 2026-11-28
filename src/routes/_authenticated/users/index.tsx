@@ -4,6 +4,7 @@ import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tansta
 import {
   AlertTriangle,
   BadgeCheck,
+  Building2,
   ChevronDown,
   ChevronUp,
   Download,
@@ -105,7 +106,7 @@ type RoomRef = { poolId: string; poolName: string; number: string };
 const EMPTY_PEOPLE: Registration[] = [];
 const EMPTY_RECEIPTS: RevenueReceipt[] = [];
 
-const SORTS = ["name", "status", "category", "paid", "stay"] as const;
+const SORTS = ["name", "status", "category", "affiliation", "paid", "stay"] as const;
 type SortKey = (typeof SORTS)[number];
 
 const searchSchema = z.object({
@@ -325,30 +326,29 @@ function RegistrationsList() {
   const view = search.view === "table" ? "table" : "grid";
   const sort = search.sort ?? "name";
   const dir = search.dir ?? "asc";
-  const gridPeople = useMemo(() => {
-    if (flaggedByEmail.size === 0) return visible;
-    const flagged: Registration[] = [];
-    const rest: Registration[] = [];
-    for (const person of visible) {
-      if (flaggedByEmail.has(person.email.trim().toLowerCase())) flagged.push(person);
-      else rest.push(person);
-    }
-    return [...flagged, ...rest];
-  }, [visible, flaggedByEmail]);
-  const tablePeople = useMemo(() => {
-    if (view !== "table") return gridPeople;
+  const effectiveSort = !showDetail && (sort === "paid" || sort === "stay") ? "name" : sort;
+  const listedPeople = useMemo(() => {
     const factor = dir === "asc" ? 1 : -1;
     const paidFor = (email: string) =>
       showDetail ? paidForEmail(receipts, email, withGst, search.purpose) : null;
-    const effectiveSort =
-      !showDetail && (sort === "paid" || sort === "stay") ? "name" : sort;
     return visible.toSorted((a, b) => {
       const aFlag = flaggedByEmail.has(a.email.trim().toLowerCase()) ? 0 : 1;
       const bFlag = flaggedByEmail.has(b.email.trim().toLowerCase()) ? 0 : 1;
       if (aFlag !== bFlag) return aFlag - bFlag;
       return comparePeople(a, b, effectiveSort, factor, roomsById, paidFor);
     });
-  }, [view, visible, gridPeople, flaggedByEmail, sort, dir, roomsById, receipts, withGst, search.purpose, showDetail]);
+  }, [visible, flaggedByEmail, effectiveSort, dir, roomsById, receipts, withGst, search.purpose, showDetail]);
+  const writeSort = (column: SortKey, nextDir: "asc" | "desc") => {
+    if (!showDetail && (column === "paid" || column === "stay")) return;
+    navigate({
+      search: (s) => ({
+        ...s,
+        sort: column === "name" && nextDir === "asc" ? undefined : column,
+        dir: nextDir === "asc" ? undefined : nextDir,
+      }),
+      replace: true,
+    });
+  };
   const scopedRevenue = useMemo(() => {
     if (!earningsQuery.data) return undefined;
     const emails = new Set(donePeople.map((person) => person.email.trim().toLowerCase()));
@@ -454,8 +454,8 @@ function RegistrationsList() {
               }}
               placeholder={
                 showDetail
-                  ? "Search by name, email, transaction id, or paper…"
-                  : "Search by name, email, or category…"
+                  ? "Search by name, email, affiliation, transaction id, or paper…"
+                  : "Search by name, email, affiliation, or category…"
               }
               className="min-w-0 lg:flex-1"
             />
@@ -597,6 +597,15 @@ function RegistrationsList() {
               ) : null}
             </div>
             <div className="ml-auto flex items-center gap-2">
+              {view === "grid" ? (
+                <SortMenu
+                  sort={effectiveSort}
+                  dir={dir}
+                  showPaid={showDetail}
+                  onSort={(column) => writeSort(column, "asc")}
+                  onToggleDir={() => writeSort(effectiveSort, dir === "asc" ? "desc" : "asc")}
+                />
+              ) : null}
               {showDetail ? (
                 <Button
                   type="button"
@@ -618,6 +627,7 @@ function RegistrationsList() {
                             person.email.trim().toLowerCase() === receipt.email.trim().toLowerCase(),
                         );
                       }),
+                      affiliationByEmail(people),
                     )
                   }
                 >
@@ -748,7 +758,7 @@ function RegistrationsList() {
           </Empty>
         ) : view === "table" ? (
               <RegistrationsTable
-                people={tablePeople}
+                people={listedPeople}
                 roomsById={roomsById}
                 flaggedByEmail={flaggedByEmail}
                 showDetail={showDetail}
@@ -762,21 +772,13 @@ function RegistrationsList() {
                 sort={sort}
                 dir={dir}
                 onSort={(column) => {
-                  if (!showDetail && (column === "paid" || column === "stay")) return;
                   const nextDir = sort === column && dir === "asc" ? "desc" : "asc";
-                  navigate({
-                    search: (s) => ({
-                      ...s,
-                      sort: column === "name" && nextDir === "asc" ? undefined : column,
-                      dir: nextDir === "asc" ? undefined : nextDir,
-                    }),
-                    replace: true,
-                  });
+                  writeSort(column, nextDir);
                 }}
               />
             ) : (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {gridPeople.map((person) => (
+                {listedPeople.map((person) => (
                   <RegistrationCard
                     key={person.email}
                     person={person}
@@ -1001,6 +1003,16 @@ function StayButton({
   );
 }
 
+function affiliationByEmail(people: Registration[]) {
+  const map = new Map<string, string>();
+  for (const person of people) {
+    const affiliation = person.affiliation.trim();
+    if (!affiliation) continue;
+    map.set(person.email.trim().toLowerCase(), affiliation);
+  }
+  return map;
+}
+
 function comparePeople(
   a: Registration,
   b: Registration,
@@ -1025,6 +1037,13 @@ function comparePeople(
     else if (ap == null) return 1;
     else if (bp == null) return -1;
     else primary = ap - bp;
+  } else if (sort === "affiliation") {
+    const aa = a.affiliation.trim();
+    const bb = b.affiliation.trim();
+    if (!aa && !bb) primary = 0;
+    else if (!aa) return 1;
+    else if (!bb) return -1;
+    else primary = aa.localeCompare(bb, undefined, { sensitivity: "base" });
   } else {
     const aStay = hasStay(a) ? 0 : 1;
     const bStay = hasStay(b) ? 0 : 1;
@@ -1112,6 +1131,7 @@ function RegistrationsTable({
             <SortHead label="Person" column="name" sort={sort} dir={dir} onSort={onSort} />
             <SortHead label="Status" column="status" sort={sort} dir={dir} onSort={onSort} />
             <SortHead label="Role" column="category" sort={sort} dir={dir} onSort={onSort} />
+            <SortHead label="Affiliation" column="affiliation" sort={sort} dir={dir} onSort={onSort} />
             {showDetail ? (
               <>
                 <SortHead label="Paid" column="paid" sort={sort} dir={dir} onSort={onSort} />
@@ -1168,6 +1188,13 @@ function RegistrationsTable({
                   category={person.category}
                   papers={showDetail ? person.papers : undefined}
                 />
+              </TableCell>
+              <TableCell className="max-w-[14rem] whitespace-normal">
+                {person.affiliation.trim() ? (
+                  person.affiliation.trim()
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
               </TableCell>
               {showDetail ? (
                 <>
@@ -1234,6 +1261,26 @@ function RegistrationCard({
       <div className="flex items-start justify-between gap-2 px-3 pt-2.5">
         <div className="min-w-0">
           <h2 className="truncate font-medium leading-tight">{displayName(person.name)}</h2>
+          {person.affiliation.trim() ? (
+            <Tooltip>
+              <TooltipTrigger
+                delay={0}
+                nativeButton={false}
+                render={
+                  <p
+                    tabIndex={0}
+                    className="mt-0.5 mb-2.5 flex min-w-0 cursor-default items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                  />
+                }
+              >
+                <Building2 className="size-3 shrink-0" />
+                <span className="truncate">{person.affiliation.trim()}</span>
+              </TooltipTrigger>
+              <TooltipContent side="top" align="start" className="max-w-xs whitespace-normal text-pretty">
+                {person.affiliation.trim()}
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
         </div>
         <StatusBadge status={person.status} />
       </div>
@@ -1511,6 +1558,63 @@ function FilterMultiMenu({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+const SORT_LABELS: Record<SortKey, string> = {
+  name: "Name",
+  status: "Status",
+  category: "Role",
+  affiliation: "Affiliation",
+  paid: "Paid",
+  stay: "Stay",
+};
+
+function SortMenu({
+  sort,
+  dir,
+  showPaid,
+  onSort,
+  onToggleDir,
+}: {
+  sort: SortKey;
+  dir: "asc" | "desc";
+  showPaid: boolean;
+  onSort: (column: SortKey) => void;
+  onToggleDir: () => void;
+}) {
+  const options = (Object.keys(SORT_LABELS) as SortKey[]).filter(
+    (key) => showPaid || (key !== "paid" && key !== "stay"),
+  );
+  const ascending = dir === "asc";
+  return (
+    <div className="inline-flex h-8 items-center rounded-lg border bg-card/80 shadow-sm">
+      <DropdownMenu>
+        <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1.5 rounded-l-lg px-2.5 text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
+          <span className="text-muted-foreground">Sort</span>
+          <span>{SORT_LABELS[sort]}</span>
+          <ChevronDown className="size-3.5 text-muted-foreground" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-36">
+          <DropdownMenuRadioGroup value={sort} onValueChange={(value) => onSort(value as SortKey)}>
+            {options.map((option) => (
+              <DropdownMenuRadioItem key={option} value={option}>
+                {SORT_LABELS[option]}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <button
+        type="button"
+        aria-label={ascending ? "Ascending. Switch to descending" : "Descending. Switch to ascending"}
+        title={ascending ? "Ascending" : "Descending"}
+        className="inline-flex h-8 items-center border-l px-2 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        onClick={onToggleDir}
+      >
+        {ascending ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+      </button>
+    </div>
   );
 }
 

@@ -29,6 +29,7 @@ export const registrationSchema = z.object({
   name: z.string(),
   phone: z.string().nullish(),
   category: z.string().catch(""),
+  affiliation: z.string().catch(""),
   status: z.enum(REGISTRATION_STATUSES).catch("pending"),
   papers: z.array(registrationPaperSchema).nullish(),
   registration_transaction_ids: z.array(z.string()).nullish(),

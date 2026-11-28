@@ -11,7 +11,23 @@ import {
   toggleCategory,
   zeroFeeCategoryBucket,
 } from "@/lib/users/sections";
-import type { Registration, RevenueReceipt } from "@/lib/users/types";
+import { type Registration, registrationSchema, type RevenueReceipt } from "@/lib/users/types";
+
+describe("registration affiliation", () => {
+  const base = { email: "ada@example.com", name: "Ada Lovelace" };
+
+  it("keeps a populated affiliation and treats empty or missing values as an empty string", () => {
+    expect(registrationSchema.parse({ ...base, affiliation: "Amrita Vishwa Vidyapeetham" }).affiliation).toBe(
+      "Amrita Vishwa Vidyapeetham",
+    );
+    expect(registrationSchema.parse({ ...base, affiliation: "UNSW | Acme Labs" }).affiliation).toBe(
+      "UNSW | Acme Labs",
+    );
+    expect(registrationSchema.parse({ ...base, affiliation: "" }).affiliation).toBe("");
+    expect(registrationSchema.parse(base).affiliation).toBe("");
+    expect(registrationSchema.parse({ ...base, affiliation: null }).affiliation).toBe("");
+  });
+});
 
 describe("category filters", () => {
   it("normalizes a single category or a list", () => {
@@ -70,11 +86,11 @@ describe("org stay helpers", () => {
 
   it("flags Organiser/KeynoteSpeaker/Sponsor who paid > 0", () => {
     const people: Registration[] = [
-      { email: "org@x.com", name: "Org Paid", category: "Organizer", status: "done" },
-      { email: "org-free@x.com", name: "Org Free", category: "Organiser", status: "done" },
-      { email: "keynote@x.com", name: "Keynote Paid", category: "Keynote Speaker", status: "done" },
-      { email: "sponsor@x.com", name: "Sponsor Free", category: "Sponsor", status: "done" },
-      { email: "author@x.com", name: "Author Paid", category: "Paper Authors (ACM)", status: "done" },
+      { email: "org@x.com", name: "Org Paid", category: "Organizer", affiliation: "Amrita", status: "done" },
+      { email: "org-free@x.com", name: "Org Free", category: "Organiser", affiliation: "", status: "done" },
+      { email: "keynote@x.com", name: "Keynote Paid", category: "Keynote Speaker", affiliation: "UNSW | Acme Labs", status: "done" },
+      { email: "sponsor@x.com", name: "Sponsor Free", category: "Sponsor", affiliation: "", status: "done" },
+      { email: "author@x.com", name: "Author Paid", category: "Paper Authors (ACM)", affiliation: "SRM University", status: "done" },
     ];
     const receipts: RevenueReceipt[] = [
       {
