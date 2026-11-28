@@ -1587,9 +1587,9 @@ function SortMenu({
   );
   const ascending = dir === "asc";
   return (
-    <div className="inline-flex h-8 items-center rounded-lg border bg-card/80 shadow-sm">
+    <div className="inline-flex h-8 items-stretch overflow-hidden rounded-lg border bg-card/80 shadow-sm">
       <DropdownMenu>
-        <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1.5 rounded-l-lg px-2.5 text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
+        <DropdownMenuTrigger className="inline-flex items-center gap-1.5 px-2.5 text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
           <span className="text-muted-foreground">Sort</span>
           <span>{SORT_LABELS[sort]}</span>
           <ChevronDown className="size-3.5 text-muted-foreground" />
@@ -1608,7 +1608,7 @@ function SortMenu({
         type="button"
         aria-label={ascending ? "Ascending. Switch to descending" : "Descending. Switch to ascending"}
         title={ascending ? "Ascending" : "Descending"}
-        className="inline-flex h-8 items-center border-l px-2 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="inline-flex items-center border-l px-2 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         onClick={onToggleDir}
       >
         {ascending ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
