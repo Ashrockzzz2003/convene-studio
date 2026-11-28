@@ -59,10 +59,10 @@ export function verticalLabel(orgId: string): string {
   return slug ? deskName(slug) : "Vertical";
 }
 
-/** Verticals a procurement can be charged against (everything except finance / registration). */
+/** Verticals a procurement can be charged against. `design` is the same desk as `pr`. */
 export const SPEND_VERTICALS = (Object.keys(ORG_IDS) as OrgSlug[]).filter(
-  (slug) => slug !== "finance" && slug !== "design" && slug !== "registration",
-); // design ≡ pr; registration is the conference roster desk
+  (slug) => slug !== "design",
+);
 
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",

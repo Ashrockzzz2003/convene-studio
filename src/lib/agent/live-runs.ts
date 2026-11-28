@@ -3,6 +3,7 @@ import type { AgentAction } from "@/components/agent/a2ui-view";
 import type { RunStep } from "@/components/agent/step-ticker";
 import { fallbackFollowups } from "@/lib/agent/answer";
 import type { AgentImage } from "@/lib/agent/images";
+import type { PageContext } from "@/lib/agent/page-context";
 import { failureMessage, postTurn, type TurnFile } from "@/lib/agent/turn-stream";
 import { agentFetch } from "@/lib/agent/transport";
 
@@ -87,6 +88,8 @@ export function startLiveRun(input: {
   images: AgentImage[];
   chain: { id: string; environmentId: string };
   action?: AgentAction;
+  pageContext?: PageContext;
+  guidance?: string;
 }) {
   const current = runs.get(input.threadId);
   if (current?.phase === "running") return;
@@ -142,6 +145,8 @@ export function startLiveRun(input: {
       environment_id: input.chain.environmentId || undefined,
       thread_id: input.threadId,
       thread_kind: input.kind,
+      ...(input.pageContext ? { page_context: input.pageContext } : {}),
+      ...(input.guidance ? { guidance: input.guidance } : {}),
     },
     {
       delta(chunk) {

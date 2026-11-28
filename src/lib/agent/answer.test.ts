@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fallbackFollowups, segmentAnswer } from "@/lib/agent/answer";
+import { approvalActionIds, fallbackFollowups, segmentAnswer } from "@/lib/agent/answer";
 
 const nagaraj = {
   name: "DR. NAGARAJ P",
@@ -86,6 +86,31 @@ describe("segmentAnswer", () => {
     expect(fallbackFollowups("4 pending, pool ₹172,115.", [])).toEqual([
       "Draft a reminder for the pending registrants",
       "Break down the ₹172,115 pool",
+    ]);
+  });
+
+  it("collects each AI action id mentioned in a reply", () => {
+    const text = [
+      "Waiting on [Review & approve](/ai-actions/0198c2d1-0000-7000-8000-0000000000aa).",
+      "Also [Open](https://convene-prod.vercel.app/ai-actions/0198c2d1-0000-7000-8000-0000000000bb)",
+      "and again /ai-actions/0198c2d1-0000-7000-8000-0000000000aa.",
+      "[Spend](/finance/procurements/01abc-def) is unrelated.",
+    ].join(" ");
+    expect(approvalActionIds(text)).toEqual([
+      "0198c2d1-0000-7000-8000-0000000000aa",
+      "0198c2d1-0000-7000-8000-0000000000bb",
+    ]);
+  });
+
+  it("links relative and absolute AI action approval URLs as in-app links", () => {
+    const parts = segmentAnswer(
+      "[Review & approve](/ai-actions/0198c2d1-0000-7000-8000-0000000000aa) or [Open](https://convene-prod.vercel.app/ai-actions/0198c2d1-0000-7000-8000-0000000000bb)",
+      [],
+    );
+    expect(parts).toEqual([
+      { kind: "link", text: "Review & approve", href: "/ai-actions/0198c2d1-0000-7000-8000-0000000000aa" },
+      { kind: "text", text: " or " },
+      { kind: "link", text: "Open", href: "/ai-actions/0198c2d1-0000-7000-8000-0000000000bb" },
     ]);
   });
 });

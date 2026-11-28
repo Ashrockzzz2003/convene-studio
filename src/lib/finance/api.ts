@@ -61,6 +61,7 @@ export async function updateProcurement(id: string, draft: Partial<ProcurementDr
     amount_cents: draft.amountCents,
     venue_id: draft.venueId,
     event_id: draft.eventId,
+    vertical_org_id: draft.verticalOrgId,
   };
   if (USE_MOCK_API) return mock.update(id, body);
   return apiRequest(path(id), { method: "PATCH", body, schema: procurementSchema });
@@ -868,12 +869,23 @@ const mock = {
       amount_cents?: number | null;
       venue_id?: string | null;
       event_id?: string | null;
+      vertical_org_id?: string;
     },
   ) {
     await wait();
     const current = load().find((p) => p.id === id);
     if (!current) throw notFound();
-    if (current.status !== "DRAFT") throw invalid("Only drafts can be edited.");
+    if (current.status === "CANCELLED") throw invalid("A cancelled spend cannot be edited.");
+    const dispatched = current.dispatched_cents ?? 0;
+    const keepApproved = current.status === "APPROVED" && dispatched > 0;
+    if (
+      body.amount_cents != null &&
+      keepApproved &&
+      body.amount_cents < dispatched
+    ) {
+      throw invalid("Amount cannot drop below what is already dispatched.");
+    }
+    const backToDraft = current.status !== "DRAFT" && !keepApproved;
     return replaceProcurement({
       ...current,
       title: body.title ?? current.title,
@@ -881,6 +893,11 @@ const mock = {
       amount_cents: body.amount_cents === undefined ? current.amount_cents : body.amount_cents,
       venue_id: body.venue_id === undefined ? current.venue_id : body.venue_id,
       event_id: body.event_id === undefined ? current.event_id : body.event_id,
+      vertical_org_id: body.vertical_org_id ?? current.vertical_org_id,
+      status: backToDraft ? "DRAFT" : current.status,
+      reviewers: backToDraft ? [] : current.reviewers,
+      review_summary: backToDraft ? null : current.review_summary,
+      rejection_reason: backToDraft ? null : current.rejection_reason,
       updated_at: now(),
     });
   },

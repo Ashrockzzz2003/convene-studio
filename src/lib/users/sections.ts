@@ -117,3 +117,27 @@ export function hasStay(person: {
   const dates = person.complimentary_stay;
   return Boolean(dates?.check_in_at && dates?.check_out_at);
 }
+
+/** Group roster members by `group.id`, placing the coordinator first. */
+export function groupMembersById(people: Registration[]): Map<string, Registration[]> {
+  const byId = new Map<string, Registration[]>();
+  for (const person of people) {
+    const id = person.group?.id?.trim();
+    if (!id) continue;
+    const list = byId.get(id) ?? [];
+    list.push(person);
+    byId.set(id, list);
+  }
+  for (const [id, list] of byId) {
+    byId.set(
+      id,
+      list.toSorted((a, b) => {
+        const aLead = a.group?.is_coordinator ? 0 : 1;
+        const bLead = b.group?.is_coordinator ? 0 : 1;
+        if (aLead !== bLead) return aLead - bLead;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      }),
+    );
+  }
+  return byId;
+}

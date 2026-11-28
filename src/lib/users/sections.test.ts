@@ -4,6 +4,7 @@ import {
   doneCategorySplit,
   findPaidZeroFeeRegistrations,
   formatDoneSplit,
+  groupMembersById,
   hasStay,
   inSelectedCategories,
   isOrgTeamCategory,
@@ -162,5 +163,46 @@ describe("org stay helpers", () => {
         complimentary_stay: null,
       }),
     ).toBe(true);
+  });
+
+  it("groups members by group id with the coordinator first", () => {
+    const group = {
+      id: "grp-1",
+      institution: "SRM",
+      coordinator_name: "Dr. Annapurani.K",
+      coordinator_email: "annapook@srmist.edu.in",
+    };
+    const people: Registration[] = [
+      {
+        email: "visalakp@srmist.edu.in",
+        name: "Dr. P. Visalakshi",
+        category: "Attendee – Group",
+        affiliation: "SRM",
+        status: "done",
+        group: { ...group, is_coordinator: false },
+      },
+      {
+        email: "annapook@srmist.edu.in",
+        name: "Dr. Annapurani.K",
+        category: "Attendee – Group",
+        affiliation: "SRM",
+        status: "done",
+        group: { ...group, is_coordinator: true },
+      },
+      {
+        email: "karthikc@srmist.edu.in",
+        name: "Dr. P. C. Karthik",
+        category: "Attendee – Group",
+        affiliation: "SRM",
+        status: "done",
+        group: { ...group, is_coordinator: false },
+      },
+    ];
+    const grouped = groupMembersById(people).get("grp-1") ?? [];
+    expect(grouped.map((p) => p.email)).toEqual([
+      "annapook@srmist.edu.in",
+      "karthikc@srmist.edu.in",
+      "visalakp@srmist.edu.in",
+    ]);
   });
 });

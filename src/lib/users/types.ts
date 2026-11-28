@@ -23,7 +23,15 @@ export const registrationPaperSchema = z.object({
   title: z.string().catch(""),
 });
 
-/** Member list omits papers, stay, and transaction ids; detail sends them (possibly empty). */
+export const registrationGroupSchema = z.object({
+  id: z.string(),
+  institution: z.string().catch(""),
+  coordinator_name: z.string().catch(""),
+  coordinator_email: z.string().catch(""),
+  is_coordinator: z.boolean().catch(false),
+});
+
+/** Member list omits papers, stay, group, and transaction ids; detail sends them (possibly empty). */
 export const registrationSchema = z.object({
   email: z.string(),
   name: z.string(),
@@ -35,6 +43,7 @@ export const registrationSchema = z.object({
   registration_transaction_ids: z.array(z.string()).nullish(),
   stay: registrationStaySchema.nullish(),
   complimentary_stay: complimentaryStaySchema.nullish(),
+  group: registrationGroupSchema.nullish(),
 });
 
 export const registrationListSchema = z.object({
@@ -89,6 +98,7 @@ export const syncReportSchema = z.object({
 export type RegistrationStay = z.infer<typeof registrationStaySchema>;
 export type ComplimentaryStay = z.infer<typeof complimentaryStaySchema>;
 export type RegistrationPaper = z.infer<typeof registrationPaperSchema>;
+export type RegistrationGroup = z.infer<typeof registrationGroupSchema>;
 export type Registration = z.infer<typeof registrationSchema>;
 export type RevenueMoney = z.infer<typeof moneySchema>;
 export type Revenue = z.infer<typeof revenueSchema>;

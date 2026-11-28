@@ -245,7 +245,10 @@ export function StickyActions({ children }: { children: React.ReactNode }) {
         aria-hidden
         className="h-[calc(4.5rem+var(--desk-nav-h,0px))] shrink-0 sm:h-[calc(4rem+var(--desk-nav-h,0px))]"
       />
-      <div className="fixed inset-x-0 bottom-(--desk-nav-h,0px) z-20 border-t bg-background/90 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:left-[248px]">
+      <div
+        data-sticky-actions=""
+        className="fixed inset-x-0 bottom-(--desk-nav-h,0px) z-20 border-t bg-background/90 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:left-[var(--sidebar-w,248px)]"
+      >
         <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2 px-4 sm:px-6">
           {children}
         </div>

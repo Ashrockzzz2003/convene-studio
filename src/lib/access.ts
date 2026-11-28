@@ -1,4 +1,4 @@
-import { isGuest, type User } from "@/lib/auth/types";
+import { emailsMatch, isGuest, type User } from "@/lib/auth/types";
 
 /**
  * UX-only mirror of backend `config/acl/roles.yaml` (and android `AccessRules.kt`).
@@ -267,8 +267,30 @@ export const canCreateGeneralAdmin = (user: User) => isSuper(user);
 /** Platform or general admin may assign the org admin role. */
 export const canAssignOrgAdmin = (user: User) => isSuper(user) || isGeneral(user);
 
-/** AI mode is platform and general admins until more roles are added. */
-export const canUseAgent = (user: User) => isSuper(user) || isGeneral(user);
+/** Floating bar and AI mode. Keep this list in sync with AGENT_EMAILS in agent/server.mjs. */
+const AGENT_EMAILS = ["ashrockzzz2003@gmail.com", "m_ritwik@cb.amrita.edu"] as const;
+
+export const canUseAgent = (user: User) => AGENT_EMAILS.some((email) => emailsMatch(user.email, email));
+
+/** Any signed-in staff member can review and approve their own MCP-proposed AI actions; guests cannot. */
+export const canSeeAiActions = (user: User) => !isGuest(user);
+
+/** Platform and general admins see the conference-wide AI write audit log and can reject any pending action. */
+export const canSeeAllAiActions = (user: User) => isSuper(user) || isGeneral(user);
+
+/** Requester, a Finance member, a general admin, or a platform admin. A cancelled spend stays closed. */
+export function canEditProcurement(
+  user: User,
+  item: { status: string; requested_by_user_id: string },
+) {
+  if (item.status === "CANCELLED") return false;
+  if (isSuper(user) || isGeneral(user)) return true;
+  if (user.id === item.requested_by_user_id) return true;
+  return can(user, "procurement.write", ORG_IDS.finance);
+}
+
+/** Only a general or platform admin may move a spend to another desk. */
+export const canChangeSpendDesk = (user: User) => isSuper(user) || isGeneral(user);
 
 /** Any signed-in desk member can propose (backend `anyMembership`); guests cannot. */
 export const canProcurementWrite = (user: User) =>

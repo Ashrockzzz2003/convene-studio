@@ -19,6 +19,8 @@ import { Route as GuestSignInRouteImport } from './routes/_guest/sign-in'
 import { Route as GuestWelcomeRouteImport } from './routes/_guest/welcome'
 import { Route as AuthenticatedAgentIndexRouteImport } from './routes/_authenticated/agent/index'
 import { Route as AuthenticatedAgentConversationIdRouteImport } from './routes/_authenticated/agent/$conversationId'
+import { Route as AuthenticatedAiActionsIndexRouteImport } from './routes/_authenticated/ai-actions/index'
+import { Route as AuthenticatedAiActionsActionIdRouteImport } from './routes/_authenticated/ai-actions/$actionId'
 import { Route as AuthenticatedFinanceIndexRouteImport } from './routes/_authenticated/finance/index'
 import { Route as AuthenticatedHubIndexRouteImport } from './routes/_authenticated/hub/index'
 import { Route as AuthenticatedPrIndexRouteImport } from './routes/_authenticated/pr/index'
@@ -89,6 +91,18 @@ const AuthenticatedAgentConversationIdRoute =
     id: '/$conversationId',
     path: '/$conversationId',
     getParentRoute: () => AuthenticatedAgentRouteRoute,
+  } as any)
+const AuthenticatedAiActionsIndexRoute =
+  AuthenticatedAiActionsIndexRouteImport.update({
+    id: '/ai-actions/',
+    path: '/ai-actions/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedAiActionsActionIdRoute =
+  AuthenticatedAiActionsActionIdRouteImport.update({
+    id: '/ai-actions/$actionId',
+    path: '/ai-actions/$actionId',
+    getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedFinanceIndexRoute =
   AuthenticatedFinanceIndexRouteImport.update({
@@ -218,11 +232,13 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
   '/agent/$conversationId': typeof AuthenticatedAgentConversationIdRoute
+  '/ai-actions/$actionId': typeof AuthenticatedAiActionsActionIdRoute
   '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
   '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/staff/work': typeof AuthenticatedStaffWorkRoute
   '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
   '/agent/': typeof AuthenticatedAgentIndexRoute
+  '/ai-actions/': typeof AuthenticatedAiActionsIndexRoute
   '/finance/': typeof AuthenticatedFinanceIndexRoute
   '/hub/': typeof AuthenticatedHubIndexRoute
   '/pr/': typeof AuthenticatedPrIndexRoute
@@ -248,11 +264,13 @@ export interface FileRoutesByTo {
   '/sign-in': typeof GuestSignInRoute
   '/welcome': typeof GuestWelcomeRoute
   '/agent/$conversationId': typeof AuthenticatedAgentConversationIdRoute
+  '/ai-actions/$actionId': typeof AuthenticatedAiActionsActionIdRoute
   '/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
   '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/staff/work': typeof AuthenticatedStaffWorkRoute
   '/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
   '/agent': typeof AuthenticatedAgentIndexRoute
+  '/ai-actions': typeof AuthenticatedAiActionsIndexRoute
   '/finance': typeof AuthenticatedFinanceIndexRoute
   '/hub': typeof AuthenticatedHubIndexRoute
   '/pr': typeof AuthenticatedPrIndexRoute
@@ -282,11 +300,13 @@ export interface FileRoutesById {
   '/_guest/sign-in': typeof GuestSignInRoute
   '/_guest/welcome': typeof GuestWelcomeRoute
   '/_authenticated/agent/$conversationId': typeof AuthenticatedAgentConversationIdRoute
+  '/_authenticated/ai-actions/$actionId': typeof AuthenticatedAiActionsActionIdRoute
   '/_authenticated/pr/$posterId': typeof AuthenticatedPrPosterIdRoute
   '/_authenticated/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/_authenticated/staff/work': typeof AuthenticatedStaffWorkRoute
   '/_authenticated/transport/$requestId': typeof AuthenticatedTransportRequestIdRoute
   '/_authenticated/agent/': typeof AuthenticatedAgentIndexRoute
+  '/_authenticated/ai-actions/': typeof AuthenticatedAiActionsIndexRoute
   '/_authenticated/finance/': typeof AuthenticatedFinanceIndexRoute
   '/_authenticated/hub/': typeof AuthenticatedHubIndexRoute
   '/_authenticated/pr/': typeof AuthenticatedPrIndexRoute
@@ -315,11 +335,13 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/welcome'
     | '/agent/$conversationId'
+    | '/ai-actions/$actionId'
     | '/pr/$posterId'
     | '/staff/$userId'
     | '/staff/work'
     | '/transport/$requestId'
     | '/agent/'
+    | '/ai-actions/'
     | '/finance/'
     | '/hub/'
     | '/pr/'
@@ -345,11 +367,13 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/welcome'
     | '/agent/$conversationId'
+    | '/ai-actions/$actionId'
     | '/pr/$posterId'
     | '/staff/$userId'
     | '/staff/work'
     | '/transport/$requestId'
     | '/agent'
+    | '/ai-actions'
     | '/finance'
     | '/hub'
     | '/pr'
@@ -378,11 +402,13 @@ export interface FileRouteTypes {
     | '/_guest/sign-in'
     | '/_guest/welcome'
     | '/_authenticated/agent/$conversationId'
+    | '/_authenticated/ai-actions/$actionId'
     | '/_authenticated/pr/$posterId'
     | '/_authenticated/staff/$userId'
     | '/_authenticated/staff/work'
     | '/_authenticated/transport/$requestId'
     | '/_authenticated/agent/'
+    | '/_authenticated/ai-actions/'
     | '/_authenticated/finance/'
     | '/_authenticated/hub/'
     | '/_authenticated/pr/'
@@ -479,6 +505,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/agent/$conversationId'
       preLoaderRoute: typeof AuthenticatedAgentConversationIdRouteImport
       parentRoute: typeof AuthenticatedAgentRouteRoute
+    }
+    '/_authenticated/ai-actions/': {
+      id: '/_authenticated/ai-actions/'
+      path: '/ai-actions'
+      fullPath: '/ai-actions/'
+      preLoaderRoute: typeof AuthenticatedAiActionsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/ai-actions/$actionId': {
+      id: '/_authenticated/ai-actions/$actionId'
+      path: '/ai-actions/$actionId'
+      fullPath: '/ai-actions/$actionId'
+      preLoaderRoute: typeof AuthenticatedAiActionsActionIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/finance/': {
       id: '/_authenticated/finance/'
@@ -650,10 +690,12 @@ const AuthenticatedAgentRouteRouteWithChildren =
 interface AuthenticatedRouteChildren {
   AuthenticatedAgentRouteRoute: typeof AuthenticatedAgentRouteRouteWithChildren
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
+  AuthenticatedAiActionsActionIdRoute: typeof AuthenticatedAiActionsActionIdRoute
   AuthenticatedPrPosterIdRoute: typeof AuthenticatedPrPosterIdRoute
   AuthenticatedStaffUserIdRoute: typeof AuthenticatedStaffUserIdRoute
   AuthenticatedStaffWorkRoute: typeof AuthenticatedStaffWorkRoute
   AuthenticatedTransportRequestIdRoute: typeof AuthenticatedTransportRequestIdRoute
+  AuthenticatedAiActionsIndexRoute: typeof AuthenticatedAiActionsIndexRoute
   AuthenticatedFinanceIndexRoute: typeof AuthenticatedFinanceIndexRoute
   AuthenticatedHubIndexRoute: typeof AuthenticatedHubIndexRoute
   AuthenticatedPrIndexRoute: typeof AuthenticatedPrIndexRoute
@@ -676,10 +718,12 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAgentRouteRoute: AuthenticatedAgentRouteRouteWithChildren,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
+  AuthenticatedAiActionsActionIdRoute: AuthenticatedAiActionsActionIdRoute,
   AuthenticatedPrPosterIdRoute: AuthenticatedPrPosterIdRoute,
   AuthenticatedStaffUserIdRoute: AuthenticatedStaffUserIdRoute,
   AuthenticatedStaffWorkRoute: AuthenticatedStaffWorkRoute,
   AuthenticatedTransportRequestIdRoute: AuthenticatedTransportRequestIdRoute,
+  AuthenticatedAiActionsIndexRoute: AuthenticatedAiActionsIndexRoute,
   AuthenticatedFinanceIndexRoute: AuthenticatedFinanceIndexRoute,
   AuthenticatedHubIndexRoute: AuthenticatedHubIndexRoute,
   AuthenticatedPrIndexRoute: AuthenticatedPrIndexRoute,

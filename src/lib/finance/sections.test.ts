@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canActOnFinanceReview,
+  canEditProcurement,
   canProcurementWrite,
   canReadFinancePool,
   canRejectFinance,
@@ -19,6 +20,7 @@ import {
   listPoolTotals,
   parseRupees,
   personLabel,
+  SPEND_VERTICALS,
   stageName,
   coverageDetail,
   coveragePhrase,
@@ -45,6 +47,13 @@ function user(overrides: Partial<User> = {}): User {
 }
 
 describe("finance sections", () => {
+  it("lets a spend be charged to Registrations or Finance", () => {
+    expect(SPEND_VERTICALS).toEqual(
+      expect.arrayContaining(["registration", "finance", "hall", "pr"]),
+    );
+    expect(SPEND_VERTICALS).not.toContain("design");
+  });
+
   it("sums and compacts amounts for tiles", () => {
     expect(
       sumCents([{ amount_cents: 4_850_000 }, { amount_cents: null }, { amount_cents: 1_200_000 }]),
@@ -408,6 +417,34 @@ describe("finance access", () => {
           memberships: [{ org_id: ORG_IDS.registration, org_slug: "registration", role: "admin" }],
         }),
       ),
+    ).toBe(false);
+  });
+
+  it("lets the requester, finance, and admins edit a spend", () => {
+    const spend = { status: "IN_REVIEW", requested_by_user_id: "owner" };
+    expect(canEditProcurement(user({ id: "owner" }), spend)).toBe(true);
+    expect(
+      canEditProcurement(
+        user({
+          memberships: [{ org_id: ORG_IDS.finance, org_slug: "finance", role: "member" }],
+        }),
+        spend,
+      ),
+    ).toBe(true);
+    expect(canEditProcurement(user({ is_general_admin: true }), spend)).toBe(true);
+    expect(
+      canEditProcurement(
+        user({
+          memberships: [{ org_id: ORG_IDS.hall, org_slug: "hall", role: "admin" }],
+        }),
+        spend,
+      ),
+    ).toBe(false);
+    expect(
+      canEditProcurement(user({ is_platform_administrator: true }), {
+        status: "CANCELLED",
+        requested_by_user_id: "owner",
+      }),
     ).toBe(false);
   });
 

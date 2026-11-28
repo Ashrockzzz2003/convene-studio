@@ -3,10 +3,17 @@ import { cn } from "cn";
 import { PanelLeftClose, PanelLeftOpen, Sparkles, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { DottedLogo } from "@/components/brand/dotted-logo";
+import { GlobalAgentDock } from "@/components/agent/global-agent-dock";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { DESK_META } from "@/components/shell/desks";
 import { buttonVariants } from "@/components/ui/button";
-import { canStaffWriteAnywhere, canUseAgent, type Desk, visibleDesks } from "@/lib/access";
+import {
+  canStaffWriteAnywhere,
+  canUseAgent,
+  type Desk,
+  visibleDesks,
+} from "@/lib/access";
+import { usePromptBar } from "@/lib/agent/prompt-bar";
 import type { User } from "@/lib/auth/types";
 
 const SIDEBAR_COLLAPSED_KEY = "convene.sidebar-collapsed";
@@ -35,29 +42,33 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
   const showPeople = canStaffWriteAnywhere(user);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
+  const agentEnabled = canUseAgent(user);
+  const [promptBar] = usePromptBar();
+  const showDock = agentEnabled && promptBar;
+  const agentWindow = isAgentPath(pathname) || isAiActionsPath(pathname);
   useEffect(() => {
-    if (!canUseAgent(user)) return;
+    // The dock owns Cmd/Ctrl+K and J while it is on screen. Otherwise those keys open AI mode, or leave it for the Hub.
+    if (!agentEnabled || (showDock && !agentWindow)) return;
     function onKey(event: KeyboardEvent) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key !== "k" && key !== "j") return;
       event.preventDefault();
-      void navigate({ to: isAgentPath(pathname) ? "/hub" : "/agent" });
+      void navigate({ to: agentWindow ? "/hub" : "/agent" });
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate, pathname, user]);
+  }, [agentEnabled, agentWindow, navigate, showDock]);
   const peopleActive = isPeoplePath(pathname);
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const liveDesks = desks.flatMap((desk) => {
     const meta = DESK_META[desk];
     return meta.to ? [{ desk, ...meta, to: meta.to }] : [];
   });
-  const agentMode = isAgentPath(pathname);
 
-  if (agentMode) {
+  if (agentWindow) {
     return (
-      <main id="main" className="h-dvh overflow-hidden">
+      <main id="main" className="h-dvh overflow-hidden [--desk-nav-h:0px] [--sidebar-w:0px]">
         {children}
       </main>
     );
@@ -66,8 +77,13 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
   return (
     <div
       className={cn(
-        "min-h-dvh lg:grid",
-        collapsed ? "lg:grid-cols-[72px_minmax(0,1fr)]" : "lg:grid-cols-[248px_minmax(0,1fr)]",
+        "min-h-dvh lg:grid has-[[data-sticky-actions]]:[--sticky-actions-h:4.25rem]",
+        collapsed
+          ? "lg:grid-cols-[72px_minmax(0,1fr)] lg:[--sidebar-w:72px]"
+          : "lg:grid-cols-[248px_minmax(0,1fr)] lg:[--sidebar-w:248px]",
+        liveDesks.length > 1 &&
+          "[--desk-nav-h:calc(4rem+env(safe-area-inset-bottom))] lg:[--desk-nav-h:0px]",
+        showDock && "[--agent-dock-h:4.5rem]",
       )}
     >
       <aside
@@ -116,7 +132,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
           </button>
         </div>
 
-        {desks.length > 0 || canUseAgent(user) ? (
+        {desks.length > 0 || agentEnabled ? (
           <nav
             aria-label="Desks"
             className={cn(
@@ -124,7 +140,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
               collapsed ? "w-full items-center" : "px-3",
             )}
           >
-            {canUseAgent(user) ? <AiModeNav pathname={pathname} collapsed={collapsed} /> : null}
+            {agentEnabled ? <AiModeNav pathname={pathname} collapsed={collapsed} /> : null}
             {desks.map((desk) => (
               <DeskLink key={desk} desk={desk} pathname={pathname} collapsed={collapsed} />
             ))}
@@ -181,7 +197,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
                 <Users className="size-5" />
               </Link>
             ) : null}
-            {canUseAgent(user) ? <AiModeLink pathname={pathname} /> : null}
+            {agentEnabled ? <AiModeLink pathname={pathname} /> : null}
             <AccountMenu user={user} variant="compact" />
           </div>
         </header>
@@ -190,12 +206,15 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
           id="main"
           className={cn(
             "flex-1",
-            liveDesks.length > 1 &&
-              "pb-[calc(4rem+env(safe-area-inset-bottom))] [--desk-nav-h:calc(4rem+env(safe-area-inset-bottom))] lg:pb-0 lg:[--desk-nav-h:0px]",
+            showDock
+              ? "pb-[calc(var(--desk-nav-h,0px)+var(--sticky-actions-h,0px)+5.5rem)]"
+              : liveDesks.length > 1 && "pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0",
           )}
         >
           {children}
         </main>
+
+        {showDock ? <GlobalAgentDock userId={user.id} /> : null}
 
         {liveDesks.length > 1 ? (
           <nav
@@ -228,6 +247,10 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
 
 function isAgentPath(pathname: string) {
   return pathname === "/agent" || pathname.startsWith("/agent/");
+}
+
+function isAiActionsPath(pathname: string) {
+  return pathname === "/ai-actions" || pathname.startsWith("/ai-actions/");
 }
 
 function AiModeLink({ pathname }: { pathname: string }) {

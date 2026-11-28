@@ -439,7 +439,7 @@ function PeoplePlaceHome({ user }: { user: User }) {
               type="button"
               onClick={() => openAssign()}
               className={cn(
-                "fixed right-4 bottom-[calc(var(--desk-nav-h,env(safe-area-inset-bottom))+1.25rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg sm:hidden",
+                "fixed right-4 bottom-[calc(var(--desk-nav-h,env(safe-area-inset-bottom))+var(--agent-dock-h,0px)+1.25rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg sm:hidden",
               )}
               aria-label="Assign work"
             >

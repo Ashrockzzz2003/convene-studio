@@ -26,6 +26,30 @@ const COUNT = /\d[\d,]*(?=\s+(?:registrations|people|registrants|pending|done|pa
 const MARKDOWN = /(!?)\[([^\]\n]{1,180})\]\(([^)\n]{1,2000})\)/;
 const RECORD_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
+const APPROVAL_ID = /(?:^|[\s("'])\/ai-actions\/([A-Za-z0-9_-]{1,80})(?=$|[\s)"'.,;:])/g;
+
+/** Ids of AI actions named in an answer, in first-seen order. */
+export function approvalActionIds(text: string): string[] {
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  const add = (id: string | undefined) => {
+    if (!id || !RECORD_ID.test(id) || seen.has(id)) return;
+    seen.add(id);
+    ids.push(id);
+  };
+  collectApprovalIds(segmentAnswer(text, []), add);
+  APPROVAL_ID.lastIndex = 0;
+  for (const match of text.matchAll(APPROVAL_ID)) add(match[1]);
+  return ids;
+}
+
+function collectApprovalIds(parts: AnswerPart[], add: (id: string | undefined) => void) {
+  for (const part of parts) {
+    if (part.kind === "link") add(/^\/ai-actions\/([^/]+)$/.exec(part.href)?.[1]);
+    else if (part.kind === "em" || part.kind === "heading" || part.kind === "item") collectApprovalIds(part.parts, add);
+  }
+}
+
 /** Split an answer into text, bold metrics, rupee amounts, and known registrants. */
 export function segmentAnswer(text: string, people: AnswerPerson[]): AnswerPart[] {
   const names = [...people]
@@ -309,10 +333,11 @@ function markdownPart(image: boolean, label: string, rawHref: string, people: An
 
 /** Keep a same-app record path. Anything else is not a Convene page. */
 export function acceptedAppHref(raw: string) {
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return null;
+  const normalized = normalizeAppApprovalUrl(raw) ?? raw;
+  if (!normalized.startsWith("/") || normalized.startsWith("//") || normalized.includes("\\")) return null;
   let url: URL;
   try {
-    url = new URL(raw, "https://convene.local");
+    url = new URL(normalized, "https://convene.local");
   } catch {
     return null;
   }
@@ -326,7 +351,17 @@ export function acceptedAppHref(raw: string) {
     return q ? `/users?q=${encodeURIComponent(q)}` : "/users";
   }
   if (url.search) return null;
-  if (path === "/finance" || path === "/stay" || path === "/hub" || path === "/pr" || path === "/staff") return path;
+  if (
+    path === "/finance" ||
+    path === "/stay" ||
+    path === "/hub" ||
+    path === "/pr" ||
+    path === "/staff" ||
+    path === "/ai-actions"
+  ) {
+    return path;
+  }
+  if (parts[0] === "ai-actions" && parts.length === 2 && isRecordId(parts[1])) return path;
   if (parts[0] === "staff" && parts[1] === "allotments" && parts.length === 3 && isRecordId(parts[2])) return path;
   if (parts[0] === "staff" && parts.length === 2 && parts[1] !== "allotments" && parts[1] !== "work" && isRecordId(parts[1])) {
     return path;
@@ -387,6 +422,21 @@ function isBlockedHost(hostname: string) {
 
 function isRecordId(value: string | undefined) {
   return typeof value === "string" && RECORD_ID.test(value);
+}
+
+/** Converts an absolute Convene Studio approval_url (e.g. from STUDIO_BASE_URL) into a clean in-app path. */
+function normalizeAppApprovalUrl(raw: string): string | null {
+  if (raw.startsWith("/")) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  const cleanPath = url.pathname.replace(/\/+$/, "");
+  if (!/^\/ai-actions(?:\/[A-Za-z0-9_-]{1,80})?$/.test(cleanPath)) return null;
+  return cleanPath;
 }
 
 function titleCaseShouting(name: string) {

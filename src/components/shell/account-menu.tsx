@@ -5,6 +5,7 @@ import { useTheme } from "@/components/theme-provider";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -14,6 +15,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { usePromptBar } from "@/lib/agent/prompt-bar";
+import { canUseAgent } from "@/lib/access";
 import { useSignOut } from "@/lib/auth/session";
 import { displayName, roleSummary, type User } from "@/lib/auth/types";
 
@@ -38,6 +41,8 @@ export function AccountMenu({ user, variant }: { user: User; variant: "sidebar" 
   const { theme, setTheme } = useTheme();
   const signOut = useSignOut();
   const navigate = useNavigate();
+  const agentEnabled = canUseAgent(user);
+  const [promptBar, setPromptBar] = usePromptBar();
 
   return (
     <DropdownMenu>
@@ -90,6 +95,23 @@ export function AccountMenu({ user, variant }: { user: User; variant: "sidebar" 
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
+        {agentEnabled ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Prompt bar</DropdownMenuLabel>
+              <DropdownMenuCheckboxItem
+                checked={promptBar}
+                onCheckedChange={(checked) => setPromptBar(checked === true)}
+              >
+                Show on every desk
+              </DropdownMenuCheckboxItem>
+              <p className="px-1.5 pt-0.5 pb-1.5 text-xs text-muted-foreground">
+                Turn off to open AI from AI mode.
+              </p>
+            </DropdownMenuGroup>
+          </>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={signOut.isPending}

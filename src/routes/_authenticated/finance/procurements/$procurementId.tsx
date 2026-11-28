@@ -4,6 +4,7 @@ import {
   Check,
   FileText,
   MessageSquare,
+  Pencil,
   RotateCw,
   Send,
   ShieldAlert,
@@ -35,6 +36,7 @@ import {
   settlementPresentation,
   workflowTone,
 } from "@/components/finance/bits";
+import { EditProcurementDialog } from "@/components/finance/edit-procurement-dialog";
 import { SpendBillsCarousel } from "@/components/finance/spend-bills-carousel";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,6 +54,7 @@ import {
   canActOnFinanceReview,
   canBillWrite,
   canDispatchProcurement,
+  canEditProcurement,
   canProcurementComment,
   canProcurementWrite,
   canRejectFinance,
@@ -229,6 +232,8 @@ function DetailView({
   const canApprove = item.status === "IN_REVIEW" && canActOnFinanceReview(user, item.reviewers);
   const canReject = canRejectFinance(user, item);
   const approveGlobally = canApprove && (isSuper(user) || isGeneral(user));
+  const canEdit = canEditProcurement(user, item);
+  const [editOpen, setEditOpen] = useState(false);
   const submit = useSubmitProcurement(item.id);
   const approve = useApproveProcurement(item.id);
   const cancel = useCancelProcurement(item.id);
@@ -293,17 +298,31 @@ function DetailView({
                 <p className="text-xs text-muted-foreground">{item.requested_by_name}</p>
               ) : null}
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="shrink-0 rounded-full"
-              onClick={onRefresh}
-              disabled={refreshing}
-              aria-label="Refresh"
-            >
-              {refreshing ? <Spinner /> : <RotateCw />}
-            </Button>
+            <div className="flex shrink-0 items-center gap-1">
+              {canEdit ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() => setEditOpen(true)}
+                >
+                  <Pencil data-icon="inline-start" />
+                  Edit
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={onRefresh}
+                disabled={refreshing}
+                aria-label="Refresh"
+              >
+                {refreshing ? <Spinner /> : <RotateCw />}
+              </Button>
+            </div>
           </div>
 
           <Amount
@@ -588,6 +607,7 @@ function DetailView({
         id={item.id}
       />
       <UploadBillDialog open={uploadOpen} onOpenChange={setUploadOpen} procurementId={item.id} />
+      <EditProcurementDialog open={editOpen} onOpenChange={setEditOpen} item={item} />
     </>
   );
 }

@@ -76,6 +76,8 @@ import { allotmentStatusLabel, flattenPoolRooms, stayWindowLabel } from "@/lib/s
 import {
   downloadEarningsCsv,
   formatRupees,
+  groupRegistrationReceipts,
+  matchesPaymentPurpose,
   paidForEmail,
   receiptsForEmail,
   taken,
@@ -86,6 +88,7 @@ import {
   doneCategorySplit,
   findPaidZeroFeeRegistrations,
   formatDoneSplit,
+  groupMembersById,
   hasStay,
   inSelectedCategories,
   isOrgTeamCategory,
@@ -94,6 +97,7 @@ import {
 } from "@/lib/users/sections";
 import type {
   Registration,
+  RegistrationGroup,
   RegistrationPaper,
   RegistrationStatus,
   RevenueReceipt,
@@ -124,6 +128,7 @@ const searchSchema = z.object({
       return list.length ? list : undefined;
     }),
   paper: z.string().optional().catch(undefined),
+  group: z.string().optional().catch(undefined),
   sort: z.enum(SORTS).optional().catch(undefined),
   dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
@@ -180,6 +185,10 @@ function RegistrationsList() {
 
   const people = regsQuery.data ?? EMPTY_PEOPLE;
   const receipts = showDetail ? (earningsQuery.data?.receipts ?? EMPTY_RECEIPTS) : EMPTY_RECEIPTS;
+  const groupById = useMemo(
+    () => (showDetail ? groupMembersById(people) : new Map<string, Registration[]>()),
+    [people, showDetail],
+  );
   const selectedCategories = categoryList(search.category);
   const roster = useMemo(() => {
     const allByCategory = new Map<string, number>();
@@ -192,7 +201,7 @@ function RegistrationsList() {
         showDetail &&
         search.purpose &&
         earningsQuery.data &&
-        receiptsForEmail(receipts, person.email, search.purpose).length === 0
+        !matchesPaymentPurpose(person, receipts, search.purpose)
       ) {
         continue;
       }
@@ -201,6 +210,9 @@ function RegistrationsList() {
         search.paper &&
         !(person.papers ?? []).some((paper) => paper.paper_id === search.paper)
       ) {
+        continue;
+      }
+      if (showDetail && search.group && person.group?.id !== search.group) {
         continue;
       }
       const key = person.category || "Unknown";
@@ -239,6 +251,7 @@ function RegistrationsList() {
     search.purpose,
     selectedCategories,
     search.paper,
+    search.group,
     listStatus,
   ]);
   const { allByCategory, counts: categoryCounts, donePeople, visible, doneSplit, done } = roster;
@@ -321,8 +334,20 @@ function RegistrationsList() {
       (showDetail && search.stay) ||
       (showDetail && search.purpose) ||
       (showDetail && search.paper) ||
+      (showDetail && search.group) ||
       selectedCategories.length > 0,
   );
+  const selectGroup = (groupId: string) => {
+    setQuery("");
+    navigate({
+      search: (s) => ({
+        ...s,
+        q: undefined,
+        group: s.group === groupId ? undefined : groupId,
+      }),
+      replace: true,
+    });
+  };
   const view = search.view === "table" ? "table" : "grid";
   const sort = search.sort ?? "name";
   const dir = search.dir ?? "asc";
@@ -595,6 +620,12 @@ function RegistrationsList() {
                   onClear={() => navigate({ search: (s) => ({ ...s, paper: undefined }), replace: true })}
                 />
               ) : null}
+              {showDetail && search.group ? (
+                <FilterChip
+                  label={groupChipLabel(search.group, groupById.get(search.group))}
+                  onClear={() => navigate({ search: (s) => ({ ...s, group: undefined }), replace: true })}
+                />
+              ) : null}
             </div>
             <div className="ml-auto flex items-center gap-2">
               {view === "grid" ? (
@@ -761,11 +792,13 @@ function RegistrationsList() {
                 people={listedPeople}
                 roomsById={roomsById}
                 flaggedByEmail={flaggedByEmail}
+                groupById={groupById}
                 showDetail={showDetail}
                 showStayLink={showStayLinks}
                 receipts={receipts}
                 withGst={withGst}
                 purpose={search.purpose}
+                onSelectGroup={selectGroup}
                 paidFor={(email) =>
                   showDetail ? paidForEmail(receipts, email, withGst, search.purpose) : null
                 }
@@ -784,11 +817,13 @@ function RegistrationsList() {
                     person={person}
                     flagged={flaggedByEmail.get(person.email.trim().toLowerCase())}
                     room={showDetail && person.stay ? roomsById.get(person.stay.room_id) : undefined}
+                    groupMembers={person.group ? groupById.get(person.group.id) : undefined}
                     showDetail={showDetail}
                     showStayLink={showStayLinks}
                     receipts={receipts}
                     withGst={withGst}
                     purpose={search.purpose}
+                    onSelectGroup={selectGroup}
                     paid={
                       showDetail
                         ? paidForEmail(receipts, person.email, withGst, search.purpose)
@@ -1100,11 +1135,13 @@ function RegistrationsTable({
   people,
   roomsById,
   flaggedByEmail,
+  groupById,
   showDetail,
   showStayLink,
   receipts,
   withGst,
   purpose,
+  onSelectGroup,
   paidFor,
   sort,
   dir,
@@ -1113,11 +1150,13 @@ function RegistrationsTable({
   people: Registration[];
   roomsById: Map<string, RoomRef>;
   flaggedByEmail: Map<string, PaidZeroFeeFlag>;
+  groupById: Map<string, Registration[]>;
   showDetail: boolean;
   showStayLink: boolean;
   receipts: RevenueReceipt[];
   withGst: boolean;
   purpose?: string;
+  onSelectGroup: (groupId: string) => void;
   paidFor: (email: string) => number | null;
   sort: SortKey;
   dir: "asc" | "desc";
@@ -1144,6 +1183,7 @@ function RegistrationsTable({
           {people.map((person) => {
             const paid = paidFor(person.email);
             const flagged = flaggedByEmail.get(person.email.trim().toLowerCase());
+            const groupMembers = person.group ? groupById.get(person.group.id) : undefined;
             return (
             <TableRow
               key={person.email}
@@ -1184,10 +1224,19 @@ function RegistrationsTable({
                 <StatusBadge status={person.status} />
               </TableCell>
               <TableCell className="max-w-[16rem] whitespace-normal">
-                <RoleWithPapersButton
-                  category={person.category}
-                  papers={showDetail ? person.papers : undefined}
-                />
+                <div className="flex min-w-0 flex-col items-start gap-1">
+                  <RoleWithPapersButton
+                    category={person.category}
+                    papers={showDetail ? person.papers : undefined}
+                  />
+                  {showDetail && person.group ? (
+                    <GroupAffiliationTag
+                      group={person.group}
+                      memberCount={groupMembers?.length}
+                      onSelect={onSelectGroup}
+                    />
+                  ) : null}
+                </div>
               </TableCell>
               <TableCell className="max-w-[14rem] whitespace-normal">
                 {person.affiliation.trim() ? (
@@ -1203,6 +1252,11 @@ function RegistrationsTable({
                       paid={paid}
                       ids={person.registration_transaction_ids}
                       receipts={receiptsForEmail(receipts, person.email, purpose)}
+                      group={person.group}
+                      groupMembers={groupMembers}
+                      groupReceipts={groupRegistrationReceipts(receipts, person.group)}
+                      purpose={purpose}
+                      onSelectGroup={onSelectGroup}
                       withGst={withGst}
                     />
                   </TableCell>
@@ -1228,21 +1282,25 @@ function RegistrationCard({
   person,
   flagged,
   room,
+  groupMembers,
   showDetail,
   showStayLink,
   receipts,
   withGst,
   purpose,
+  onSelectGroup,
   paid,
 }: {
   person: Registration;
   flagged?: PaidZeroFeeFlag;
   room?: RoomRef;
+  groupMembers?: Registration[];
   showDetail: boolean;
   showStayLink: boolean;
   receipts: RevenueReceipt[];
   withGst: boolean;
   purpose?: string;
+  onSelectGroup: (groupId: string) => void;
   paid: number | null;
 }) {
   return (
@@ -1299,6 +1357,15 @@ function RegistrationCard({
           papers={showDetail ? person.papers : undefined}
           withIcon
         />
+        {showDetail && person.group ? (
+          <div className="mt-1">
+            <GroupAffiliationTag
+              group={person.group}
+              memberCount={groupMembers?.length}
+              onSelect={onSelectGroup}
+            />
+          </div>
+        ) : null}
       </div>
       {showDetail ? (
         <div className="mt-auto flex items-center justify-between gap-2 border-t px-3 py-2 text-xs">
@@ -1309,6 +1376,11 @@ function RegistrationCard({
             paid={paid}
             ids={person.registration_transaction_ids}
             receipts={receiptsForEmail(receipts, person.email, purpose)}
+            group={person.group}
+            groupMembers={groupMembers}
+            groupReceipts={groupRegistrationReceipts(receipts, person.group)}
+            purpose={purpose}
+            onSelectGroup={onSelectGroup}
             withGst={withGst}
           />
         </div>
@@ -1382,15 +1454,63 @@ function RoleWithPapersButton({
   );
 }
 
+function GroupAffiliationTag({
+  group,
+  memberCount,
+  onSelect,
+}: {
+  group: RegistrationGroup;
+  memberCount?: number;
+  onSelect: (groupId: string) => void;
+}) {
+  const lead = displayName(group.coordinator_name || group.coordinator_email);
+  const count = memberCount ?? 0;
+  const label = group.is_coordinator
+    ? count > 1
+      ? `Registered group · ${count}`
+      : "Group coordinator"
+    : `Registered by ${lead}`;
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(group.id)}
+      title={
+        group.is_coordinator
+          ? `Filter to all ${count || ""} people registered by ${lead}`.trim()
+          : `Filter to ${lead}'s group`
+      }
+      className={cn(
+        "inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[0.7rem] font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+        group.is_coordinator
+          ? "border-sky-500/30 bg-sky-500/10 text-sky-800 hover:bg-sky-500/15 dark:text-sky-200"
+          : "border-border/80 bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground",
+      )}
+    >
+      <Users className="size-3 shrink-0" />
+      <span className="min-w-0 truncate">{label}</span>
+    </button>
+  );
+}
+
 function PaidAmountButton({
   paid,
   ids,
   receipts,
+  group,
+  groupMembers,
+  groupReceipts,
+  purpose,
+  onSelectGroup,
   withGst,
 }: {
   paid: number | null;
   ids: string[] | null | undefined;
   receipts: RevenueReceipt[];
+  group?: RegistrationGroup | null;
+  groupMembers?: Registration[];
+  groupReceipts?: RevenueReceipt[];
+  purpose?: string;
+  onSelectGroup?: (groupId: string) => void;
   withGst: boolean;
 }) {
   const label = paid == null ? "—" : formatRupees(paid);
@@ -1409,50 +1529,168 @@ function PaidAmountButton({
   const fromReceipts = [...amountByTxn.keys()];
   const fromIds = (ids ?? []).map((id) => id.trim()).filter(Boolean);
   const list = fromReceipts.length > 0 ? fromReceipts : fromIds;
-  if (!list.length) {
+
+  const isMember = Boolean(group && !group.is_coordinator);
+  const isCoordinator = Boolean(group?.is_coordinator);
+  const sharedReceipts = !purpose || purpose === "registration" ? (groupReceipts ?? []) : [];
+  const showGroupCoverage = isMember && (!purpose || purpose === "registration");
+  const otherMembers = isCoordinator
+    ? (groupMembers ?? []).filter(
+        (member) =>
+          member.email.trim().toLowerCase() !== group?.coordinator_email.trim().toLowerCase(),
+      )
+    : [];
+  const groupCount = groupMembers?.length ?? 0;
+  const leadName = group ? displayName(group.coordinator_name || group.coordinator_email) : "";
+
+  if (!list.length && !showGroupCoverage) {
     return (
       <span className={cn("font-medium tabular-nums", paid == null && "text-muted-foreground")}>
         {label}
       </span>
     );
   }
+
+  const groupOnly = list.length === 0 && showGroupCoverage;
+  const groupPlusOwn = list.length > 0 && showGroupCoverage;
+
   return (
     <Popover>
       <PopoverTrigger
         type="button"
         className={cn(
-          "inline-flex shrink-0 items-center rounded-full border bg-card/80 px-2.5 h-8 text-sm font-medium tabular-nums shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-          paid == null && "text-muted-foreground",
+          "inline-flex shrink-0 items-center gap-1 rounded-full border bg-card/80 px-2.5 h-8 text-sm font-medium tabular-nums shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+          groupOnly
+            ? "border-sky-500/30 bg-sky-500/10 text-xs text-sky-800 hover:bg-sky-500/15 dark:text-sky-200"
+            : paid == null && "text-muted-foreground",
         )}
       >
-        {label}
+        {groupOnly ? (
+          <>
+            <Users className="size-3.5 shrink-0" />
+            <span>Via group</span>
+          </>
+        ) : (
+          <>
+            <span>{label}</span>
+            {groupPlusOwn ? (
+              <span className="text-[0.65rem] font-normal text-muted-foreground">+ group</span>
+            ) : null}
+          </>
+        )}
       </PopoverTrigger>
-      <PopoverContent align="end" className="min-w-56 space-y-2 p-3">
-        <p className="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">
-          Transaction{list.length === 1 ? "" : "s"}
-        </p>
-        <ul className="flex list-none flex-col gap-1.5 p-0">
-          {list.map((id) => {
-            const amount = amountByTxn.get(id);
-            const purpose = purposeByTxn.get(id);
-            return (
-              <li key={id} className="rounded-lg bg-muted/60 px-2.5 py-2">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 font-mono text-xs break-all tabular-nums">{id}</p>
-                  {amount != null ? (
-                    <p className="shrink-0 text-xs font-medium tabular-nums">{formatRupees(amount)}</p>
+      <PopoverContent align="end" className="min-w-64 max-w-xs space-y-2.5 p-3">
+        {list.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">
+              Transaction{list.length === 1 ? "" : "s"}
+            </p>
+            <ul className="flex list-none flex-col gap-1.5 p-0">
+              {list.map((id) => {
+                const amount = amountByTxn.get(id);
+                const txnPurpose = purposeByTxn.get(id);
+                return (
+                  <li key={id} className="rounded-lg bg-muted/60 px-2.5 py-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="min-w-0 font-mono text-xs break-all tabular-nums">{id}</p>
+                      {amount != null ? (
+                        <p className="shrink-0 text-xs font-medium tabular-nums">{formatRupees(amount)}</p>
+                      ) : null}
+                    </div>
+                    {txnPurpose ? (
+                      <p className="mt-0.5 text-[0.65rem] text-muted-foreground">
+                        {paymentLabel(txnPurpose)}
+                        {isCoordinator && txnPurpose === "registration" && groupCount > 1
+                          ? ` · covers ${groupCount} people`
+                          : ""}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
+        {showGroupCoverage && group ? (
+          <div className={cn("space-y-1.5", list.length > 0 && "border-t pt-2.5")}>
+            <p className="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">
+              Group registration
+            </p>
+            <div className="rounded-lg border border-sky-500/20 bg-sky-500/[0.06] px-2.5 py-2 text-xs">
+              <p className="font-medium text-foreground">Paid by {leadName}</p>
+              {group.coordinator_email ? (
+                <p className="truncate text-[0.7rem] text-muted-foreground">
+                  {group.coordinator_email}
+                </p>
+              ) : null}
+              {sharedReceipts.length > 0 ? (
+                <div className="mt-1.5 space-y-1 border-t border-sky-500/15 pt-1.5">
+                  {sharedReceipts.map((receipt) => (
+                    <div key={receipt.transaction_id} className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 font-mono text-[0.68rem] break-all tabular-nums text-muted-foreground">
+                        {receipt.transaction_id}
+                      </span>
+                      <span className="shrink-0 text-xs font-medium tabular-nums">
+                        {formatRupees(taken(receipt, withGst))}
+                      </span>
+                    </div>
+                  ))}
+                  {groupCount > 1 ? (
+                    <p className="text-[0.65rem] text-muted-foreground">
+                      Combined payment for {groupCount} people
+                    </p>
                   ) : null}
                 </div>
-                {purpose ? (
-                  <p className="mt-0.5 text-[0.65rem] text-muted-foreground">{paymentLabel(purpose)}</p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+              ) : null}
+            </div>
+            {onSelectGroup ? (
+              <button
+                type="button"
+                onClick={() => onSelectGroup(group.id)}
+                className="text-xs font-medium text-sky-700 hover:underline dark:text-sky-300"
+              >
+                View all {groupCount > 1 ? `${groupCount} ` : ""}in group
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {isCoordinator && group && otherMembers.length > 0 ? (
+          <div className="space-y-1.5 border-t pt-2.5">
+            <p className="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">
+              Also registered ({otherMembers.length})
+            </p>
+            <ul className="flex list-none flex-col gap-1 p-0 text-xs">
+              {otherMembers.map((member) => (
+                <li key={member.email} className="truncate text-muted-foreground">
+                  {displayName(member.name)}
+                </li>
+              ))}
+            </ul>
+            {onSelectGroup ? (
+              <button
+                type="button"
+                onClick={() => onSelectGroup(group.id)}
+                className="text-xs font-medium text-sky-700 hover:underline dark:text-sky-300"
+              >
+                View all {groupCount} in group
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   );
+}
+
+function groupChipLabel(groupId: string, members?: Registration[]) {
+  const sample = members?.[0]?.group;
+  const lead = sample ? displayName(sample.coordinator_name || sample.coordinator_email) : "";
+  const count = members?.length ?? 0;
+  if (lead && count > 0) return `Group · ${lead} (${count})`;
+  if (lead) return `Group · ${lead}`;
+  return `Group · ${groupId.slice(0, 8)}`;
 }
 
 function paperMenuLabel(paper: RegistrationPaper) {
@@ -1471,9 +1709,13 @@ function paperChipLabel(paper: RegistrationPaper) {
 }
 
 function displayName(name: string) {
-  return name.toLocaleLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (_, boundary: string, letter: string) => {
-    return boundary + letter.toLocaleUpperCase();
-  });
+  return name
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase()
+    .replace(/(^|[\s\-'])(\p{L})/gu, (_, boundary: string, letter: string) => {
+      return boundary + letter.toLocaleUpperCase();
+    });
 }
 
 function paymentLabel(purpose: string) {

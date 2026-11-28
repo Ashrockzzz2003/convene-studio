@@ -1,4 +1,4 @@
-import type { RevenueReceipt } from "@/lib/users/types";
+import type { Registration, RegistrationGroup, RevenueReceipt } from "@/lib/users/types";
 
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -21,6 +21,33 @@ export function receiptsForEmail(receipts: RevenueReceipt[], email: string, purp
     if (purpose && receipt.purpose !== purpose) return false;
     return true;
   });
+}
+
+/**
+ * Registration receipts held by the coordinator for a non-coordinator group member.
+ * Returns empty for the coordinator (whose own email already owns the receipt).
+ */
+export function groupRegistrationReceipts(
+  receipts: RevenueReceipt[],
+  group?: RegistrationGroup | null,
+) {
+  if (!group || group.is_coordinator) return [];
+  const coordinatorEmail = group.coordinator_email.trim();
+  if (!coordinatorEmail) return [];
+  return receiptsForEmail(receipts, coordinatorEmail, "registration");
+}
+
+export function matchesPaymentPurpose(
+  person: Pick<Registration, "email" | "group">,
+  receipts: RevenueReceipt[],
+  purpose?: string,
+) {
+  if (!purpose) return true;
+  if (receiptsForEmail(receipts, person.email, purpose).length > 0) return true;
+  if (purpose === "registration") {
+    return groupRegistrationReceipts(receipts, person.group).length > 0;
+  }
+  return false;
 }
 
 export function earningsCsv(receipts: RevenueReceipt[], affiliationByEmail?: Map<string, string>) {

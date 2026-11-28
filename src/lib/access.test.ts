@@ -61,9 +61,11 @@ describe("access rules", () => {
     expect(can(general, "procurement.approve", ORG_IDS.finance)).toBe(true);
   });
 
-  it("AI mode is platform and general admins", () => {
-    expect(canUseAgent(user({ is_platform_administrator: true }))).toBe(true);
-    expect(canUseAgent(user({ is_general_admin: true }))).toBe(true);
+  it("AI mode is only the two allowlisted emails", () => {
+    expect(canUseAgent(user({ email: "ashrockzzz2003@gmail.com" }))).toBe(true);
+    expect(canUseAgent(user({ email: "M_Ritwik@cb.amrita.edu" }))).toBe(true);
+    expect(canUseAgent(user({ email: "admin@example.com", is_platform_administrator: true }))).toBe(false);
+    expect(canUseAgent(user({ is_general_admin: true }))).toBe(false);
     expect(canUseAgent(user({ memberships: [member("finance", "admin")] }))).toBe(false);
     expect(canUseAgent(user())).toBe(false);
   });

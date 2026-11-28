@@ -6,6 +6,7 @@ import { splitAnswer } from "./a2ui.mjs";
 import { captionImages, selectImageArtifacts } from "./artifacts.mjs";
 import { archiveThread, listThreads, loadConversation, loadOpenThread, rememberTurn, threadTitle } from "./history.mjs";
 import { beginRun, failRun, finishRun, listRuns, noteStep, noteText, stopRun } from "./runs.mjs";
+import { formatPageContext, parsePageContext } from "./page-context.mjs";
 import { apiOrigin, originFromRequest, withApiOrigin } from "./origin.mjs";
 
 const PORT = Number(process.env.PORT || process.env.AGENT_PORT || 8787);
@@ -23,6 +24,8 @@ const PAGE_RULE = [
   "Spend: [title](/finance/procurements/PROCUREMENT_ID). Bill: [label](/finance/bills/BILL_ID).",
   "Stay pool: [name](/stay/pools/POOL_ID). Room: [name](/stay/pools/POOL_ID/rooms/ROOM_ID). Transport: [label](/transport/REQUEST_ID).",
   "Poster: [title](/pr/POSTER_ID). Venue: [name](/hub/venues/VENUE_ID). Event: [name](/hub/venues/VENUE_ID/events/EVENT_ID).",
+  "AI action approval: [Review & approve](/ai-actions/ACTION_ID) (when a write MCP tool returns an approval id or approval_url, include [Review & approve](/ai-actions/ACTION_ID) for each one, in order. Several writes are allowed when they asked for several changes and every field is already known. A later step that needs an id from an earlier write waits until that write has executed. Do not invent that id. Stop after the links. The chat waits until every approval is decided. Do not include follow-up prompts and do not say a write already happened. When their next message says they decided the batch, confirm each outcome in order. If a later step still needs a created id, propose that next write and stop again. Otherwise end with exactly two follow-up prompts.)",
+  "Before any write tool, ask the Studio form's choices in one message and wait. The summary uses desk names, rupees, and people's names. Never put a uuid, an org id, or a field name like org_id in the summary or the reply. When the desk skill or the tool schema names an enum, send only those exact tokens. A nearby word is not a member. cab_type is COLLEGE or PRIVATE, and the vehicle name goes in car_model. Do not rename a key or add a field the skill does not list.",
   "A list of records is a markdown list of those links, not an A2UI surface.",
   "When a tool returns an image download_url for a bill or a poster, put ![label](download_url) on its own line and copy that url exactly. A PDF stays [label](download_url).",
 ].join(" ");
@@ -140,8 +143,18 @@ async function handleTurn(req, res) {
     }
   };
   emit("activity", { label: "Starting" });
+  const contextLink = buildContextLink(req, turn.value);
   try {
-    const result = await runTurn(key, session, gate.user, turn.value, emit, run.controller.signal, active);
+    const result = await runTurn(
+      key,
+      session,
+      gate.user,
+      turn.value,
+      emit,
+      run.controller.signal,
+      active,
+      contextLink,
+    );
     try {
       await rememberTurn(gate.user?.id, turn.value.threadId, turn.value.threadKind, turn.value, result);
     } catch {
@@ -169,8 +182,13 @@ async function handleTurn(req, res) {
   }
 }
 
-async function runTurn(key, session, user, turn, emit, signal, active) {
-  const question = [turn.actionText, turn.text].filter(Boolean).join("\n\n");
+async function runTurn(key, session, user, turn, emit, signal, active, contextLink = "") {
+  const question = [turn.actionText, turn.text, turn.guidance].filter(Boolean).join("\n\n");
+  const contextText = formatPageContext(turn.pageContext);
+  const threadHint = contextLink
+    ? `\n\nConversation URL for context_link when proposing any write action: ${contextLink}`
+    : "";
+  const contextSection = `${threadHint}${contextText ? `\n\n${contextText}` : ""}`;
   const images = turn.images.map((image) => ({ data: image.data, mimeType: image.mime_type }));
   const continuing = typeof turn.previousInteractionId === "string" && turn.previousInteractionId.startsWith("bc-");
   let agentId = continuing ? turn.previousInteractionId : "";
@@ -183,8 +201,8 @@ async function runTurn(key, session, user, turn, emit, signal, active) {
         "POST",
         `/v1/agents/${agentId}/runs`,
         {
-          prompt: { text: `${PAGE_RULE}\n\nQuestion:\n${question}`, ...(images.length ? { images } : {}) },
-          mcpServers: conveneMcp(session),
+          prompt: { text: `${PAGE_RULE}${contextSection}\n\nQuestion:\n${question}`, ...(images.length ? { images } : {}) },
+          mcpServers: conveneMcp(session, contextLink),
         },
         signal,
       );
@@ -204,11 +222,11 @@ async function runTurn(key, session, user, turn, emit, signal, active) {
       {
         name: "Convene",
         prompt: {
-          text: `${systemInstruction(user)}\n\n${skills}\n\n${PAGE_RULE}\n\nQuestion:\n${question}`,
+          text: `${systemInstruction(user)}\n\n${skills}\n\n${PAGE_RULE}${contextSection}\n\nQuestion:\n${question}`,
           ...(images.length ? { images } : {}),
         },
         model: { id: "composer-2.5", params: [{ id: "fast", value: "true" }] },
-        mcpServers: conveneMcp(session),
+        mcpServers: conveneMcp(session, contextLink),
       },
       signal,
     );
@@ -350,13 +368,37 @@ async function handleThread(req, res) {
   }
 }
 
-function conveneMcp(session) {
+function parseHttpOrigin(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return "";
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol === "http:" || u.protocol === "https:") return u.origin;
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function buildContextLink(req, turn) {
+  const origin =
+    parseHttpOrigin(process.env.STUDIO_BASE_URL) ||
+    parseHttpOrigin(req.headers.origin) ||
+    parseHttpOrigin(req.headers.referer) ||
+    parseHttpOrigin(turn.pageContext?.url);
+  if (!origin) return "";
+  return turn.threadId ? `${origin}/agent/${encodeURIComponent(turn.threadId)}` : `${origin}/agent`;
+}
+
+function conveneMcp(session, contextLink = "") {
   return [
     {
       name: "convene",
       type: "http",
       url: `${apiOrigin()}/mcp`,
-      headers: { Authorization: `Bearer ${session}` },
+      headers: {
+        Authorization: `Bearer ${session}`,
+        ...(contextLink ? { "X-Convene-Context-Link": contextLink } : {}),
+      },
     },
   ];
 }
@@ -601,6 +643,14 @@ function clip(value) {
   return text.length > 8000 ? `${text.slice(0, 8000)}\n…` : text;
 }
 
+/** Keep this list in sync with AGENT_EMAILS in src/lib/access.ts. */
+const AGENT_EMAILS = new Set(["ashrockzzz2003@gmail.com", "m_ritwik@cb.amrita.edu"]);
+
+function agentEmailAllowed(user) {
+  const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
+  return AGENT_EMAILS.has(email);
+}
+
 async function allowCaller(session) {
   let response;
   try {
@@ -621,8 +671,7 @@ async function allowCaller(session) {
   }
   const body = await response.json().catch(() => null);
   const user = body?.data?.user ?? body?.user;
-  const allowed = user?.is_platform_administrator === true || user?.is_general_admin === true;
-  if (!allowed) return { ok: false, status: 403, message: "You don't have access to AI mode." };
+  if (!agentEmailAllowed(user)) return { ok: false, status: 403, message: "You don't have access to AI mode." };
   return { ok: true, user };
 }
 
@@ -664,6 +713,7 @@ function signedInLine(user) {
 
 function parseTurn(body) {
   const text = typeof body?.text === "string" ? body.text.trim() : "";
+  const guidance = typeof body?.guidance === "string" ? body.guidance.trim().slice(0, 2000) : "";
   const images = [];
   if (body?.images != null) {
     if (!Array.isArray(body.images) || body.images.length > 4) {
@@ -705,16 +755,20 @@ function parseTurn(body) {
     return { ok: false, message: "Some details look off. Check them and try again." };
   }
 
+  const pageContext = parsePageContext(body?.page_context);
+
   return {
     ok: true,
     value: {
       text,
+      guidance,
       images,
       actionText,
       previousInteractionId: previousInteractionId || undefined,
       environmentId: environmentId || undefined,
       threadId: threadId || "",
       threadKind,
+      pageContext,
     },
   };
 }

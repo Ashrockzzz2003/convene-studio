@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AnswerPart, AnswerPerson } from "@/lib/agent/answer";
 import { segmentAnswer } from "@/lib/agent/answer";
@@ -178,7 +179,28 @@ function RecordLink({ href, children, className = linkClass }: { href: string; c
       </Link>
     );
   }
-  if (href === "/finance" || href === "/stay" || href === "/hub" || href === "/pr" || href === "/staff" || href === "/users") {
+  const aiAction = /^\/ai-actions\/([^/]+)$/.exec(href);
+  if (aiAction?.[1]) {
+    return (
+      <Link
+        to="/ai-actions/$actionId"
+        params={{ actionId: aiAction[1] }}
+        className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/12 px-2.5 py-0.5 align-baseline text-sm font-semibold text-amber-700 no-underline transition-colors hover:bg-amber-500/20 dark:text-amber-300"
+      >
+        <ShieldCheck className="size-3.5 shrink-0" />
+        {children}
+      </Link>
+    );
+  }
+  if (
+    href === "/finance" ||
+    href === "/stay" ||
+    href === "/hub" ||
+    href === "/pr" ||
+    href === "/staff" ||
+    href === "/users" ||
+    href === "/ai-actions"
+  ) {
     return (
       <Link to={href} className={className}>
         {children}
