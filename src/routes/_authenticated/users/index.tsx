@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useDebouncedCallback } from "@tanstack/react-pacer";
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  AlertTriangle,
   BadgeCheck,
   ChevronDown,
   ChevronUp,
@@ -23,6 +24,16 @@ import { z } from "zod";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { ConfirmDialog, SearchField, SectionLabel } from "@/components/desk/kit";
 import { EarningsPanel, RosterCountsPanel } from "@/components/users/earnings-panel";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -69,7 +80,17 @@ import {
   taken,
 } from "@/lib/users/money";
 import { useSyncRegistrations, useUsersRegistrations, useUsersRevenue } from "@/lib/users/queries";
-import { categoryList, inSelectedCategories, toggleCategory } from "@/lib/users/sections";
+import {
+  categoryList,
+  doneCategorySplit,
+  findPaidZeroFeeRegistrations,
+  formatDoneSplit,
+  hasStay,
+  inSelectedCategories,
+  isOrgTeamCategory,
+  type PaidZeroFeeFlag,
+  toggleCategory,
+} from "@/lib/users/sections";
 import type {
   Registration,
   RegistrationPaper,
@@ -89,7 +110,7 @@ type SortKey = (typeof SORTS)[number];
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
-  status: z.enum(["pending", "done"]).optional().catch(undefined),
+  status: z.enum(["pending", "done", "all"]).optional().catch(undefined),
   stay: z.enum(["with", "without"]).optional().catch(undefined),
   view: z.enum(["grid", "table"]).optional().catch(undefined),
   purpose: z.string().optional().catch(undefined),
@@ -138,7 +159,9 @@ function RegistrationsList() {
     },
     { wait: 300 },
   );
-  const regsQuery = useUsersRegistrations(search.q, search.status);
+  const listStatus: "done" | "pending" | "all" =
+    search.status === "all" || search.status === "pending" ? search.status : "done";
+  const regsQuery = useUsersRegistrations(search.q);
   const earningsQuery = useUsersRevenue(showDetail);
   const poolsQuery = useQuery({ ...stayPoolsQuery(), enabled: showStayLinks });
   const sync = useSyncRegistrations();
@@ -162,8 +185,8 @@ function RegistrationsList() {
     const byCategory = new Map<string, number>();
     const listed: Registration[] = [];
     for (const person of people) {
-      if (showDetail && search.stay === "with" && !person.stay) continue;
-      if (showDetail && search.stay === "without" && person.stay) continue;
+      if (showDetail && search.stay === "with" && !hasStay(person)) continue;
+      if (showDetail && search.stay === "without" && hasStay(person)) continue;
       if (
         showDetail &&
         search.purpose &&
@@ -180,17 +203,31 @@ function RegistrationsList() {
         continue;
       }
       const key = person.category || "Unknown";
-      allByCategory.set(key, (allByCategory.get(key) ?? 0) + 1);
+      if (!allByCategory.has(key)) allByCategory.set(key, 0);
+      if (person.status === "done") {
+        allByCategory.set(key, (allByCategory.get(key) ?? 0) + 1);
+      }
       if (!inSelectedCategories(key, selectedCategories)) continue;
-      byCategory.set(key, (byCategory.get(key) ?? 0) + 1);
       listed.push(person);
+    }
+    const donePeople = listed.filter((person) => person.status === "done");
+    const visible =
+      listStatus === "all"
+        ? listed
+        : listStatus === "pending"
+          ? listed.filter((person) => person.status === "pending")
+          : donePeople;
+    for (const person of donePeople) {
+      const key = person.category || "Unknown";
+      byCategory.set(key, (byCategory.get(key) ?? 0) + 1);
     }
     return {
       allByCategory,
-      counts: { total: listed.length, byCategory },
-      visible: listed,
-      done: listed.filter((person) => person.status === "done").length,
-      pending: listed.filter((person) => person.status === "pending").length,
+      counts: { total: donePeople.length, byCategory },
+      donePeople,
+      visible,
+      doneSplit: doneCategorySplit(donePeople),
+      done: donePeople.length,
     };
   }, [
     people,
@@ -201,8 +238,47 @@ function RegistrationsList() {
     search.purpose,
     selectedCategories,
     search.paper,
+    listStatus,
   ]);
-  const { allByCategory, counts: categoryCounts, visible, done, pending } = roster;
+  const { allByCategory, counts: categoryCounts, donePeople, visible, doneSplit, done } = roster;
+  const doneSplitLabel = done > 0 ? formatDoneSplit(doneSplit, selectedCategories.length === 0) : "";
+  const paidZeroFeeFlags = useMemo(
+    () =>
+      showDetail && earningsQuery.data
+        ? findPaidZeroFeeRegistrations(people, receipts, withGst)
+        : [],
+    [showDetail, earningsQuery.data, people, receipts, withGst],
+  );
+  const flaggedByEmail = useMemo(
+    () => new Map(paidZeroFeeFlags.map((flag) => [flag.person.email.trim().toLowerCase(), flag])),
+    [paidZeroFeeFlags],
+  );
+  const visibleFlags = useMemo(
+    () =>
+      visible
+        .map((person) => flaggedByEmail.get(person.email.trim().toLowerCase()))
+        .filter((flag): flag is PaidZeroFeeFlag => Boolean(flag)),
+    [visible, flaggedByEmail],
+  );
+  const [dismissedFlaggedEmails, setDismissedFlaggedEmails] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [manualAlertOpen, setManualAlertOpen] = useState(false);
+  const hasUnseenFlagged = paidZeroFeeFlags.some(
+    (flag) => !dismissedFlaggedEmails.has(flag.person.email.trim().toLowerCase()),
+  );
+  const paidZeroFeeAlertOpen =
+    paidZeroFeeFlags.length > 0 && (manualAlertOpen || hasUnseenFlagged);
+  const dismissPaidZeroFeeAlert = () => {
+    setManualAlertOpen(false);
+    setDismissedFlaggedEmails((prev) => {
+      const next = new Set(prev);
+      for (const flag of paidZeroFeeFlags) {
+        next.add(flag.person.email.trim().toLowerCase());
+      }
+      return next;
+    });
+  };
   const categoryOptions = useMemo(() => {
     const names = new Set(allByCategory.keys());
     if (showDetail) {
@@ -237,9 +313,10 @@ function RegistrationsList() {
   const selectedPaper = showDetail
     ? paperOptions.find((paper) => paper.paper_id === search.paper)
     : undefined;
+  const statusFilterActive = search.status === "pending" || search.status === "all";
   const hasListFilters = Boolean(
     search.q ||
-      search.status ||
+      statusFilterActive ||
       (showDetail && search.stay) ||
       (showDetail && search.purpose) ||
       (showDetail && search.paper) ||
@@ -248,27 +325,40 @@ function RegistrationsList() {
   const view = search.view === "table" ? "table" : "grid";
   const sort = search.sort ?? "name";
   const dir = search.dir ?? "asc";
+  const gridPeople = useMemo(() => {
+    if (flaggedByEmail.size === 0) return visible;
+    const flagged: Registration[] = [];
+    const rest: Registration[] = [];
+    for (const person of visible) {
+      if (flaggedByEmail.has(person.email.trim().toLowerCase())) flagged.push(person);
+      else rest.push(person);
+    }
+    return [...flagged, ...rest];
+  }, [visible, flaggedByEmail]);
   const tablePeople = useMemo(() => {
-    if (view !== "table") return visible;
+    if (view !== "table") return gridPeople;
     const factor = dir === "asc" ? 1 : -1;
     const paidFor = (email: string) =>
       showDetail ? paidForEmail(receipts, email, withGst, search.purpose) : null;
     const effectiveSort =
       !showDetail && (sort === "paid" || sort === "stay") ? "name" : sort;
-    return visible.toSorted((a, b) =>
-      comparePeople(a, b, effectiveSort, factor, roomsById, paidFor),
-    );
-  }, [view, visible, sort, dir, roomsById, receipts, withGst, search.purpose, showDetail]);
+    return visible.toSorted((a, b) => {
+      const aFlag = flaggedByEmail.has(a.email.trim().toLowerCase()) ? 0 : 1;
+      const bFlag = flaggedByEmail.has(b.email.trim().toLowerCase()) ? 0 : 1;
+      if (aFlag !== bFlag) return aFlag - bFlag;
+      return comparePeople(a, b, effectiveSort, factor, roomsById, paidFor);
+    });
+  }, [view, visible, gridPeople, flaggedByEmail, sort, dir, roomsById, receipts, withGst, search.purpose, showDetail]);
   const scopedRevenue = useMemo(() => {
     if (!earningsQuery.data) return undefined;
-    const emails = new Set(visible.map((person) => person.email.trim().toLowerCase()));
+    const emails = new Set(donePeople.map((person) => person.email.trim().toLowerCase()));
     return {
       ...earningsQuery.data,
       receipts: earningsQuery.data.receipts.filter((receipt) =>
         emails.has(receipt.email.trim().toLowerCase()),
       ),
     };
-  }, [earningsQuery.data, visible]);
+  }, [earningsQuery.data, donePeople]);
   const forbidden = regsQuery.error instanceof ApiError && regsQuery.error.failure === "forbidden";
   const snapshotMissing =
     regsQuery.error instanceof ApiError && regsQuery.error.failure === "unavailable";
@@ -283,10 +373,19 @@ function RegistrationsList() {
               <DeskEyebrow accent="users">Desk</DeskEyebrow>
               <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Registrations</h1>
               {!regsQuery.isPending ? (
-                <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-                  {categoryCounts.total} registration{categoryCounts.total === 1 ? "" : "s"} · {done}{" "}
-                  done · {pending} pending
-                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                  <div className="flex items-baseline gap-2">
+                    <p className="font-heading text-4xl leading-none tracking-tight tabular-nums text-emerald-600 sm:text-5xl dark:text-emerald-400">
+                      {done}
+                    </p>
+                    <span className="text-sm font-medium text-muted-foreground">done</span>
+                  </div>
+                  {doneSplitLabel ? (
+                    <p className="border-l pl-4 text-xs tabular-nums text-muted-foreground">
+                      {doneSplitLabel}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-3">
@@ -332,7 +431,7 @@ function RegistrationsList() {
             error={regsQuery.error}
             counts={categoryCounts}
             done={done}
-            pending={pending}
+            split={doneSplit}
             categories={selectedCategories}
             onToggleCategory={(name) =>
               navigate({
@@ -363,18 +462,18 @@ function RegistrationsList() {
             <div className="flex flex-wrap items-center gap-2">
               <FilterMenu
                 label="Status"
-                value={search.status === "done" ? "Done" : search.status === "pending" ? "Pending" : "All"}
-                current={search.status ?? ""}
+                value={listStatus === "pending" ? "Pending" : listStatus === "all" ? "All" : "Done"}
+                current={listStatus}
                 options={[
-                  { id: "", label: "All" },
                   { id: "done", label: "Done" },
                   { id: "pending", label: "Pending" },
+                  { id: "all", label: "All" },
                 ]}
                 onChange={(value) =>
                   navigate({
                     search: (s) => ({
                       ...s,
-                      status: value === "done" || value === "pending" ? value : undefined,
+                      status: value === "pending" || value === "all" ? value : undefined,
                     }),
                     replace: true,
                   })
@@ -460,9 +559,9 @@ function RegistrationsList() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-h-7 flex-wrap items-center gap-1.5">
-              {search.status ? (
+              {statusFilterActive ? (
                 <FilterChip
-                  label={search.status === "done" ? "Done" : "Pending"}
+                  label={search.status === "all" ? "All" : "Pending"}
                   onClear={() => navigate({ search: (s) => ({ ...s, status: undefined }), replace: true })}
                 />
               ) : null}
@@ -564,6 +663,34 @@ function RegistrationsList() {
               </div>
             </div>
           </div>
+          {visibleFlags.length > 0 ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-800 dark:text-red-200"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <AlertTriangle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
+                <p className="min-w-0 text-pretty">
+                  <span className="font-medium">
+                    {visibleFlags.length} zero-fee{" "}
+                    {visibleFlags.length === 1 ? "registration has" : "registrations have"} paid &gt; ₹0
+                  </span>{" "}
+                  <span className="text-red-700/80 dark:text-red-200/80">
+                    — highlighted at the top of the list.
+                  </span>
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 rounded-full border-red-500/40 bg-background/80 text-red-700 hover:bg-red-500/15 dark:text-red-200"
+                onClick={() => setManualAlertOpen(true)}
+              >
+                View alert
+              </Button>
+            </div>
+          ) : null}
 
         {regsQuery.isPending ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -623,6 +750,7 @@ function RegistrationsList() {
               <RegistrationsTable
                 people={tablePeople}
                 roomsById={roomsById}
+                flaggedByEmail={flaggedByEmail}
                 showDetail={showDetail}
                 showStayLink={showStayLinks}
                 receipts={receipts}
@@ -648,10 +776,11 @@ function RegistrationsList() {
               />
             ) : (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {visible.map((person) => (
+                {gridPeople.map((person) => (
                   <RegistrationCard
                     key={person.email}
                     person={person}
+                    flagged={flaggedByEmail.get(person.email.trim().toLowerCase())}
                     room={showDetail && person.stay ? roomsById.get(person.stay.room_id) : undefined}
                     showDetail={showDetail}
                     showStayLink={showStayLinks}
@@ -685,7 +814,7 @@ function RegistrationsList() {
             .then((report) => {
               setSyncOpen(false);
               toast.success(
-                `Synced ${report.total} registration${report.total === 1 ? "" : "s"} · ${report.done} done · ${report.pending} pending`,
+                `Synced ${report.done} done registration${report.done === 1 ? "" : "s"}`,
               );
             })
             .catch((err: unknown) => {
@@ -693,6 +822,59 @@ function RegistrationsList() {
             });
         }}
       />
+
+      <AlertDialog
+        open={paidZeroFeeAlertOpen}
+        onOpenChange={(open) => {
+          if (!open) dismissPaidZeroFeeAlert();
+          else setManualAlertOpen(true);
+        }}
+      >
+        <AlertDialogContent className="data-[size=default]:max-w-md data-[size=default]:sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-red-500/15 text-red-600 dark:text-red-400">
+              <AlertTriangle />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Payment on zero-fee registration</AlertDialogTitle>
+            <AlertDialogDescription>
+              Organiser, Keynote Speaker, and Sponsor have ₹0 registration fee, but{" "}
+              {paidZeroFeeFlags.length === 1
+                ? "this registration has"
+                : `${paidZeroFeeFlags.length} registrations have`}{" "}
+              paid &gt; ₹0. They are pinned and highlighted at the top of the list.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="flex max-h-60 list-none flex-col gap-2 overflow-y-auto p-0">
+            {paidZeroFeeFlags.map((flag) => (
+              <li
+                key={flag.person.email}
+                className="flex items-start justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/[0.06] px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-foreground">
+                    {displayName(flag.person.name)}
+                  </p>
+                  <p className="truncate text-muted-foreground">{flag.person.email}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {flag.person.category}
+                    {flag.purposes.length > 0
+                      ? ` · ${flag.purposes.map(paymentLabel).join(", ")}`
+                      : ""}
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-red-700 dark:text-red-300">
+                  {formatRupees(flag.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={dismissPaidZeroFeeAlert}>
+              Got it
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -727,6 +909,38 @@ function StayButton({
 }) {
   const stay = person.stay;
   if (!stay) {
+    const complimentary = person.complimentary_stay;
+    if (complimentary?.check_in_at && complimentary.check_out_at) {
+      const windowLabel = stayWindowLabel(complimentary.check_in_at, complimentary.check_out_at);
+      const isOrganizer = isOrgTeamCategory(person.category);
+      const triggerLabel = isOrganizer
+        ? "Organizer room not allocated yet (complimentary)"
+        : "Room not allocated yet (complimentary)";
+      return (
+        <Tooltip>
+          <TooltipTrigger
+            type="button"
+            delay={0}
+            title={triggerLabel}
+            className={cn(
+              "inline-flex h-8 max-w-full min-w-0 items-center rounded-full border px-2.5 text-xs font-medium shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              isOrganizer
+                ? "border-red-500/30 bg-red-500/10 text-red-700 hover:bg-red-500/15 dark:text-red-300"
+                : "border-violet-500/30 bg-violet-500/10 text-violet-800 hover:bg-violet-500/15 dark:text-violet-200",
+            )}
+          >
+            <span className="min-w-0 truncate">{triggerLabel}</span>
+          </TooltipTrigger>
+          <TooltipContent side="top" align="start" className="max-w-xs whitespace-normal text-pretty">
+            <div className="flex flex-col gap-0.5 text-left">
+              <p className="font-medium">Complimentary</p>
+              {windowLabel ? <p>{windowLabel}</p> : null}
+              <p className="opacity-80">Room not allocated yet</p>
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      );
+    }
     return <span className="text-muted-foreground">No stay booked</span>;
   }
   const windowLabel = stayWindowLabel(stay.check_in_at, stay.check_out_at);
@@ -737,11 +951,14 @@ function StayButton({
     hostelName && roomNumber
       ? `${hostelName} · ${roomNumber}`
       : hostelName || roomNumber || allotmentStatusLabel(stay.status);
+  const isOrganizer = isOrgTeamCategory(person.category);
   const triggerClass = cn(
     "inline-flex h-8 max-w-full min-w-0 items-center rounded-full border px-2.5 text-xs font-medium shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-    isLink
-      ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/15 dark:text-indigo-300"
-      : "bg-card/80 text-muted-foreground hover:bg-muted hover:text-foreground",
+    isOrganizer
+      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+      : isLink
+        ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/15 dark:text-indigo-300"
+        : "bg-card/80 text-muted-foreground hover:bg-muted hover:text-foreground",
   );
   const detail = (
     <div className="flex flex-col gap-0.5 text-left">
@@ -809,8 +1026,8 @@ function comparePeople(
     else if (bp == null) return -1;
     else primary = ap - bp;
   } else {
-    const aStay = a.stay ? 0 : 1;
-    const bStay = b.stay ? 0 : 1;
+    const aStay = hasStay(a) ? 0 : 1;
+    const bStay = hasStay(b) ? 0 : 1;
     primary = aStay - bStay;
     if (primary === 0) primary = staySortLabel(a, roomsById).localeCompare(staySortLabel(b, roomsById), undefined, {
       sensitivity: "base",
@@ -823,10 +1040,16 @@ function comparePeople(
 }
 
 function staySortLabel(person: Registration, roomsById: Map<string, RoomRef>) {
-  if (!person.stay) return "";
-  const room = roomsById.get(person.stay.room_id);
-  if (room) return `${room.poolName} · ${room.number}`;
-  return allotmentStatusLabel(person.stay.status);
+  if (person.stay) {
+    const room = roomsById.get(person.stay.room_id);
+    if (room) return `${room.poolName} · ${room.number}`;
+    return allotmentStatusLabel(person.stay.status);
+  }
+  const complimentary = person.complimentary_stay;
+  if (complimentary?.check_in_at && complimentary.check_out_at) {
+    return stayWindowLabel(complimentary.check_in_at, complimentary.check_out_at) ?? "complimentary";
+  }
+  return "";
 }
 
 function SortHead({
@@ -857,6 +1080,7 @@ function SortHead({
 function RegistrationsTable({
   people,
   roomsById,
+  flaggedByEmail,
   showDetail,
   showStayLink,
   receipts,
@@ -869,6 +1093,7 @@ function RegistrationsTable({
 }: {
   people: Registration[];
   roomsById: Map<string, RoomRef>;
+  flaggedByEmail: Map<string, PaidZeroFeeFlag>;
   showDetail: boolean;
   showStayLink: boolean;
   receipts: RevenueReceipt[];
@@ -898,11 +1123,27 @@ function RegistrationsTable({
         <TableBody>
           {people.map((person) => {
             const paid = paidFor(person.email);
+            const flagged = flaggedByEmail.get(person.email.trim().toLowerCase());
             return (
-            <TableRow key={person.email}>
+            <TableRow
+              key={person.email}
+              className={
+                flagged
+                  ? "bg-red-500/[0.06] hover:bg-red-500/[0.1] dark:bg-red-500/10"
+                  : undefined
+              }
+            >
               <TableCell className="whitespace-normal">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-medium">{displayName(person.name)}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium">{displayName(person.name)}</span>
+                    {flagged ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[0.65rem] font-medium text-red-700 dark:text-red-300">
+                        <AlertTriangle className="size-3 shrink-0" />
+                        Zero-fee role paid {formatRupees(flagged.amount)}
+                      </span>
+                    ) : null}
+                  </div>
                   <a
                     className="truncate text-muted-foreground hover:text-foreground hover:underline"
                     href={`mailto:${person.email}`}
@@ -958,6 +1199,7 @@ function RegistrationsTable({
 
 function RegistrationCard({
   person,
+  flagged,
   room,
   showDetail,
   showStayLink,
@@ -967,6 +1209,7 @@ function RegistrationCard({
   paid,
 }: {
   person: Registration;
+  flagged?: PaidZeroFeeFlag;
   room?: RoomRef;
   showDetail: boolean;
   showStayLink: boolean;
@@ -976,7 +1219,18 @@ function RegistrationCard({
   paid: number | null;
 }) {
   return (
-    <article className="flex flex-col rounded-2xl border bg-card/80 shadow-sm backdrop-blur">
+    <article
+      className={cn(
+        "flex flex-col rounded-2xl border bg-card/80 shadow-sm backdrop-blur",
+        flagged && "border-red-500/60 bg-red-500/[0.06] ring-1 ring-red-500/25 dark:bg-red-500/10",
+      )}
+    >
+      {flagged ? (
+        <div className="flex items-center gap-1.5 rounded-t-[15px] border-b border-red-500/25 bg-red-500/12 px-3 py-1.5 text-[11px] font-medium text-red-700 dark:text-red-300">
+          <AlertTriangle className="size-3.5 shrink-0" />
+          <span className="truncate">Zero-fee role paid {formatRupees(flagged.amount)}</span>
+        </div>
+      ) : null}
       <div className="flex items-start justify-between gap-2 px-3 pt-2.5">
         <div className="min-w-0">
           <h2 className="truncate font-medium leading-tight">{displayName(person.name)}</h2>

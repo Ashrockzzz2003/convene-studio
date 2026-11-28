@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { categoryList, inSelectedCategories, toggleCategory } from "@/lib/users/sections";
+import {
+  categoryList,
+  doneCategorySplit,
+  findPaidZeroFeeRegistrations,
+  formatDoneSplit,
+  hasStay,
+  inSelectedCategories,
+  isOrgTeamCategory,
+  isZeroFeeCategory,
+  toggleCategory,
+  zeroFeeCategoryBucket,
+} from "@/lib/users/sections";
+import type { Registration, RevenueReceipt } from "@/lib/users/types";
 
 describe("category filters", () => {
   it("normalizes a single category or a list", () => {
@@ -18,5 +30,121 @@ describe("category filters", () => {
     expect(inSelectedCategories("Faculty", [])).toBe(true);
     expect(inSelectedCategories("Faculty", ["Faculty", "Working Group"])).toBe(true);
     expect(inSelectedCategories("Students", ["Faculty"])).toBe(false);
+  });
+});
+
+describe("org stay helpers", () => {
+  it("treats Organizer/Organiser as the org team category", () => {
+    expect(isOrgTeamCategory("Organizer")).toBe(true);
+    expect(isOrgTeamCategory("Organiser")).toBe(true);
+    expect(isOrgTeamCategory(" Faculty ")).toBe(false);
+  });
+
+  it("classifies zero-fee categories (Organiser/KeynoteSpeaker/Sponsor)", () => {
+    expect(zeroFeeCategoryBucket("Organizer")).toBe("organizer");
+    expect(zeroFeeCategoryBucket("Organiser")).toBe("organizer");
+    expect(zeroFeeCategoryBucket("KeynoteSpeaker")).toBe("keynote");
+    expect(zeroFeeCategoryBucket("Keynote Speaker")).toBe("keynote");
+    expect(zeroFeeCategoryBucket("Sponsor")).toBe("sponsor");
+    expect(zeroFeeCategoryBucket("Sponsors")).toBe("sponsor");
+    expect(zeroFeeCategoryBucket("Paper Authors (ACM)")).toBeNull();
+    expect(isZeroFeeCategory("Keynote Speaker")).toBe(true);
+    expect(isZeroFeeCategory("Working Group")).toBe(false);
+  });
+
+  it("splits done registrations into zero-fee buckets and others", () => {
+    const split = doneCategorySplit([
+      { category: "Organizer" },
+      { category: "Organiser" },
+      { category: "KeynoteSpeaker" },
+      { category: "Sponsor" },
+      { category: "Paper Authors (ACM)" },
+      { category: "Working Group" },
+    ]);
+    expect(split).toEqual({ org: 2, keynote: 1, sponsor: 1, others: 2 });
+    expect(formatDoneSplit(split)).toBe("2 org + 1 keynote + 1 sponsor + 2 others");
+    expect(formatDoneSplit({ org: 2, keynote: 0, sponsor: 0, others: 10 }, false)).toBe(
+      "2 org + 10 others",
+    );
+  });
+
+  it("flags Organiser/KeynoteSpeaker/Sponsor who paid > 0", () => {
+    const people: Registration[] = [
+      { email: "org@x.com", name: "Org Paid", category: "Organizer", status: "done" },
+      { email: "org-free@x.com", name: "Org Free", category: "Organiser", status: "done" },
+      { email: "keynote@x.com", name: "Keynote Paid", category: "Keynote Speaker", status: "done" },
+      { email: "sponsor@x.com", name: "Sponsor Free", category: "Sponsor", status: "done" },
+      { email: "author@x.com", name: "Author Paid", category: "Paper Authors (ACM)", status: "done" },
+    ];
+    const receipts: RevenueReceipt[] = [
+      {
+        purpose: "registration",
+        category: "Organizer",
+        name: "Org Paid",
+        email: "org@x.com",
+        transaction_id: "TXN-1",
+        amount: 5000,
+        gst: 900,
+        amount_with_gst: 5900,
+        paid_at: "2026-11-20T00:00:00Z",
+      },
+      {
+        purpose: "registration",
+        category: "Organiser",
+        name: "Org Free",
+        email: "org-free@x.com",
+        transaction_id: "TXN-0",
+        amount: 0,
+        gst: 0,
+        amount_with_gst: 0,
+        paid_at: "2026-11-20T00:00:00Z",
+      },
+      {
+        purpose: "accommodation",
+        category: "Keynote Speaker",
+        name: "Keynote Paid",
+        email: "keynote@x.com",
+        transaction_id: "TXN-2",
+        amount: 3000,
+        gst: 540,
+        amount_with_gst: 3540,
+        paid_at: "2026-11-20T00:00:00Z",
+      },
+      {
+        purpose: "registration",
+        category: "Paper Authors (ACM)",
+        name: "Author Paid",
+        email: "author@x.com",
+        transaction_id: "TXN-3",
+        amount: 6000,
+        gst: 1080,
+        amount_with_gst: 7080,
+        paid_at: "2026-11-20T00:00:00Z",
+      },
+    ];
+    const flagged = findPaidZeroFeeRegistrations(people, receipts, true);
+    expect(flagged.map((f) => [f.person.email, f.bucket, f.amount, f.purposes])).toEqual([
+      ["org@x.com", "organizer", 5900, ["registration"]],
+      ["keynote@x.com", "keynote", 3540, ["accommodation"]],
+    ]);
+  });
+
+  it("counts complimentary dates as stay", () => {
+    expect(hasStay({ stay: null, complimentary_stay: null })).toBe(false);
+    expect(
+      hasStay({
+        stay: null,
+        complimentary_stay: {
+          check_in_at: "2026-12-16T00:00:00.000Z",
+          check_out_at: "2026-12-20T00:00:00.000Z",
+        },
+      }),
+    ).toBe(true);
+    expect(
+      hasStay({
+        stay: { allotment_id: "1" },
+        complimentary_stay: null,
+      }),
+    ).toBe(true);
   });
 });

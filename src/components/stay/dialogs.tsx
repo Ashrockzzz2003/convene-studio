@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState, type ReactNode } from "react";
+import { ChevronDown, PenLine } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -10,8 +11,15 @@ import {
   saveErrorMessage,
   useFormDialog,
 } from "@/components/form-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   useAllotGuest,
@@ -19,11 +27,23 @@ import {
   useCreateRoom,
   useMoveRoom,
   useRequestStay,
+  useStayAssignCandidates,
   useUpdatePool,
   useUpdateRoom,
 } from "@/lib/stay/queries";
-import { poolDisplayName, roomGenderLabel, roomTypeLabel } from "@/lib/stay/sections";
 import {
+  assignCandidateTypeLabel,
+  assignCandidateTypes,
+  filterAssignCandidates,
+  isOrganizerCategory,
+  poolDisplayName,
+  sortAssignCandidates,
+  stayWindowLabel,
+  roomGenderLabel,
+  roomTypeLabel,
+} from "@/lib/stay/sections";
+import {
+  type AssignCandidate,
   defaultStayWindow,
   type Pool,
   ROOM_GENDERS,
@@ -294,6 +314,56 @@ export function RoomFormDialog({
         />
       ) : null}
     </FormDialog>
+  );
+}
+
+function TypeFilterMenu({
+  types,
+  selected,
+  onToggle,
+  onClear,
+}: {
+  types: string[];
+  selected: string[];
+  onToggle: (type: string) => void;
+  onClear: () => void;
+}) {
+  const allSelected = selected.length === 0;
+  const value =
+    allSelected ? "All" : selected.length === 1 ? selected[0]! : `${selected.length} selected`;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="inline-flex h-9 w-full items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
+        <span className="text-muted-foreground">Type</span>
+        <span className="min-w-0 flex-1 truncate text-left">{value}</span>
+        <ChevronDown className="size-3.5 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-72 min-w-56 p-1">
+        <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
+          <input
+            type="checkbox"
+            className="size-4 rounded accent-primary"
+            checked={allSelected}
+            onChange={() => onClear()}
+          />
+          All
+        </label>
+        {types.map((type) => (
+          <label
+            key={type}
+            className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+          >
+            <input
+              type="checkbox"
+              className="size-4 rounded accent-primary"
+              checked={allSelected || selected.includes(type)}
+              onChange={() => onToggle(type)}
+            />
+            <span className="min-w-0 flex-1 whitespace-normal">{type}</span>
+          </label>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -586,23 +656,15 @@ export function AssignGuestDialog({
   onOpenChange,
   poolId,
   roomId,
-  onProvisioned,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   poolId: string;
   roomId: string;
-  onProvisioned?: (guestName: string, password: string) => void;
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange}>
-      {open ? (
-        <AssignGuestForm
-          poolId={poolId}
-          roomId={roomId}
-          onProvisioned={onProvisioned}
-        />
-      ) : null}
+      {open ? <AssignGuestForm poolId={poolId} roomId={roomId} /> : null}
     </FormDialog>
   );
 }
@@ -610,73 +672,124 @@ export function AssignGuestDialog({
 function AssignGuestForm({
   poolId,
   roomId,
-  onProvisioned,
 }: {
   poolId: string;
   roomId: string;
-  onProvisioned?: (guestName: string, password: string) => void;
 }) {
   const { done } = useFormDialog();
   const allot = useAllotGuest(poolId, roomId);
+  const candidatesQuery = useStayAssignCandidates();
   const [attempt, setAttempt] = useState(0);
-  const window = defaultStayWindow();
+  const [step, setStep] = useState<"choose" | "preview">("choose");
+  const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<string[]>([]);
+  const [manual, setManual] = useState(false);
+  const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
+  const fallbackWindow = useMemo(() => defaultStayWindow(), []);
+  const [stayWindow, setStayWindow] = useState(fallbackWindow);
+  const people = candidatesQuery.data ?? [];
+  const types = useMemo(() => assignCandidateTypes(people), [people]);
+  const filtered = useMemo(
+    () => sortAssignCandidates(filterAssignCandidates(people, query, typeFilter)),
+    [people, query, typeFilter],
+  );
+  const emptyRoster = !candidatesQuery.isPending && people.length === 0;
   const schema = z.object({
     guestName: z.string().trim().min(1, "Add the guest's name.").max(200),
     guestEmail: z.string().trim().email("Use a valid email.").max(320),
-    notes: z.string().max(2000),
-    checkIn: z.string().min(1),
-    checkOut: z.string().min(1),
   });
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: {
       guestName: "",
       guestEmail: "",
-      notes: "",
-      checkIn: toLocalDateTimeValue(window.checkInAt),
-      checkOut: toLocalDateTimeValue(window.checkOutAt),
     },
   });
+  const guestName = form.watch("guestName");
+  const guestEmail = form.watch("guestEmail");
+  useEffect(() => {
+    if (emptyRoster) setManual(true);
+  }, [emptyRoster]);
+
+  const showList = !manual && people.length > 0;
+  const canContinue = Boolean(selectedEmail) || (manual && guestName.trim() && guestEmail.trim());
+  const durationLabel = stayWindowLabel(stayWindow.checkInAt, stayWindow.checkOutAt);
+  const selectedPerson = people.find((row) => row.email === selectedEmail) ?? null;
+  const previewName = selectedPerson?.name ?? guestName.trim();
+  const previewEmail = selectedPerson?.email ?? guestEmail.trim();
+  const previewType = selectedPerson
+    ? assignCandidateTypeLabel(selectedPerson.category)
+    : null;
+
+  const windowFor = (row: AssignCandidate) => {
+    const dates = row.complimentary_stay;
+    if (dates?.check_in_at && dates.check_out_at) {
+      return { checkInAt: dates.check_in_at, checkOutAt: dates.check_out_at };
+    }
+    return fallbackWindow;
+  };
+
+  const applyCandidate = (row: AssignCandidate) => {
+    setManual(false);
+    setSelectedEmail(row.email);
+    form.setValue("guestName", row.name);
+    form.setValue("guestEmail", row.email);
+    setStayWindow(windowFor(row));
+  };
+
+  const sendAllot = (name: string, email: string) => {
+    allot.mutate(
+      {
+        guestName: name,
+        guestEmail: email,
+        notes: null,
+        checkInAt: stayWindow.checkInAt,
+        checkOutAt: stayWindow.checkOutAt,
+      },
+      {
+        onError: () => setAttempt((n) => n + 1),
+        onSuccess: () => {
+          toast.success("Guest assigned");
+          done();
+        },
+      },
+    );
+  };
 
   return (
     <FormDialogBody
-      title="Assign guest"
-      description="Reserves one spot for these check-in and check-out times. Open spots are night-aware — sequential stays can share a room after checkout."
-      onSubmit={form.handleSubmit((values) => {
-        const checkInAt = fromLocalDateTimeValue(values.checkIn);
-        const checkOutAt = fromLocalDateTimeValue(values.checkOut);
-        if (!checkInAt || !checkOutAt) {
-          form.setError("checkIn", { message: "Use a valid date and time." });
+      title={step === "choose" ? "Choose guest" : "Assign guest"}
+      description={
+        step === "choose"
+          ? showList
+            ? "Step 1 of 2 — pick someone without a room. People who already have a room allocated are not shown."
+            : "Step 1 of 2 — enter a name and email."
+          : "Step 2 of 2 — double-check the guest and stay duration, then assign."
+      }
+      submitDisabled={!canContinue}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (step === "choose") {
+          if (!canContinue) return;
+          if (manual) {
+            void form.handleSubmit(() => setStep("preview"))();
+            return;
+          }
+          setStep("preview");
           return;
         }
-        if (new Date(checkOutAt) <= new Date(checkInAt)) {
-          form.setError("checkOut", { message: "Check-out must be after check-in." });
+        if (manual) {
+          void form.handleSubmit((values) => sendAllot(values.guestName, values.guestEmail))();
           return;
         }
-        allot.mutate(
-          {
-            guestName: values.guestName,
-            guestEmail: values.guestEmail,
-            notes: values.notes.trim() || null,
-            checkInAt,
-            checkOutAt,
-          },
-          {
-            onError: () => setAttempt((n) => n + 1),
-            onSuccess: (allotment) => {
-              toast.success("Guest assigned");
-              done();
-              if (allotment.provisional_password) {
-                onProvisioned?.(allotment.guest_name, allotment.provisional_password);
-              }
-            },
-          },
-        );
-      })}
-      dirty={form.formState.isDirty}
+        if (!selectedPerson) return;
+        sendAllot(selectedPerson.name, selectedPerson.email);
+      }}
+      dirty={form.formState.isDirty || Boolean(selectedEmail) || step === "preview"}
       pending={allot.isPending}
-      submitLabel="Assign"
+      submitLabel={step === "choose" ? "Continue" : "Assign"}
       pendingLabel="Assigning…"
+      onBack={step === "preview" ? () => setStep("choose") : undefined}
     >
       <FieldGroup className="gap-4">
         <FormAlert
@@ -687,63 +800,182 @@ function AssignGuestForm({
           )}
           attempt={attempt}
         />
-        <Controller
-          control={form.control}
-          name="guestName"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel>Name</FieldLabel>
-              <Input {...field} placeholder="Ananya Rao" autoComplete="name" />
-              <FieldError errors={[fieldState.error]} />
+        {step === "preview" ? (
+          <div className="flex flex-col gap-3">
+            <div className="rounded-xl border px-3 py-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{previewName}</p>
+                  <p className="truncate text-xs text-muted-foreground">{previewEmail}</p>
+                </div>
+                {previewType ? (
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase",
+                      isOrganizerCategory(previewType)
+                        ? "bg-violet-500/15 text-violet-800 dark:text-violet-200"
+                        : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {previewType}
+                  </span>
+                ) : (
+                  <span className="inline-flex shrink-0 rounded-full bg-muted px-2 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+                    Manual
+                  </span>
+                )}
+              </div>
+            </div>
+            {durationLabel ? (
+              <div className="rounded-xl border bg-muted/40 px-3 py-2.5">
+                <p className="text-[0.65rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+                  Stay duration
+                </p>
+                <p className="mt-1 text-sm font-medium">{durationLabel}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Double-check these nights. You can't edit them here yet.
+                </p>
+              </div>
+            ) : null}
+          </div>
+        ) : candidatesQuery.isPending ? (
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-9 rounded-xl" />
+            <Skeleton className="h-16 rounded-xl" />
+            <Skeleton className="h-16 rounded-xl" />
+          </div>
+        ) : showList ? (
+          <div className="flex flex-col gap-3">
+            <Field>
+              <FieldLabel>People without a room</FieldLabel>
+              <p className="text-xs text-muted-foreground">
+                Already allocated guests are hidden from this list.
+              </p>
+              {types.length > 1 ? (
+                <TypeFilterMenu
+                  types={types}
+                  selected={typeFilter}
+                  onClear={() => setTypeFilter([])}
+                  onToggle={(type) => {
+                    setTypeFilter((current) => {
+                      if (current.length === 0) return [type];
+                      const next = current.includes(type)
+                        ? current.filter((item) => item !== type)
+                        : [...current, type];
+                      if (next.length === 0 || next.length === types.length) return [];
+                      return next;
+                    });
+                  }}
+                />
+              ) : null}
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search name or email"
+              />
             </Field>
-          )}
-        />
-        <Controller
-          control={form.control}
-          name="guestEmail"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel>Email</FieldLabel>
-              <Input {...field} type="email" placeholder="ananya@example.com" autoComplete="email" />
-              <FieldError errors={[fieldState.error]} />
-            </Field>
-          )}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Controller
-            control={form.control}
-            name="checkIn"
-            render={({ field, fieldState }) => (
-              <Field data-invalid={fieldState.invalid || undefined}>
-                <FieldLabel>Check-in</FieldLabel>
-                <Input {...field} type="datetime-local" />
-                <FieldError errors={[fieldState.error]} />
-              </Field>
-            )}
-          />
-          <Controller
-            control={form.control}
-            name="checkOut"
-            render={({ field, fieldState }) => (
-              <Field data-invalid={fieldState.invalid || undefined}>
-                <FieldLabel>Check-out</FieldLabel>
-                <Input {...field} type="datetime-local" />
-                <FieldError errors={[fieldState.error]} />
-              </Field>
-            )}
-          />
-        </div>
-        <Controller
-          control={form.control}
-          name="notes"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel>Notes (optional)</FieldLabel>
-              <Textarea {...field} rows={2} />
-              <FieldError errors={[fieldState.error]} />
-            </Field>
-          )}
-        />
+            <div className="flex max-h-56 flex-col gap-1 overflow-y-auto pr-0.5">
+              {filtered.map((row) => {
+                const selected = selectedEmail === row.email;
+                const organizer = isOrganizerCategory(row.category);
+                const chip = assignCandidateTypeLabel(row.category);
+                return (
+                  <button
+                    key={row.email}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => applyCandidate(row)}
+                    className={cn(
+                      "flex w-full flex-col gap-0.5 rounded-xl border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                      selected
+                        ? "border-foreground bg-muted"
+                        : "hover:border-foreground/30 hover:bg-muted/60",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="min-w-0 truncate text-sm font-medium">{row.name}</p>
+                      <span
+                        className={cn(
+                          "inline-flex shrink-0 rounded-full px-2 py-0.5 text-[0.65rem] font-medium tracking-wide uppercase",
+                          organizer
+                            ? "bg-violet-500/15 text-violet-800 dark:text-violet-200"
+                            : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {chip}
+                      </span>
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">{row.email}</p>
+                  </button>
+                );
+              })}
+              {filtered.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No matches. Manually enter a name and email instead.</p>
+              ) : null}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 w-full rounded-full"
+              onClick={() => {
+                setManual(true);
+                setSelectedEmail(null);
+                form.setValue("guestName", "");
+                form.setValue("guestEmail", "");
+                setStayWindow(fallbackWindow);
+              }}
+            >
+              <PenLine data-icon="inline-start" />
+              Manually enter name and email
+            </Button>
+          </div>
+        ) : null}
+        {step === "choose" && manual ? (
+          <>
+            {people.length > 0 ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 w-full rounded-full"
+                onClick={() => {
+                  setManual(false);
+                  form.setValue("guestName", "");
+                  form.setValue("guestEmail", "");
+                  setStayWindow(fallbackWindow);
+                }}
+              >
+                Choose from list
+              </Button>
+            ) : null}
+            <Controller
+              control={form.control}
+              name="guestName"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid || undefined}>
+                  <FieldLabel>Name</FieldLabel>
+                  <Input {...field} placeholder="Ananya Rao" autoComplete="name" />
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="guestEmail"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid || undefined}>
+                  <FieldLabel>Email</FieldLabel>
+                  <Input
+                    {...field}
+                    type="email"
+                    placeholder="ananya@example.com"
+                    autoComplete="email"
+                  />
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+          </>
+        ) : null}
       </FieldGroup>
     </FormDialogBody>
   );

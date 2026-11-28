@@ -13,6 +13,11 @@ export const registrationStaySchema = z.object({
   check_out_at: z.string(),
 });
 
+export const complimentaryStaySchema = z.object({
+  check_in_at: z.string(),
+  check_out_at: z.string(),
+});
+
 export const registrationPaperSchema = z.object({
   paper_id: z.string(),
   title: z.string().catch(""),
@@ -28,6 +33,7 @@ export const registrationSchema = z.object({
   papers: z.array(registrationPaperSchema).nullish(),
   registration_transaction_ids: z.array(z.string()).nullish(),
   stay: registrationStaySchema.nullish(),
+  complimentary_stay: complimentaryStaySchema.nullish(),
 });
 
 export const registrationListSchema = z.object({
@@ -80,6 +86,7 @@ export const syncReportSchema = z.object({
 });
 
 export type RegistrationStay = z.infer<typeof registrationStaySchema>;
+export type ComplimentaryStay = z.infer<typeof complimentaryStaySchema>;
 export type RegistrationPaper = z.infer<typeof registrationPaperSchema>;
 export type Registration = z.infer<typeof registrationSchema>;
 export type RevenueMoney = z.infer<typeof moneySchema>;

@@ -398,7 +398,6 @@ function PersonView({
           open={editingPerson}
           onOpenChange={setEditingPerson}
           editing={person}
-          onProvisioned={() => undefined}
         />
       ) : null}
 

@@ -16,7 +16,6 @@ import {
   PoolFormDialog,
   RoomFormDialog,
 } from "@/components/stay/dialogs";
-import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -143,7 +142,6 @@ function PoolView({
   const [deletingRoom, setDeletingRoom] = useState<Room | null>(null);
   const [assigningRoom, setAssigningRoom] = useState<Room | null>(null);
   const [movingRoom, setMovingRoom] = useState<Room | null>(null);
-  const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
   const [editingPool, setEditingPool] = useState(false);
   const [deletingPool, setDeletingPool] = useState(false);
   const [query, setQuery] = useState("");
@@ -318,7 +316,6 @@ function PoolView({
         }}
         poolId={pool.id}
         roomId={assigningRoom?.id ?? ""}
-        onProvisioned={(name, password) => setOtp({ name, password })}
       />
       <MoveRoomDialog
         open={!!movingRoom}
@@ -328,14 +325,6 @@ function PoolView({
         sourcePoolId={pool.id}
         room={movingRoom}
         pools={allPools}
-      />
-      <ProvisionalPasswordDialog
-        open={!!otp}
-        onOpenChange={(open) => {
-          if (!open) setOtp(null);
-        }}
-        guestName={otp?.name ?? ""}
-        password={otp?.password ?? ""}
       />
       <PoolFormDialog
         open={editingPool}

@@ -39,10 +39,8 @@ const draftSchema = z.object({
 
 export function NewPersonPanel({
   onClose,
-  onProvisioned,
 }: {
   onClose: () => void;
-  onProvisioned: (info: { name: string; email: string; password: string; demo: boolean }) => void;
 }) {
   const session = useSession();
   const create = useCreateStaff();
@@ -123,7 +121,7 @@ export function NewPersonPanel({
     setFieldErrors({});
     setSubmitError(null);
     try {
-      const result = await create.mutateAsync({
+      await create.mutateAsync({
         name: parsed.data.name,
         email: parsed.data.email,
         phone: parsed.data.phone.trim() || null,
@@ -136,14 +134,6 @@ export function NewPersonPanel({
       });
       toast.success("Created");
       onClose();
-      if (result.provisionalPassword) {
-        onProvisioned({
-          name: result.user.name || result.user.email,
-          email: result.user.email,
-          password: result.provisionalPassword,
-          demo: !!result.user.demo_password || demoPassword,
-        });
-      }
     } catch (error) {
       setSubmitError(error);
       setAttempt((n) => n + 1);

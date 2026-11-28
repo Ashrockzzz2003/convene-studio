@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   allotmentGuestCategoryLabel,
   deskStats,
+  assignCandidateTypes,
+  filterAssignCandidates,
+  sortAssignCandidates,
   filterPoolRooms,
   filterRooms,
   findStaffForAllotment,
@@ -256,5 +259,34 @@ describe("stay sections", () => {
     ];
     expect(openBeds(pools[0]!)).toBe(7);
     expect(deskStats(pools)).toEqual({ pools: 3, openBeds: 9, full: 1, filling: 1 });
+  });
+});
+
+describe("assign candidates", () => {
+  const rows = [
+    { email: "zara@x.com", name: "Zara", category: "Organizer" },
+    { email: "ada@x.com", name: "Ada Lovelace", category: "Faculty" },
+  ];
+
+  it("filters by name or email, and by type", () => {
+    expect(filterAssignCandidates(rows, "zara")).toEqual([rows[0]]);
+    expect(filterAssignCandidates(rows, "ada")).toEqual([rows[1]]);
+    expect(filterAssignCandidates(rows, "", ["Faculty"])).toEqual([rows[1]]);
+    expect(filterAssignCandidates(rows, "zara", ["Faculty"])).toEqual([]);
+    expect(filterAssignCandidates(rows, "", ["Organizer", "Faculty"])).toEqual(rows);
+  });
+
+  it("lists unique types with organizers first", () => {
+    expect(assignCandidateTypes([{ ...rows[1]! }, { ...rows[0]! }, { ...rows[1]!, email: "ada2@x.com" }])).toEqual([
+      "Organizer",
+      "Faculty",
+    ]);
+  });
+
+  it("sorts organizers first, then by name", () => {
+    expect(sortAssignCandidates([...rows].reverse()).map((row) => row.email)).toEqual([
+      "zara@x.com",
+      "ada@x.com",
+    ]);
   });
 });

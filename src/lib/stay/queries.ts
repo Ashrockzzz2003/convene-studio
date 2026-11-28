@@ -8,6 +8,7 @@ import {
   getPool,
   getRoom,
   getSelfStay,
+  listAssignCandidates,
   listPools,
   moveRoom,
   requestStay,
@@ -29,6 +30,7 @@ export const stayKeys = {
   room: (poolId: string, roomId: string) =>
     [...stayKeys.all, "room", poolId, roomId] as const,
   self: () => [...stayKeys.all, "self"] as const,
+  assignCandidates: () => [...stayKeys.all, "assign-candidates"] as const,
 };
 
 export const stayPoolsQuery = () => ({
@@ -70,12 +72,22 @@ export function useStaySelf(enabled = true) {
   return useQuery({ ...staySelfQuery(), enabled });
 }
 
+export const stayAssignCandidatesQuery = () => ({
+  queryKey: stayKeys.assignCandidates(),
+  queryFn: ({ signal }: { signal?: AbortSignal }) => listAssignCandidates(signal),
+});
+
+export function useStayAssignCandidates(enabled = true) {
+  return useQuery({ ...stayAssignCandidatesQuery(), enabled });
+}
+
 function useInvalidateStay() {
   const queryClient = useQueryClient();
   return (poolId?: string, roomId?: string) => {
     const tasks = [
       queryClient.invalidateQueries({ queryKey: stayKeys.pools() }),
       queryClient.invalidateQueries({ queryKey: stayKeys.self() }),
+      queryClient.invalidateQueries({ queryKey: stayKeys.assignCandidates() }),
     ];
     if (poolId) tasks.push(queryClient.invalidateQueries({ queryKey: stayKeys.pool(poolId) }));
     if (poolId && roomId) {

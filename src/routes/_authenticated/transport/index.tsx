@@ -9,7 +9,6 @@ import {
   StatTiles,
 } from "@/components/desk/kit";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
-import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
 import { GuestQueueCard } from "@/components/transport/queue-cards";
 import { TransportRequestDialog } from "@/components/transport/request-form-dialog";
 import { Button } from "@/components/ui/button";
@@ -105,7 +104,6 @@ function TransportQueue({ user }: { user: User }) {
   };
   const [query, setQuery] = useState(search.q ?? "");
   const [creating, setCreating] = useState(false);
-  const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
   const guestFilterActive = !!(typeFilter || roleFilter);
   const guestFilterCount = (typeFilter ? 1 : 0) + (roleFilter ? 1 : 0);
   const [guestFiltersOpen, setGuestFiltersOpen] = useState(guestFilterActive);
@@ -172,9 +170,6 @@ function TransportQueue({ user }: { user: User }) {
   const forbidden = error instanceof ApiError && error.failure === "forbidden";
 
   const onCreated = (request: TransportRequest) => {
-    if (request.provisional_password) {
-      setOtp({ name: request.guest_name, password: request.provisional_password });
-    }
     void navigate({ to: "/transport/$requestId", params: { requestId: request.id } });
   };
 
@@ -493,16 +488,6 @@ function TransportQueue({ user }: { user: User }) {
             onOpenChange={setCreating}
             mode={{ kind: "desk-create", onCreated }}
           />
-          {otp ? (
-            <ProvisionalPasswordDialog
-              open
-              onOpenChange={(next) => {
-                if (!next) setOtp(null);
-              }}
-              guestName={otp.name}
-              password={otp.password}
-            />
-          ) : null}
           <button
             type="button"
             onClick={() => setCreating(true)}

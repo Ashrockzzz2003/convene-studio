@@ -21,7 +21,6 @@ import {
   RequestStayDialog,
   RoomFormDialog,
 } from "@/components/stay/dialogs";
-import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -102,7 +101,6 @@ function StayHome({ user }: { user: User }) {
   const [deletingRoom, setDeletingRoom] = useState<{ pool: Pool; room: Room } | null>(null);
   const [assigning, setAssigning] = useState<{ pool: Pool; room: Room } | null>(null);
   const [movingRoom, setMovingRoom] = useState<{ pool: Pool; room: Room } | null>(null);
-  const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
   /** Pool ids the user has collapsed; missing = expanded. */
   const [collapsedPools, setCollapsedPools] = useState<Set<string>>(() => new Set());
   const removeRoom = useDeleteRoom(deletingRoom?.pool.id ?? "");
@@ -471,7 +469,6 @@ function StayHome({ user }: { user: User }) {
         }}
         poolId={assigning?.pool.id ?? ""}
         roomId={assigning?.room.id ?? ""}
-        onProvisioned={(name, password) => setOtp({ name, password })}
       />
       <MoveRoomDialog
         open={!!movingRoom}
@@ -481,14 +478,6 @@ function StayHome({ user }: { user: User }) {
         sourcePoolId={movingRoom?.pool.id ?? ""}
         room={movingRoom?.room ?? null}
         pools={pools}
-      />
-      <ProvisionalPasswordDialog
-        open={!!otp}
-        onOpenChange={(open) => {
-          if (!open) setOtp(null);
-        }}
-        guestName={otp?.name ?? ""}
-        password={otp?.password ?? ""}
       />
       <ConfirmDialog
         open={!!deletingRoom}

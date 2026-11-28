@@ -9,7 +9,6 @@ import { StaffMemberDialog } from "@/components/staff/member-dialog";
 import { NewPersonPanel } from "@/components/staff/new-person-panel";
 import { PersonInspector } from "@/components/staff/person-inspector";
 import { Kbd } from "@/components/ui/kbd";
-import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -95,13 +94,6 @@ function StaffDirectory({ user }: { user: User }) {
     setSelectedEmail(null);
     setCreating(true);
   };
-
-  const [provision, setProvision] = useState<{
-    name: string;
-    email: string;
-    password: string;
-    demo: boolean;
-  } | null>(null);
 
   const writeQuery = useDebouncedCallback(
     (value: string) => {
@@ -494,7 +486,7 @@ function StaffDirectory({ user }: { user: User }) {
       )}
 
       {canWrite && creating && !editing ? (
-        <NewPersonPanel onClose={() => setCreating(false)} onProvisioned={(info) => setProvision(info)} />
+        <NewPersonPanel onClose={() => setCreating(false)} />
       ) : null}
 
       {canWrite && editing ? (
@@ -505,7 +497,6 @@ function StaffDirectory({ user }: { user: User }) {
             if (!open) setEditing(null);
           }}
           editing={editing}
-          onProvisioned={(info) => setProvision(info)}
         />
       ) : null}
 
@@ -534,16 +525,6 @@ function StaffDirectory({ user }: { user: User }) {
         />
       ) : null}
 
-      <ProvisionalPasswordDialog
-        open={!!provision}
-        onOpenChange={(open) => {
-          if (!open) setProvision(null);
-        }}
-        guestName={provision?.name ?? ""}
-        password={provision?.password ?? ""}
-        email={provision?.email}
-        demo={provision?.demo}
-      />
       </div>
     </div>
   );

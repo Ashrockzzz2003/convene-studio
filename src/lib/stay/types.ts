@@ -97,10 +97,29 @@ export const selfStatusSchema = z.object({
   check_out_at: z.string().nullish(),
 });
 
+export const assignCandidateSchema = z.object({
+  email: z.string(),
+  name: z.string(),
+  category: z.string().catch(""),
+  complimentary_stay: z
+    .object({
+      check_in_at: z.string(),
+      check_out_at: z.string(),
+    })
+    .nullish(),
+});
+
+export const assignCandidatesSchema = z
+  .object({
+    candidates: z.array(assignCandidateSchema).default([]),
+  })
+  .transform((value) => value.candidates);
+
 export type BedAllotment = z.infer<typeof bedAllotmentSchema>;
 export type Room = z.infer<typeof roomSchema>;
 export type Pool = z.infer<typeof poolSchema>;
 export type SelfStatus = z.infer<typeof selfStatusSchema>;
+export type AssignCandidate = z.infer<typeof assignCandidateSchema>;
 
 export interface PoolDraft {
   name: string;

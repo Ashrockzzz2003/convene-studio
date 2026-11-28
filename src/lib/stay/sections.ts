@@ -11,6 +11,7 @@ import {
   availableBeds,
   type AllotmentSource,
   type AllotmentStatus,
+  type AssignCandidate,
   type BedAllotment,
   isActiveAllotment,
   type Pool,
@@ -126,6 +127,57 @@ export function findStaffForAllotment(
 }
 
 /** Guest type / conference role from the directory, same shape as Transport. */
+export function isOrganizerCategory(category: string) {
+  return category.trim().toLowerCase() === "organizer";
+}
+
+export function assignCandidateTypeLabel(category: string) {
+  return category.trim() || "Other";
+}
+
+export function assignCandidateTypes(rows: AssignCandidate[]) {
+  const seen = new Map<string, string>();
+  for (const row of rows) {
+    const label = assignCandidateTypeLabel(row.category);
+    const key = label.toLowerCase();
+    if (!seen.has(key)) seen.set(key, label);
+  }
+  return [...seen.values()].sort((a, b) => {
+    const aOrg = isOrganizerCategory(a) ? 0 : 1;
+    const bOrg = isOrganizerCategory(b) ? 0 : 1;
+    if (aOrg !== bOrg) return aOrg - bOrg;
+    return a.localeCompare(b);
+  });
+}
+
+export function filterAssignCandidates(
+  rows: AssignCandidate[],
+  query: string,
+  types?: string[] | string | null,
+) {
+  const needle = query.trim().toLowerCase();
+  const typeKeys = (Array.isArray(types) ? types : types ? [types] : [])
+    .map((type) => type.trim().toLowerCase())
+    .filter(Boolean);
+  const typeSet = new Set(typeKeys);
+  return rows.filter((row) => {
+    if (typeSet.size > 0 && !typeSet.has(assignCandidateTypeLabel(row.category).toLowerCase())) {
+      return false;
+    }
+    if (!needle) return true;
+    return row.name.toLowerCase().includes(needle) || row.email.toLowerCase().includes(needle);
+  });
+}
+
+export function sortAssignCandidates(rows: AssignCandidate[]) {
+  return [...rows].sort((a, b) => {
+    const aOrg = isOrganizerCategory(a.category) ? 0 : 1;
+    const bOrg = isOrganizerCategory(b.category) ? 0 : 1;
+    if (aOrg !== bOrg) return aOrg - bOrg;
+    return a.name.localeCompare(b.name);
+  });
+}
+
 export function allotmentGuestCategoryLabel(person: StaffUser) {
   return [
     categoryLabel(staffCategory(person)),

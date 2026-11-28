@@ -8,7 +8,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { formatRupees, taken } from "@/lib/users/money";
-import { inSelectedCategories } from "@/lib/users/sections";
+import { type DoneSplit, formatDoneSplit, inSelectedCategories } from "@/lib/users/sections";
 import type { Revenue, RevenueReceipt } from "@/lib/users/types";
 import { cn } from "cn";
 
@@ -96,7 +96,7 @@ export function RosterCountsPanel({
   error,
   counts,
   done,
-  pending,
+  split,
   categories,
   onToggleCategory,
 }: {
@@ -104,7 +104,7 @@ export function RosterCountsPanel({
   error: unknown;
   counts: CategoryCounts;
   done: number;
-  pending: number;
+  split: DoneSplit;
   categories: string[];
   onToggleCategory: (category: string) => void;
 }) {
@@ -128,9 +128,11 @@ export function RosterCountsPanel({
     );
   }
 
-  const statusRows: Slice[] = [
-    { key: "done", label: "Done", value: done, color: COLORS[2]! },
-    { key: "pending", label: "Pending", value: pending, color: COLORS[4]! },
+  const splitRows: Slice[] = [
+    { key: "org", label: "Organiser", value: split.org, color: COLORS[1]! },
+    { key: "keynote", label: "Keynote Speaker", value: split.keynote, color: COLORS[0]! },
+    { key: "sponsor", label: "Sponsor", value: split.sponsor, color: COLORS[3]! },
+    { key: "others", label: "Others", value: split.others, color: COLORS[2]! },
   ];
   const categoryRows = [...counts.byCategory.entries()]
     .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -146,21 +148,23 @@ export function RosterCountsPanel({
     <div className="grid items-stretch gap-3 md:grid-cols-2">
       <article className="flex flex-col rounded-2xl border bg-card/80 p-4 shadow-sm backdrop-blur">
         <p className="text-[0.65rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">
-          Registrations
+          Completed registrations
         </p>
-        <p className="mt-3 font-heading text-4xl tracking-tight tabular-nums">{counts.total}</p>
-        <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-          {done} done · {pending} pending
-        </p>
+        <p className="mt-3 font-heading text-4xl tracking-tight tabular-nums">{done}</p>
+        {done > 0 ? (
+          <p className="mt-1 text-sm tabular-nums text-muted-foreground">
+            {formatDoneSplit(split, categories.length === 0)}
+          </p>
+        ) : null}
         <div className="mt-4">
-          <ShareBar slices={statusRows.filter((row) => row.value > 0)} unit="count" />
+          <ShareBar slices={splitRows.filter((row) => row.value > 0)} unit="count" />
         </div>
         <ul className="mt-3 flex flex-col gap-0.5">
-          {statusRows.map((row) => (
+          {splitRows.map((row) => (
             <ShareRow
               key={row.key}
               row={row}
-              total={counts.total}
+              total={done}
               unit="count"
               selected={false}
               onClick={() => {}}

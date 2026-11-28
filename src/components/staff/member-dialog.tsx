@@ -50,36 +50,22 @@ export function StaffMemberDialog({
   open,
   onOpenChange,
   editing,
-  onProvisioned,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing: StaffUser | null;
-  onProvisioned: (info: {
-    name: string;
-    email: string;
-    password: string;
-    demo: boolean;
-  }) => void;
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange}>
-      {open ? <StaffMemberForm editing={editing} onProvisioned={onProvisioned} /> : null}
+      {open ? <StaffMemberForm editing={editing} /> : null}
     </FormDialog>
   );
 }
 
 function StaffMemberForm({
   editing,
-  onProvisioned,
 }: {
   editing: StaffUser | null;
-  onProvisioned: (info: {
-    name: string;
-    email: string;
-    password: string;
-    demo: boolean;
-  }) => void;
 }) {
   const { done } = useFormDialog();
   const session = useSession();
@@ -210,7 +196,7 @@ function StaffMemberForm({
               toast.success("Saved");
               done();
             } else {
-              const result = await create.mutateAsync({
+              await create.mutateAsync({
                 name: values.name,
                 email: values.email,
                 phone: values.phone.trim() || null,
@@ -223,14 +209,6 @@ function StaffMemberForm({
               });
               toast.success("Created");
               done();
-              if (result.provisionalPassword) {
-                onProvisioned({
-                  name: result.user.name || result.user.email,
-                  email: result.user.email,
-                  password: result.provisionalPassword,
-                  demo: !!result.user.demo_password || values.demoPassword,
-                });
-              }
             }
           } catch (error) {
             setSubmitError(error);

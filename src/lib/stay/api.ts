@@ -4,6 +4,7 @@ import { USE_MOCK_API } from "@/lib/auth/service";
 import {
   activeAllotments,
   availableBeds,
+  assignCandidatesSchema,
   type BedAllotDraft,
   type BedAllotment,
   bedAllotmentSchema,
@@ -29,6 +30,14 @@ const roomPath = (poolId: string, roomId?: string, rest = "") =>
   roomId
     ? `/accommodation/pool/${encodeURIComponent(poolId)}/rooms/${encodeURIComponent(roomId)}${rest}`
     : `/accommodation/pool/${encodeURIComponent(poolId)}/rooms`;
+
+export async function listAssignCandidates(signal?: AbortSignal) {
+  if (USE_MOCK_API) return mock.listAssignCandidates();
+  return apiRequest("/accommodation/assign-candidates", {
+    schema: assignCandidatesSchema,
+    signal,
+  });
+}
 
 export async function listPools(signal?: AbortSignal) {
   if (USE_MOCK_API) return mock.listPools();
@@ -309,6 +318,26 @@ function seedPools(): Pool[] {
 let selfState: SelfStatus = { state: "NOT_REQUESTED" };
 
 const mock = {
+  async listAssignCandidates() {
+    const window = defaultStayWindow();
+    return [
+      {
+        email: "org@example.com",
+        name: "Org Lead",
+        category: "Organizer",
+        complimentary_stay: {
+          check_in_at: window.checkInAt,
+          check_out_at: window.checkOutAt,
+        },
+      },
+      {
+        email: "ada@example.com",
+        name: "Ada Lovelace",
+        category: "Paper Authors (ACM)",
+        complimentary_stay: null,
+      },
+    ];
+  },
   async listPools() {
     return loadPools();
   },

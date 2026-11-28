@@ -15,7 +15,6 @@ import { toast } from "sonner";
 import { ConfirmDialog, SectionLabel, StatusRail, StickyActions, ToneDot } from "@/components/desk/kit";
 import { StatusLinkButton } from "@/components/status/status-link";
 import { AssignGuestDialog, MoveRoomDialog, RoomFormDialog } from "@/components/stay/dialogs";
-import { ProvisionalPasswordDialog } from "@/components/transport/provisional-password-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -190,7 +189,6 @@ function RoomView({
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
-  const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
   const [unassigning, setUnassigning] = useState<BedAllotment | null>(null);
   const showMove = canMove && pools.some((p) => p.id !== poolId);
 
@@ -388,7 +386,6 @@ function RoomView({
         onOpenChange={setAssignOpen}
         poolId={poolId}
         roomId={room.id}
-        onProvisioned={(name, password) => setOtp({ name, password })}
       />
       <MoveRoomDialog
         open={moveOpen}
@@ -454,14 +451,6 @@ function RoomView({
             onError: () => toast.error("Couldn't free up the room"),
           });
         }}
-      />
-      <ProvisionalPasswordDialog
-        open={!!otp}
-        onOpenChange={(next) => {
-          if (!next) setOtp(null);
-        }}
-        guestName={otp?.name ?? ""}
-        password={otp?.password ?? ""}
       />
     </>
   );

@@ -71,6 +71,20 @@ const MOCK_DETAIL: Registration[] = [
     registration_transaction_ids: [],
     stay: null,
   },
+  {
+    email: "org@example.com",
+    name: "Org Lead",
+    phone: null,
+    category: "Organizer",
+    status: "done",
+    papers: [],
+    registration_transaction_ids: [],
+    stay: null,
+    complimentary_stay: {
+      check_in_at: "2026-12-16T00:00:00.000Z",
+      check_out_at: "2026-12-20T00:00:00.000Z",
+    },
+  },
 ];
 
 const mock = {

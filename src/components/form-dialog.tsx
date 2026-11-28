@@ -97,6 +97,7 @@ interface FormDialogBodyProps {
   /** When set, the leading footer button steps back instead of closing. */
   onBack?: () => void;
   backLabel?: string;
+  submitDisabled?: boolean;
   children: ReactNode;
 }
 
@@ -113,6 +114,7 @@ export function FormDialogBody({
   wide,
   onBack,
   backLabel = "Back",
+  submitDisabled,
   children,
 }: FormDialogBodyProps) {
   const { done, setCloseRequest } = useFormDialog();
@@ -187,7 +189,7 @@ export function FormDialogBody({
             size="lg"
             variant={destructive ? "destructive" : "default"}
             className="h-11 rounded-full px-6"
-            disabled={pending}
+            disabled={pending || submitDisabled}
           >
             {pending ? <Spinner data-icon="inline-start" /> : null}
             {pending ? pendingLabel : submitLabel}
