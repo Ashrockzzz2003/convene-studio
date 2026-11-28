@@ -528,6 +528,78 @@ export function groupBillsByProcurement(
   );
 }
 
+export const SPEND_FILTERS = [
+  "all",
+  "needs-review",
+  "to-dispatch",
+  "in-progress",
+  "dispatched",
+  "closed",
+] as const;
+export type SpendFilter = (typeof SPEND_FILTERS)[number];
+
+export const BILL_FILTERS = [
+  "all",
+  "needs-review",
+  "in-review",
+  "draft",
+  "approved",
+  "closed",
+] as const;
+export type BillFilter = (typeof BILL_FILTERS)[number];
+
+export function isSpendToDispatch(item: Pick<Procurement, "status" | "settlement">): boolean {
+  if (item.status !== "APPROVED") return false;
+  const settlement = item.settlement ?? "none";
+  return (
+    settlement === "none" ||
+    settlement === "pending_dispatch" ||
+    settlement === "partially_dispatched"
+  );
+}
+
+export function matchesSpendFilter(
+  item: Pick<Procurement, "status" | "settlement">,
+  filter: SpendFilter,
+  needsReview: boolean,
+): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "needs-review":
+      return needsReview;
+    case "to-dispatch":
+      return isSpendToDispatch(item);
+    case "in-progress":
+      return item.status === "IN_REVIEW" || item.status === "DRAFT";
+    case "dispatched":
+      return item.status === "APPROVED" && item.settlement === "dispatched";
+    case "closed":
+      return item.status === "REJECTED" || item.status === "CANCELLED";
+  }
+}
+
+export function matchesBillFilter(
+  bill: Pick<Bill, "status">,
+  filter: BillFilter,
+  needsReview: boolean,
+): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "needs-review":
+      return needsReview;
+    case "in-review":
+      return bill.status === "IN_REVIEW";
+    case "draft":
+      return bill.status === "DRAFT";
+    case "approved":
+      return bill.status === "APPROVED";
+    case "closed":
+      return bill.status === "REJECTED" || bill.status === "CANCELLED";
+  }
+}
+
 export function countNeedsReview(
   items: Array<{ status: WorkflowStatus; reviewers: Reviewer[] }>,
   canAct: (reviewers: Reviewer[]) => boolean,

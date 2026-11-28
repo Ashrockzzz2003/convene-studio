@@ -504,4 +504,34 @@ describe("finance access", () => {
     expect(groups.map((g) => g.parent.id)).toEqual(["p-new", "p-old"]);
     expect(groups[1]!.bills.map((b) => b.id)).toEqual(["b1", "b3"]);
   });
+
+  it("filters spends and bills by status bucket", async () => {
+    const { matchesSpendFilter, matchesBillFilter } = await import("@/lib/finance/sections");
+    const toDispatch = { status: "APPROVED" as const, settlement: "pending_dispatch" as const };
+    const partial = { status: "APPROVED" as const, settlement: "partially_dispatched" as const };
+    const dispatched = { status: "APPROVED" as const, settlement: "dispatched" as const };
+    const inReview = { status: "IN_REVIEW" as const, settlement: "none" as const };
+    const draft = { status: "DRAFT" as const, settlement: "none" as const };
+    const rejected = { status: "REJECTED" as const, settlement: "none" as const };
+    const cancelled = { status: "CANCELLED" as const, settlement: "none" as const };
+
+    expect(matchesSpendFilter(toDispatch, "to-dispatch", false)).toBe(true);
+    expect(matchesSpendFilter(partial, "to-dispatch", false)).toBe(true);
+    expect(matchesSpendFilter(dispatched, "to-dispatch", false)).toBe(false);
+    expect(matchesSpendFilter(dispatched, "dispatched", false)).toBe(true);
+    expect(matchesSpendFilter(inReview, "in-progress", true)).toBe(true);
+    expect(matchesSpendFilter(draft, "in-progress", false)).toBe(true);
+    expect(matchesSpendFilter(rejected, "in-progress", false)).toBe(false);
+    expect(matchesSpendFilter(rejected, "closed", false)).toBe(true);
+    expect(matchesSpendFilter(cancelled, "closed", false)).toBe(true);
+    expect(matchesSpendFilter(inReview, "needs-review", true)).toBe(true);
+    expect(matchesSpendFilter(inReview, "needs-review", false)).toBe(false);
+
+    expect(matchesBillFilter({ status: "IN_REVIEW" }, "needs-review", true)).toBe(true);
+    expect(matchesBillFilter({ status: "IN_REVIEW" }, "in-review", false)).toBe(true);
+    expect(matchesBillFilter({ status: "DRAFT" }, "draft", false)).toBe(true);
+    expect(matchesBillFilter({ status: "APPROVED" }, "approved", false)).toBe(true);
+    expect(matchesBillFilter({ status: "REJECTED" }, "closed", false)).toBe(true);
+    expect(matchesBillFilter({ status: "CANCELLED" }, "closed", false)).toBe(true);
+  });
 });

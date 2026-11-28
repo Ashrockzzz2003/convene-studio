@@ -35,6 +35,7 @@ import {
   settlementPresentation,
   workflowTone,
 } from "@/components/finance/bits";
+import { SpendBillsCarousel } from "@/components/finance/spend-bills-carousel";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -333,8 +334,22 @@ function DetailView({
         </div>
       </header>
 
-      <section className="flex flex-col gap-2">
-        <SectionLabel count={item.bills.length}>Bills</SectionLabel>
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <SectionLabel count={item.bills.length}>Bills</SectionLabel>
+          {item.bills.length > 0 && canUpload && canAttachBill(item.status) ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => setUploadOpen(true)}
+            >
+              <FileText data-icon="inline-start" />
+              Add bill
+            </Button>
+          ) : null}
+        </div>
         {item.bills.length === 0 ? (
           canUpload && canAttachBill(item.status) ? (
             <button
@@ -345,7 +360,7 @@ function DetailView({
               <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
                 <FileText className="size-5 text-muted-foreground" />
               </span>
-              <span className="text-sm font-medium text-foreground">Upload a receipt</span>
+              <span className="text-sm font-medium text-foreground">Upload a bill</span>
               <span className="max-w-xs text-xs text-pretty text-muted-foreground">
                 Starts as a draft, then the same desk → finance approvals as this spend.
               </span>
@@ -358,24 +373,7 @@ function DetailView({
             </p>
           )
         ) : (
-          <Link
-            to="/finance/procurements/$procurementId/bills"
-            params={{ procurementId: item.id }}
-            search={place}
-            className="relative flex items-center gap-3 overflow-hidden rounded-2xl border py-3.5 pr-4 pl-5 transition-colors hover:bg-muted/40"
-          >
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
-              <FileText className="size-4 text-muted-foreground" aria-hidden />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">
-                View {item.bills.length} bill{item.bills.length === 1 ? "" : "s"}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                Swipe between receipts on this spend
-              </p>
-            </div>
-          </Link>
+          <SpendBillsCarousel bills={item.bills} place={place} from="spend" />
         )}
       </section>
 

@@ -53,14 +53,19 @@ import { getEvent } from "@/lib/events/api";
 import { eventKeys } from "@/lib/events/queries";
 import { useFinanceList, useProcurementSummary } from "@/lib/finance/queries";
 import {
+  BILL_FILTERS,
+  type BillFilter,
   coveragePhrase,
   flattenBills,
   formatAmount,
-  listPoolTotals,
   groupBillsByProcurement,
-  groupByStatus,
+  listPoolTotals,
   matchesBill,
+  matchesBillFilter,
   matchesProcurement,
+  matchesSpendFilter,
+  SPEND_FILTERS,
+  type SpendFilter,
   statusLabel,
   verticalLabel,
 } from "@/lib/finance/sections";
@@ -71,16 +76,30 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 import { venueDetailQuery } from "@/lib/venues/queries";
 import { cn } from "cn";
 
+const ALL_STATUS_FILTERS = [...new Set([...SPEND_FILTERS, ...BILL_FILTERS])] as [
+  string,
+  ...string[],
+];
+
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
   tab: z
-    .enum(["procurements", "approved", "progress", "bills"])
+    .enum(["spends", "bills", "procurements", "approved", "progress"])
     .optional()
     .catch(undefined)
-    .transform((value) => (value === "procurements" ? ("approved" as const) : value)),
+    .transform((value) => (value === "bills" ? ("bills" as const) : value ? ("spends" as const) : undefined)),
+  status: z.enum(ALL_STATUS_FILTERS).optional().catch(undefined),
   venueId: z.string().optional().catch(undefined),
   eventId: z.string().optional().catch(undefined),
 });
+
+function parseSpendFilter(value: string | undefined): SpendFilter {
+  return SPEND_FILTERS.includes(value as SpendFilter) ? (value as SpendFilter) : "all";
+}
+
+function parseBillFilter(value: string | undefined): BillFilter {
+  return BILL_FILTERS.includes(value as BillFilter) ? (value as BillFilter) : "all";
+}
 
 export const Route = createFileRoute("/_authenticated/finance/")({
   validateSearch: searchSchema,
@@ -105,7 +124,9 @@ function FinanceQueue({ user }: { user: User }) {
   const { data: procurements = [], isPending, isFetching, error, refetch } = useFinanceList(true);
   const summary = useProcurementSummary(canPool);
 
-  const tab = search.tab ?? "approved";
+  const tab = search.tab ?? "spends";
+  const spendFilter = tab === "spends" ? parseSpendFilter(search.status) : "all";
+  const billFilter = tab === "bills" ? parseBillFilter(search.status) : "all";
   const [query, setQuery] = useState(search.q ?? "");
   const [creating, setCreating] = useState(false);
 
@@ -133,6 +154,8 @@ function FinanceQueue({ user }: { user: User }) {
   );
 
   const canAct = (reviewers: Procurement["reviewers"]) => canActOnFinanceReview(user, reviewers);
+  const needsYou = (item: { status: Procurement["status"]; reviewers: Procurement["reviewers"] }) =>
+    item.status === "IN_REVIEW" && canAct(item.reviewers);
 
   const placeFiltered = useMemo(() => {
     if (search.eventId) {
@@ -154,21 +177,55 @@ function FinanceQueue({ user }: { user: User }) {
     [bills, search.q],
   );
 
-  const needsYou = (item: { status: Procurement["status"]; reviewers: Procurement["reviewers"] }) =>
-    item.status === "IN_REVIEW" && canAct(item.reviewers);
-  const approvedSpends = filteredProcurements.filter((p) => p.status === "APPROVED");
-  const progressSpends = filteredProcurements.filter((p) => p.status !== "APPROVED");
-  const yourReview = progressSpends.filter(needsYou);
-  const progressGroups = groupByStatus(progressSpends.filter((p) => !needsYou(p))).filter(
-    (group) => group.status !== "APPROVED",
+  // Spend filter counts (across current search + place filter)
+  const spendReviewCount = filteredProcurements.filter(needsYou).length;
+  const spendToDispatchCount = filteredProcurements.filter((p) =>
+    matchesSpendFilter(p, "to-dispatch", needsYou(p)),
+  ).length;
+  const spendInProgressCount = filteredProcurements.filter((p) =>
+    matchesSpendFilter(p, "in-progress", needsYou(p)),
+  ).length;
+  const spendDispatchedCount = filteredProcurements.filter((p) =>
+    matchesSpendFilter(p, "dispatched", needsYou(p)),
+  ).length;
+  const spendClosedCount = filteredProcurements.filter((p) =>
+    matchesSpendFilter(p, "closed", needsYou(p)),
+  ).length;
+
+  const visibleSpends = filteredProcurements.filter((p) =>
+    matchesSpendFilter(p, spendFilter, needsYou(p)),
   );
-  const toDispatch = approvedSpends.filter(
-    (p) => p.settlement === "pending_dispatch" || (p.settlement ?? "none") === "none",
+  const yourReview = visibleSpends.filter(needsYou);
+  const toDispatch = visibleSpends.filter(
+    (p) =>
+      p.status === "APPROVED" &&
+      (p.settlement === "pending_dispatch" || (p.settlement ?? "none") === "none"),
   );
-  const partialSpends = approvedSpends.filter((p) => p.settlement === "partially_dispatched");
-  const dispatchedSpends = approvedSpends.filter((p) => p.settlement === "dispatched");
-  const billsYours = filteredBills.filter(needsYou);
-  const billSpendGroups = groupBillsByProcurement(filteredBills.filter((b) => !needsYou(b)));
+  const partialSpends = visibleSpends.filter(
+    (p) => p.status === "APPROVED" && p.settlement === "partially_dispatched",
+  );
+  const inReviewOthers = visibleSpends.filter((p) => p.status === "IN_REVIEW" && !needsYou(p));
+  const draftSpends = visibleSpends.filter((p) => p.status === "DRAFT");
+  const dispatchedSpends = visibleSpends.filter(
+    (p) => p.status === "APPROVED" && p.settlement === "dispatched",
+  );
+  const rejectedSpends = visibleSpends.filter((p) => p.status === "REJECTED");
+  const cancelledSpends = visibleSpends.filter((p) => p.status === "CANCELLED");
+
+  // Bill filter counts (across current search + place filter)
+  const billReviewCount = filteredBills.filter(needsYou).length;
+  const billInReviewCount = filteredBills.filter((b) => b.status === "IN_REVIEW").length;
+  const billDraftCount = filteredBills.filter((b) => b.status === "DRAFT").length;
+  const billApprovedCount = filteredBills.filter((b) => b.status === "APPROVED").length;
+  const billClosedCount = filteredBills.filter(
+    (b) => b.status === "REJECTED" || b.status === "CANCELLED",
+  ).length;
+
+  const visibleBills = filteredBills.filter((b) => matchesBillFilter(b, billFilter, needsYou(b)));
+  const billsYours = visibleBills.filter(needsYou);
+  const billSpendGroups = groupBillsByProcurement(
+    billFilter === "all" ? visibleBills.filter((b) => !needsYou(b)) : visibleBills,
+  );
 
   const pool = canPool ? summary.data : undefined;
   const listedPool = useMemo(() => listPoolTotals(procurements), [procurements]);
@@ -189,13 +246,34 @@ function FinanceQueue({ user }: { user: User }) {
     if (pool && rupees != null) return formatRupees(rupees);
     return fallback ?? "—";
   };
-  const openApproved = (id: string) => {
+
+  const setSpendFilter = (next: SpendFilter) => {
     void navigate({
-      search: (s) => ({ ...s, tab: "approved" as const }),
-      hash: id,
+      search: (s) => ({
+        ...s,
+        tab: undefined,
+        status: next === "all" ? undefined : next,
+      }),
       replace: true,
     });
   };
+
+  const setBillFilter = (next: BillFilter) => {
+    void navigate({
+      search: (s) => ({
+        ...s,
+        tab: "bills" as const,
+        status: next === "all" ? undefined : next,
+      }),
+      replace: true,
+    });
+  };
+
+  const toggleSpendTile = (target: "to-dispatch" | "dispatched") => {
+    const active = tab === "spends" && spendFilter === target;
+    setSpendFilter(active ? "all" : target);
+  };
+
   const poolTiles: StatTile[] = [
     ...(canPool
       ? ([
@@ -229,10 +307,8 @@ function FinanceQueue({ user }: { user: User }) {
       value: poolFigure(pool?.pending_dispatch_rupees, spendCents(listedPool.pendingCents)),
       tone: "attention",
       sub: "Approved, not yet out",
-      onClick:
-        toDispatch.length || partialSpends.length
-          ? () => openApproved(toDispatch.length ? "to-dispatch" : "partial")
-          : undefined,
+      active: tab === "spends" && spendFilter === "to-dispatch",
+      onClick: spendToDispatchCount > 0 ? () => toggleSpendTile("to-dispatch") : undefined,
     },
     {
       id: "dispatched",
@@ -240,8 +316,49 @@ function FinanceQueue({ user }: { user: User }) {
       value: poolFigure(pool?.dispatched_rupees, spendCents(listedPool.dispatchedCents)),
       tone: "danger",
       sub: "Already out",
-      onClick: dispatchedSpends.length ? () => openApproved("dispatched") : undefined,
+      active: tab === "spends" && spendFilter === "dispatched",
+      onClick: spendDispatchedCount > 0 ? () => toggleSpendTile("dispatched") : undefined,
     },
+  ];
+
+  const spendFilterOptions: FilterPillOption<SpendFilter>[] = [
+    { id: "all", label: "All", count: filteredProcurements.length },
+    ...(spendReviewCount > 0 || spendFilter === "needs-review"
+      ? [
+          {
+            id: "needs-review" as const,
+            label: "Your turn",
+            count: spendReviewCount,
+            tone: "attention" as const,
+          },
+        ]
+      : []),
+    { id: "to-dispatch", label: "To dispatch", count: spendToDispatchCount },
+    { id: "in-progress", label: "In review & drafts", count: spendInProgressCount },
+    { id: "dispatched", label: "Dispatched", count: spendDispatchedCount },
+    ...(spendClosedCount > 0 || spendFilter === "closed"
+      ? [{ id: "closed" as const, label: "Closed", count: spendClosedCount }]
+      : []),
+  ];
+
+  const billFilterOptions: FilterPillOption<BillFilter>[] = [
+    { id: "all", label: "All", count: filteredBills.length },
+    ...(billReviewCount > 0 || billFilter === "needs-review"
+      ? [
+          {
+            id: "needs-review" as const,
+            label: "Your turn",
+            count: billReviewCount,
+            tone: "attention" as const,
+          },
+        ]
+      : []),
+    { id: "in-review", label: "In review", count: billInReviewCount },
+    { id: "draft", label: "Draft", count: billDraftCount },
+    { id: "approved", label: "Approved", count: billApprovedCount },
+    ...(billClosedCount > 0 || billFilter === "closed"
+      ? [{ id: "closed" as const, label: "Closed", count: billClosedCount }]
+      : []),
   ];
 
   const forbidden = error instanceof ApiError && error.failure === "forbidden";
@@ -253,7 +370,7 @@ function FinanceQueue({ user }: { user: User }) {
   return (
     <div className="relative min-h-[100dvh]">
       <DeskAtmosphere accent="finance" />
-      <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-8 sm:px-6 lg:py-10">
+      <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-8 pb-28 sm:px-6 lg:py-10">
         <div className="flex flex-col gap-3">
           <HubBackLink
             venueId={search.venueId ?? eventQuery.data?.venue_id}
@@ -262,9 +379,9 @@ function FinanceQueue({ user }: { user: User }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <DeskEyebrow accent="finance" earlyAccess>
-                Finance
+                Desk
               </DeskEyebrow>
-              <h1 className="font-heading text-3xl tracking-tight">Spend</h1>
+              <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Finance</h1>
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -288,7 +405,7 @@ function FinanceQueue({ user }: { user: User }) {
                   onClick={() => setCreating(true)}
                 >
                   <Plus data-icon="inline-start" />
-                  New
+                  New spend
                 </Button>
               ) : null}
             </div>
@@ -298,7 +415,7 @@ function FinanceQueue({ user }: { user: User }) {
         {filterLabel ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border bg-card/80 px-3 py-1 text-xs">
-              Showing spend for <span className="font-medium">{filterLabel}</span>
+              Showing finance for <span className="font-medium">{filterLabel}</span>
               <button
                 type="button"
                 className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -335,54 +452,90 @@ function FinanceQueue({ user }: { user: User }) {
           <StatTiles tiles={poolTiles} columns={canPool ? 4 : 2} />
         ) : null}
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Tabs
-            value={tab}
-            onValueChange={(value) =>
-              navigate({
-                search: (s) => ({ ...s, tab: value as "approved" | "progress" | "bills" }),
-                replace: true,
-              })
-            }
-          >
-            <TabsList>
-            <TabsTrigger value="approved">
-              Approved
-              {!isPending ? (
-                <span className="ml-1.5 tabular-nums text-muted-foreground">
-                  {approvedSpends.length}
-                </span>
-              ) : null}
-            </TabsTrigger>
-            <TabsTrigger value="progress">
-              In progress
-              {yourReview.length > 0 ? (
-                <span className="ml-1.5 tabular-nums text-amber-700 dark:text-amber-300">
-                  {yourReview.length}
-                </span>
-              ) : null}
-            </TabsTrigger>
-              <TabsTrigger value="bills">
-                Bills
-                {!isPending ? (
-                  <span className="ml-1.5 tabular-nums text-muted-foreground">
-                    {filteredBills.length}
-                  </span>
-                ) : null}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Tabs
+              value={tab}
+              onValueChange={(value) =>
+                navigate({
+                  search: (s) => ({
+                    ...s,
+                    tab: value === "bills" ? ("bills" as const) : undefined,
+                    status: undefined,
+                  }),
+                  replace: true,
+                })
+              }
+            >
+              <TabsList>
+                <TabsTrigger value="spends">
+                  Spends
+                  {!isPending ? (
+                    <span className="ml-1.5 tabular-nums text-muted-foreground">
+                      {filteredProcurements.length}
+                    </span>
+                  ) : null}
+                  {!isPending && spendReviewCount > 0 ? (
+                    <span
+                      className="ml-1.5 inline-flex items-center rounded-full bg-amber-500/15 px-1.5 py-0.25 text-[0.65rem] font-medium tabular-nums text-amber-700 dark:text-amber-300"
+                      title={`${spendReviewCount} waiting on your review`}
+                    >
+                      {spendReviewCount}
+                    </span>
+                  ) : null}
+                </TabsTrigger>
+                <TabsTrigger value="bills">
+                  Bills
+                  {!isPending ? (
+                    <span className="ml-1.5 tabular-nums text-muted-foreground">
+                      {filteredBills.length}
+                    </span>
+                  ) : null}
+                  {!isPending && billReviewCount > 0 ? (
+                    <span
+                      className="ml-1.5 inline-flex items-center rounded-full bg-amber-500/15 px-1.5 py-0.25 text-[0.65rem] font-medium tabular-nums text-amber-700 dark:text-amber-300"
+                      title={`${billReviewCount} waiting on your review`}
+                    >
+                      {billReviewCount}
+                    </span>
+                  ) : null}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
 
-          <SearchField
-            value={query}
-            onChange={(value) => {
-              setQuery(value);
-              writeQuery(value);
-            }}
-            placeholder="Title, desk, requester…"
-            label="Search finance"
-            className="min-w-0 flex-1"
-          />
+            <SearchField
+              value={query}
+              onChange={(value) => {
+                setQuery(value);
+                writeQuery(value);
+              }}
+              placeholder={
+                tab === "bills"
+                  ? "Search bills by filename, spend, or desk…"
+                  : "Search spends by title, desk, or requester…"
+              }
+              label={tab === "bills" ? "Search bills" : "Search spends"}
+              className="min-w-0 flex-1"
+            />
+          </div>
+
+          {!isPending && (!error || procurements.length > 0) ? (
+            tab === "bills" ? (
+              <FilterPills
+                label="Filter bills by status"
+                value={billFilter}
+                options={billFilterOptions}
+                onChange={setBillFilter}
+              />
+            ) : (
+              <FilterPills
+                label="Filter spends by status"
+                value={spendFilter}
+                options={spendFilterOptions}
+                onChange={setSpendFilter}
+              />
+            )
+          ) : null}
         </div>
 
         {isPending ? (
@@ -412,146 +565,216 @@ function FinanceQueue({ user }: { user: User }) {
               </EmptyContent>
             ) : null}
           </Empty>
-        ) : tab === "progress" ? (
-          progressSpends.length === 0 ? (
-            <EmptyQueue
-              view="progress"
-              searching={!!search.q}
-              canWrite={canWrite}
-              onCreate={() => setCreating(true)}
-              placeLabel={filterLabel}
-            />
+        ) : tab === "bills" ? (
+          visibleBills.length === 0 ? (
+            <Empty className="rounded-3xl border bg-card">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  {search.q || billFilter !== "all" ? <SearchX /> : <FileText />}
+                </EmptyMedia>
+                <EmptyTitle>
+                  {search.q || billFilter !== "all" ? "No matching bills" : "No bills yet"}
+                </EmptyTitle>
+                <EmptyDescription>
+                  {search.q || billFilter !== "all"
+                    ? "Try another search or clear the status filter."
+                    : "Open a spend and upload a receipt — bills follow the same desk → finance approvals."}
+                </EmptyDescription>
+              </EmptyHeader>
+              {billFilter !== "all" ? (
+                <EmptyContent>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-full"
+                    onClick={() => setBillFilter("all")}
+                  >
+                    Show all bills
+                  </Button>
+                </EmptyContent>
+              ) : null}
+            </Empty>
+          ) : billFilter === "needs-review" ? (
+            <QueueSection
+              id="bills-yours"
+              title="Your turn"
+              tone="attention"
+              count={billsYours.length}
+            >
+              {billsYours.map((item) => (
+                <BillCard
+                  key={item.id}
+                  bill={item}
+                  parent={item.parent}
+                  needsReview
+                  place={place}
+                  showParent
+                />
+              ))}
+            </QueueSection>
           ) : (
             <div className="flex flex-col gap-5">
-              {yourReview.length > 0 ? (
-                <QueueSection id="yours" title="Your turn" tone="attention" count={yourReview.length}>
-                  {yourReview.map((item) => (
-                    <ProcurementCard key={item.id} item={item} needsReview place={place} />
+              {billFilter === "all" && billsYours.length > 0 ? (
+                <QueueSection
+                  id="bills-yours"
+                  title="Your turn"
+                  tone="attention"
+                  count={billsYours.length}
+                >
+                  {billsYours.map((item) => (
+                    <BillCard
+                      key={item.id}
+                      bill={item}
+                      parent={item.parent}
+                      needsReview
+                      place={place}
+                      showParent
+                    />
                   ))}
                 </QueueSection>
               ) : null}
-              {progressGroups.map((group) => (
-                <QueueSection
-                  key={group.status}
-                  id={group.status}
-                  title={statusLabel(group.status)}
-                  tone={workflowTone(group.status)}
-                  count={group.items.length}
-                >
-                  {group.items.map((item) => (
-                    <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
-                  ))}
-                </QueueSection>
-              ))}
+              {billSpendGroups.map(({ parent, bills: groupBills }) => {
+                const poolState = settlementPresentation(parent);
+                const spendTone = poolState?.tone ?? workflowTone(parent.status);
+                const spendLabel = poolState?.label ?? statusLabel(parent.status);
+                return (
+                  <section
+                    key={parent.id}
+                    id={`spend-${parent.id}`}
+                    className="flex scroll-mt-24 flex-col gap-2"
+                  >
+                    <Link
+                      to="/finance/procurements/$procurementId"
+                      params={{ procurementId: parent.id }}
+                      search={placeSearch(place)}
+                      className="flex min-w-0 items-center gap-2 px-1 transition-colors hover:text-foreground"
+                    >
+                      <ToneDot tone={spendTone} />
+                      <div className="min-w-0 flex-1">
+                        <h2 className="truncate text-sm font-medium tracking-tight">
+                          {parent.title}
+                        </h2>
+                        <p className="truncate text-xs text-muted-foreground">
+                          <span className={toneText[spendTone]}>{spendLabel}</span>
+                          {coveragePhrase(parent) ? ` · ${coveragePhrase(parent)}` : ""}
+                          {` · ${verticalLabel(parent.vertical_org_id)}`}
+                          {` · ${groupBills.length} bill${groupBills.length === 1 ? "" : "s"}`}
+                        </p>
+                      </div>
+                      <ChevronRight
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                    </Link>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {groupBills.map((item) => (
+                        <BillCard
+                          key={item.id}
+                          bill={item}
+                          parent={item.parent}
+                          needsReview={needsYou(item)}
+                          place={place}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           )
-        ) : tab === "bills" ? (
-          filteredBills.length === 0 ? (
-          <Empty className="rounded-3xl border bg-card">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">{search.q ? <SearchX /> : <FileText />}</EmptyMedia>
-              <EmptyTitle>{search.q ? "No matches" : "No bills"}</EmptyTitle>
-              <EmptyDescription>
-                {search.q
-                  ? "Try another search."
-                  : "Open a spend request and upload a receipt — bills follow the same desk → finance approvals."}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <div className="flex flex-col gap-5">
-            {billsYours.length > 0 ? (
-              <QueueSection
-                id="bills-yours"
-                title="Your turn"
-                tone="attention"
-                count={billsYours.length}
-              >
-                {billsYours.map((item) => (
-                  <BillCard
-                    key={item.id}
-                    bill={item}
-                    parent={item.parent}
-                    needsReview
-                    place={place}
-                    showParent
-                  />
-                ))}
-              </QueueSection>
-            ) : null}
-            {billSpendGroups.map(({ parent, bills: groupBills }) => {
-              const poolState = settlementPresentation(parent);
-              const spendTone = poolState?.tone ?? workflowTone(parent.status);
-              const spendLabel = poolState?.label ?? statusLabel(parent.status);
-              return (
-                <section
-                  key={parent.id}
-                  id={`spend-${parent.id}`}
-                  className="flex scroll-mt-24 flex-col gap-2"
-                >
-                  <Link
-                    to="/finance/procurements/$procurementId/bills"
-                    params={{ procurementId: parent.id }}
-                    search={placeSearch(place)}
-                    className="flex min-w-0 items-center gap-2 px-1 transition-colors hover:text-foreground"
-                  >
-                    <ToneDot tone={spendTone} />
-                    <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-sm font-medium tracking-tight">
-                        {parent.title}
-                      </h2>
-                      <p className="truncate text-xs text-muted-foreground">
-                        <span className={toneText[spendTone]}>{spendLabel}</span>
-                        {coveragePhrase(parent) ? ` · ${coveragePhrase(parent)}` : ""}
-                        {` · ${verticalLabel(parent.vertical_org_id)}`}
-                        {` · ${groupBills.length} bill${groupBills.length === 1 ? "" : "s"}`}
-                      </p>
-                    </div>
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  </Link>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {groupBills.map((item) => (
-                      <BillCard
-                        key={item.id}
-                        bill={item}
-                        parent={item.parent}
-                        needsReview={false}
-                        place={place}
-                      />
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-        )
-        ) : approvedSpends.length === 0 ? (
+        ) : visibleSpends.length === 0 ? (
           <EmptyQueue
-            view="approved"
+            filter={spendFilter}
             searching={!!search.q}
             canWrite={canWrite}
             onCreate={() => setCreating(true)}
+            onClearFilter={() => setSpendFilter("all")}
             placeLabel={filterLabel}
           />
         ) : (
           <div className="flex flex-col gap-5">
+            {yourReview.length > 0 ? (
+              <QueueSection id="yours" title="Your turn" tone="attention" count={yourReview.length}>
+                {yourReview.map((item) => (
+                  <ProcurementCard key={item.id} item={item} needsReview place={place} />
+                ))}
+              </QueueSection>
+            ) : null}
             {toDispatch.length > 0 ? (
-              <QueueSection id="to-dispatch" title="To dispatch" tone="attention" count={toDispatch.length}>
+              <QueueSection
+                id="to-dispatch"
+                title="To dispatch"
+                tone="attention"
+                count={toDispatch.length}
+              >
                 {toDispatch.map((item) => (
                   <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
                 ))}
               </QueueSection>
             ) : null}
             {partialSpends.length > 0 ? (
-              <QueueSection id="partial" title="Partly dispatched" tone="attention" count={partialSpends.length}>
+              <QueueSection
+                id="partial"
+                title="Partly dispatched"
+                tone="attention"
+                count={partialSpends.length}
+              >
                 {partialSpends.map((item) => (
                   <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
                 ))}
               </QueueSection>
             ) : null}
+            {inReviewOthers.length > 0 ? (
+              <QueueSection
+                id="in-review"
+                title="In review"
+                tone="info"
+                count={inReviewOthers.length}
+              >
+                {inReviewOthers.map((item) => (
+                  <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
+                ))}
+              </QueueSection>
+            ) : null}
+            {draftSpends.length > 0 ? (
+              <QueueSection id="draft" title="Draft" tone="muted" count={draftSpends.length}>
+                {draftSpends.map((item) => (
+                  <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
+                ))}
+              </QueueSection>
+            ) : null}
             {dispatchedSpends.length > 0 ? (
-              <QueueSection id="dispatched" title="Dispatched" tone="danger" count={dispatchedSpends.length}>
+              <QueueSection
+                id="dispatched"
+                title="Dispatched"
+                tone="danger"
+                count={dispatchedSpends.length}
+              >
                 {dispatchedSpends.map((item) => (
+                  <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
+                ))}
+              </QueueSection>
+            ) : null}
+            {rejectedSpends.length > 0 ? (
+              <QueueSection
+                id="rejected"
+                title="Rejected"
+                tone="danger"
+                count={rejectedSpends.length}
+              >
+                {rejectedSpends.map((item) => (
+                  <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
+                ))}
+              </QueueSection>
+            ) : null}
+            {cancelledSpends.length > 0 ? (
+              <QueueSection
+                id="cancelled"
+                title="Cancelled"
+                tone="muted"
+                count={cancelledSpends.length}
+              >
+                {cancelledSpends.map((item) => (
                   <ProcurementCard key={item.id} item={item} needsReview={false} place={place} />
                 ))}
               </QueueSection>
@@ -573,13 +796,73 @@ function FinanceQueue({ user }: { user: User }) {
               className={cn(
                 "fixed right-4 bottom-[calc(var(--desk-nav-h,env(safe-area-inset-bottom))+1.25rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg lg:hidden",
               )}
-              aria-label="New"
+              aria-label="New spend"
             >
               <Plus className="size-6" />
             </button>
           </>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+type FilterPillOption<T extends string> = {
+  id: T;
+  label: string;
+  count: number;
+  tone?: "attention";
+};
+
+function FilterPills<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: FilterPillOption<T>[];
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5">
+      {options.map((opt) => {
+        const active = value === opt.id;
+        const attention = opt.tone === "attention";
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(opt.id)}
+            className={cn(
+              "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
+              active
+                ? attention
+                  ? "border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                  : "border-foreground/20 bg-foreground text-background"
+                : attention
+                  ? "border-amber-500/35 bg-amber-500/[0.08] text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
+                  : "border-border/80 bg-card/80 text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            <span>{opt.label}</span>
+            <span
+              className={cn(
+                "tabular-nums",
+                active
+                  ? attention
+                    ? "text-amber-700 dark:text-amber-200"
+                    : "opacity-75"
+                  : "opacity-70",
+              )}
+            >
+              {opt.count}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -608,45 +891,50 @@ function QueueSection({
 }
 
 function EmptyQueue({
-  view,
+  filter,
   searching,
   canWrite,
   onCreate,
+  onClearFilter,
   placeLabel,
 }: {
-  view: "approved" | "progress";
+  filter: SpendFilter;
   searching: boolean;
   canWrite: boolean;
   onCreate: () => void;
+  onClearFilter: () => void;
   placeLabel?: string | null;
 }) {
-  const qOnly = searching && !placeLabel;
+  const filtered = filter !== "all";
+  const qOnly = (searching || filtered) && !placeLabel;
   return (
     <Empty className="rounded-3xl border bg-card">
       <EmptyHeader>
         <EmptyMedia variant="icon">{qOnly ? <SearchX /> : <Receipt />}</EmptyMedia>
         <EmptyTitle>
           {placeLabel
-            ? "No spend here yet"
+            ? "No spends here yet"
             : qOnly
-              ? "No matches"
-              : view === "approved"
-                ? "Nothing approved yet"
-                : "Nothing in progress"}
+              ? "No matching spends"
+              : "No spends yet"}
         </EmptyTitle>
         {qOnly || canWrite || placeLabel ? (
           <EmptyDescription>
             {placeLabel
               ? `Nothing linked to ${placeLabel} yet.`
               : qOnly
-                ? "Try another search."
-                : view === "approved"
-                  ? "Approved spend shows here, with dispatch and bills."
-                  : "Drafts and reviews show here."}
+                ? "Try another search or clear the status filter."
+                : "Create a spend request to start desk → finance approval."}
           </EmptyDescription>
         ) : null}
       </EmptyHeader>
-      {canWrite && !qOnly ? (
+      {filtered ? (
+        <EmptyContent>
+          <Button type="button" variant="outline" className="rounded-full" onClick={onClearFilter}>
+            Show all spends
+          </Button>
+        </EmptyContent>
+      ) : canWrite && !searching ? (
         <EmptyContent>
           <Button type="button" className="rounded-full" onClick={onCreate}>
             New spend
@@ -668,8 +956,16 @@ function ProcurementCard({
 }) {
   const poolState = settlementPresentation(item);
   const tone =
-    poolState?.tone ?? (item.status === "APPROVED" ? "attention" : workflowTone(item.status, needsReview));
-  const label = poolState?.label ?? (item.status === "APPROVED" ? "To dispatch" : statusLabel(item.status));
+    poolState?.tone ??
+    (item.status === "APPROVED" ? "attention" : workflowTone(item.status, needsReview));
+  const label =
+    poolState?.label ?? (item.status === "APPROVED" ? "To dispatch" : statusLabel(item.status));
+  const coverage = coveragePhrase(item);
+  const billSummary =
+    item.bills.length > 0
+      ? `${item.bills.length} bill${item.bills.length === 1 ? "" : "s"}${coverage ? ` · ${coverage}` : ""}`
+      : coverage;
+
   return (
     <Link
       to="/finance/procurements/$procurementId"
@@ -705,7 +1001,7 @@ function ProcurementCard({
         <p className="mt-auto truncate text-xs text-muted-foreground">
           {verticalLabel(item.vertical_org_id)}
           {item.requested_by_name ? ` · ${item.requested_by_name}` : ""}
-          {coveragePhrase(item) ? ` · ${coveragePhrase(item)}` : ""}
+          {billSummary ? ` · ${billSummary}` : ""}
         </p>
       </div>
     </Link>

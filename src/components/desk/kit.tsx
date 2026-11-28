@@ -91,6 +91,7 @@ export type StatTile = {
   tone: Tone;
   sub?: React.ReactNode;
   href?: string;
+  active?: boolean;
   onClick?: () => void;
 };
 
@@ -151,8 +152,13 @@ export function StatTiles({ tiles, columns }: { tiles: StatTile[]; columns?: 2 |
             <button
               key={tile.id}
               type="button"
+              aria-pressed={tile.active}
               onClick={tile.onClick}
-              className={cn(className, "hover:brightness-[0.98]")}
+              className={cn(
+                className,
+                "cursor-pointer hover:brightness-[0.98]",
+                tile.active && "ring-2 ring-foreground/25",
+              )}
             >
               {body}
             </button>

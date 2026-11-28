@@ -84,7 +84,7 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
 
 const searchSchema = z.object({
-  tab: z.enum(["procurements", "bills"]).optional().catch(undefined),
+  tab: z.enum(["spends", "procurements", "bills"]).optional().catch(undefined),
   /** Set when opening a bill from spend / spend bills page so Back returns there. */
   from: z.enum(["spend", "spendBills"]).optional().catch(undefined),
   /** Peek this version on open (from list version chips). */
@@ -733,7 +733,7 @@ function BillView({
             className="rounded-full"
             render={
               <Link
-                to="/finance/procurements/$procurementId/bills"
+                to="/finance/procurements/$procurementId"
                 params={{ procurementId: bill.procurement_id }}
                 search={{ ...place, addBill: true }}
               />
