@@ -268,7 +268,12 @@ export const canCreateGeneralAdmin = (user: User) => isSuper(user);
 export const canAssignOrgAdmin = (user: User) => isSuper(user) || isGeneral(user);
 
 /** Floating bar and AI mode. Keep this list in sync with AGENT_EMAILS in agent/server.mjs. */
-const AGENT_EMAILS = ["ashrockzzz2003@gmail.com", "m_ritwik@cb.amrita.edu"] as const;
+const AGENT_EMAILS = [
+  "ashrockzzz2003@gmail.com",
+  "m_ritwik@cb.amrita.edu",
+  "md_dhanya@cb.amrita.edu",
+  "kv_iswarya@cb.amrita.edu",
+] as const;
 
 export const canUseAgent = (user: User) => AGENT_EMAILS.some((email) => emailsMatch(user.email, email));
 

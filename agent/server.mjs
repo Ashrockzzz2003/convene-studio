@@ -644,7 +644,12 @@ function clip(value) {
 }
 
 /** Keep this list in sync with AGENT_EMAILS in src/lib/access.ts. */
-const AGENT_EMAILS = new Set(["ashrockzzz2003@gmail.com", "m_ritwik@cb.amrita.edu"]);
+const AGENT_EMAILS = new Set([
+  "ashrockzzz2003@gmail.com",
+  "m_ritwik@cb.amrita.edu",
+  "md_dhanya@cb.amrita.edu",
+  "kv_iswarya@cb.amrita.edu",
+]);
 
 function agentEmailAllowed(user) {
   const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
