@@ -34,6 +34,7 @@ import {
   CompleteDialog,
   DeskCancelDialog,
 } from "@/components/transport/desk-action-dialogs";
+import { TicketNotesPreview } from "@/components/agent/approval-ticket-preview";
 import { TransportRequestDialog } from "@/components/transport/request-form-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -316,10 +317,13 @@ function DetailView({
       </header>
 
       {request.notes ? (
-        <p className="flex gap-2 rounded-2xl bg-muted/50 px-4 py-3 text-sm text-pretty text-muted-foreground">
-          <StickyNote className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {request.notes}
-        </p>
+        <div className="flex flex-col gap-3">
+          <p className="flex gap-2 rounded-2xl bg-muted/50 px-4 py-3 text-sm text-pretty text-muted-foreground">
+            <StickyNote className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {request.notes}
+          </p>
+          <TicketNotesPreview notes={request.notes} />
+        </div>
       ) : null}
 
       <div className="flex flex-col gap-3">

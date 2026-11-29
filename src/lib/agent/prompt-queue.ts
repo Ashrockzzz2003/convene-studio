@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import type { AgentTextFile } from "@/lib/agent/attachments";
 import type { AgentImage } from "@/lib/agent/images";
 
 export type QueuedPrompt = {
   id: string;
   text: string;
   images: AgentImage[];
+  files: AgentTextFile[];
+  guidance?: string;
 };
 
 export function moveQueueItem(items: QueuedPrompt[], id: string, direction: -1 | 1): QueuedPrompt[] {
@@ -52,12 +55,12 @@ export function usePromptQueue(options: {
 
   return {
     queue,
-    enqueue(text: string, images: AgentImage[]) {
+    enqueue(text: string, images: AgentImage[], files: AgentTextFile[] = [], guidance?: string) {
       const trimmed = text.trim();
-      if (!trimmed && images.length === 0) return;
+      if (!trimmed && images.length === 0 && files.length === 0 && !guidance) return;
       setQueue((current) => [
         ...current,
-        { id: crypto.randomUUID(), text: trimmed, images },
+        { id: crypto.randomUUID(), text: trimmed, images, files, guidance },
       ]);
     },
     remove(id: string) {

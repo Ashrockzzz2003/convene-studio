@@ -5,6 +5,8 @@ import {
   canPosterReview,
   canPosterWrite,
   canRegistrationDetail,
+  canRegistrationDesk,
+  canRegistrationDeskWrite,
   canRegistrationSync,
   canRejectPoster,
   canStaffReadAnywhere,
@@ -161,12 +163,16 @@ describe("access rules", () => {
     const regMember = user({ memberships: [member("registration", "member")] });
     expect(needsUsers(regMember)).toBe(true);
     expect(canRegistrationDetail(regMember)).toBe(false);
+    expect(canRegistrationDesk(regMember)).toBe(false);
+    expect(canRegistrationDeskWrite(regMember)).toBe(false);
     expect(canRegistrationSync(regMember)).toBe(false);
     expect(visibleDesks(regMember)).toEqual(["work", "users"]);
 
     const regAdmin = user({ memberships: [member("registration", "admin")] });
     expect(needsUsers(regAdmin)).toBe(true);
     expect(canRegistrationDetail(regAdmin)).toBe(true);
+    expect(canRegistrationDesk(regAdmin)).toBe(true);
+    expect(canRegistrationDeskWrite(regAdmin)).toBe(true);
     expect(canRegistrationSync(regAdmin)).toBe(true);
     expect(visibleDesks(regAdmin)).toEqual(["users"]);
     expect(staffWritableOrgSlugs(regAdmin)).toEqual(["registration"]);

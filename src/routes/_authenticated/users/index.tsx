@@ -16,14 +16,16 @@ import {
   SearchX,
   ShieldAlert,
   Table2,
+  UserCheck,
   Users,
-  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { ConfirmDialog, SearchField, SectionLabel } from "@/components/desk/kit";
+import { CopyField } from "@/components/users/copy-field";
+import { DeskStatus } from "@/components/users/desk-status";
 import { EarningsPanel, RosterCountsPanel } from "@/components/users/earnings-panel";
 import {
   AlertDialog,
@@ -67,6 +69,8 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
+  canRegistrationDesk,
+  canRegistrationDeskWrite,
   canRegistrationDetail,
   canRegistrationSync,
   needsStay,
@@ -85,7 +89,11 @@ import {
   receiptsForEmail,
   taken,
 } from "@/lib/users/money";
-import { useSyncRegistrations, useUsersRegistrations, useUsersRevenue } from "@/lib/users/queries";
+import {
+  useSyncRegistrations,
+  useUsersRegistrations,
+  useUsersRevenue,
+} from "@/lib/users/queries";
 import {
   categoryList,
   doneCategorySplit,
@@ -101,6 +109,7 @@ import {
   inSelectedCategories,
   isOrgTeamCategory,
   matchesGroupFilter,
+  matchesRegistrationSearch,
   type PaidZeroFeeFlag,
   toggleCategory,
 } from "@/lib/users/sections";
@@ -138,6 +147,9 @@ const searchSchema = z.object({
     }),
   paper: z.string().optional().catch(undefined),
   group: z.string().optional().catch(undefined),
+  present: z.enum(["yes", "no"]).optional().catch(undefined),
+  kit: z.enum(["yes", "no"]).optional().catch(undefined),
+  paid: z.enum(["unpaid"]).optional().catch(undefined),
   sort: z.enum(SORTS).optional().catch(undefined),
   dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
@@ -162,6 +174,8 @@ function RegistrationsList() {
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
   const canSync = user ? canRegistrationSync(user) : false;
+  const canDesk = user ? canRegistrationDesk(user) : false;
+  const canDeskWrite = user ? canRegistrationDeskWrite(user) : false;
   const showDetail = user ? canRegistrationDetail(user) : false;
   const showStayLinks = showDetail && user ? needsStay(user) : false;
   const [syncOpen, setSyncOpen] = useState(false);
@@ -176,7 +190,7 @@ function RegistrationsList() {
   );
   const listStatus: "done" | "pending" | "all" =
     search.status === "all" || search.status === "pending" ? search.status : "done";
-  const regsQuery = useUsersRegistrations(search.q);
+  const regsQuery = useUsersRegistrations();
   const earningsQuery = useUsersRevenue(showDetail);
   const poolsQuery = useQuery({ ...stayPoolsQuery(), enabled: showStayLinks });
   const sync = useSyncRegistrations();
@@ -203,9 +217,15 @@ function RegistrationsList() {
     const allByCategory = new Map<string, number>();
     const byCategory = new Map<string, number>();
     const listed: Registration[] = [];
+    const searchNeedle = query.trim();
     for (const person of people) {
+      if (searchNeedle && !matchesRegistrationSearch(person, searchNeedle)) continue;
       if (showDetail && search.stay === "with" && !hasStay(person)) continue;
       if (showDetail && search.stay === "without" && hasStay(person)) continue;
+      if (canDesk && search.present === "yes" && !person.present) continue;
+      if (canDesk && search.present === "no" && person.present) continue;
+      if (canDesk && search.kit === "yes" && !person.kit_issued) continue;
+      if (canDesk && search.kit === "no" && person.kit_issued) continue;
       if (
         showDetail &&
         search.purpose &&
@@ -223,6 +243,10 @@ function RegistrationsList() {
       }
       if (showDetail && search.group && !matchesGroupFilter(person, search.group)) {
         continue;
+      }
+      if (showDetail && search.paid === "unpaid") {
+        const paid = paidForEmail(receipts, person.email, withGst, search.purpose);
+        if (paid != null && paid > 0) continue;
       }
       const key = person.category || "Unknown";
       if (!allByCategory.has(key)) allByCategory.set(key, 0);
@@ -256,12 +280,18 @@ function RegistrationsList() {
     receipts,
     earningsQuery.data,
     showDetail,
+    canDesk,
+    query,
     search.stay,
+    search.present,
+    search.kit,
     search.purpose,
     selectedCategories,
     search.paper,
     search.group,
+    search.paid,
     listStatus,
+    withGst,
   ]);
   const { allByCategory, counts: categoryCounts, donePeople, visible, doneSplit, done } = roster;
   const doneSplitLabel = done > 0 ? formatDoneSplit(doneSplit, selectedCategories.length === 0) : "";
@@ -345,14 +375,43 @@ function RegistrationsList() {
     : undefined;
   const statusFilterActive = search.status === "pending" || search.status === "all";
   const hasListFilters = Boolean(
-    search.q ||
+    query.trim() ||
       statusFilterActive ||
       (showDetail && search.stay) ||
+      (canDesk && search.present) ||
+      (canDesk && search.kit) ||
       (showDetail && search.purpose) ||
       (showDetail && search.paper) ||
       (showDetail && search.group) ||
+      (showDetail && search.paid) ||
       selectedCategories.length > 0,
   );
+  const categoryFilterActive =
+    selectedCategories.length > 0 &&
+    !(
+      categoryOptions.length > 0 &&
+      selectedCategories.length === categoryOptions.length &&
+      categoryOptions.every((name) => selectedCategories.includes(name))
+    );
+  const clearAllFilters = () => {
+    setQuery("");
+    navigate({
+      search: (s) => ({
+        ...s,
+        q: undefined,
+        status: undefined,
+        stay: undefined,
+        present: undefined,
+        kit: undefined,
+        purpose: undefined,
+        category: undefined,
+        paper: undefined,
+        group: undefined,
+        paid: undefined,
+      }),
+      replace: true,
+    });
+  };
   const selectGroup = (groupId: string) => {
     setQuery("");
     navigate({
@@ -364,7 +423,12 @@ function RegistrationsList() {
       replace: true,
     });
   };
-  const view = search.view === "table" ? "table" : "grid";
+  const view =
+    search.view === "grid"
+      ? "grid"
+      : search.view === "table" || canDesk
+        ? "table"
+        : "grid";
   const sort = search.sort ?? "name";
   const dir = search.dir ?? "asc";
   const effectiveSort = !showDetail && (sort === "paid" || sort === "stay") ? "name" : sort;
@@ -434,9 +498,8 @@ function RegistrationsList() {
               {canSync ? (
                 <Button
                   type="button"
-                  className="rounded-full"
-                  disabled={sync.isPending}
-                  onClick={() => setSyncOpen(true)}
+                  variant="outline"
+                  size="sm"
                 >
                   {sync.isPending ? <Spinner data-icon="inline-start" /> : <RotateCw data-icon="inline-start" />}
                   Sync
@@ -483,28 +546,41 @@ function RegistrationsList() {
           />
         )}
 
+        {canDeskWrite ? (
+          <Button
+            type="button"
+            size="lg"
+            className="h-14 w-full rounded-2xl text-base font-semibold shadow-sm"
+            nativeButton={false}
+            render={<Link to="/users/check-in" />}
+          >
+            <UserCheck className="size-5" />
+            Open check-in desk
+          </Button>
+        ) : null}
+
         <section className="flex flex-col gap-3">
           <SectionLabel count={regsQuery.isPending ? undefined : visible.length}>People</SectionLabel>
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-            <SearchField
-              label="Search registrations"
-              value={query}
-              onChange={(value) => {
-                setQuery(value);
-                writeQuery(value);
-              }}
-              placeholder={
-                showDetail
-                  ? "Search by name, email, affiliation, transaction id, or paper…"
-                  : "Search by name, email, affiliation, or category…"
-              }
-              className="h-9 min-w-0 lg:flex-1"
-            />
-            <div className="flex flex-wrap items-center gap-2">
+          <SearchField
+            label="Search registrations"
+            value={query}
+            onChange={(value) => {
+              setQuery(value);
+              writeQuery(value);
+            }}
+            placeholder={
+              showDetail
+                ? "Search name, email, phone, affiliation, transaction id, or paper…"
+                : "Search name, email, phone, affiliation, or category…"
+            }
+            className="h-9 w-full"
+          />
+          <div className="flex w-full flex-wrap items-center gap-2">
               <FilterMenu
                 label="Status"
                 value={listStatus === "pending" ? "Pending" : listStatus === "all" ? "All" : "Done"}
                 current={listStatus}
+                active={statusFilterActive}
                 options={[
                   { id: "done", label: "Done" },
                   { id: "pending", label: "Pending" },
@@ -527,6 +603,7 @@ function RegistrationsList() {
                     search.stay === "with" ? "With stay" : search.stay === "without" ? "No stay" : "Any"
                   }
                   current={search.stay ?? ""}
+                  active={Boolean(search.stay)}
                   options={[
                     { id: "", label: "Any" },
                     { id: "with", label: "With stay" },
@@ -543,8 +620,57 @@ function RegistrationsList() {
                   }
                 />
               ) : null}
+              {canDesk ? (
+                <FilterMenu
+                  label="Present"
+                  value={
+                    search.present === "yes" ? "Present" : search.present === "no" ? "Not present" : "Any"
+                  }
+                  current={search.present ?? ""}
+                  active={Boolean(search.present)}
+                  options={[
+                    { id: "", label: "Any" },
+                    { id: "yes", label: "Present" },
+                    { id: "no", label: "Not present" },
+                  ]}
+                  onChange={(value) =>
+                    navigate({
+                      search: (s) => ({
+                        ...s,
+                        present: value === "yes" || value === "no" ? value : undefined,
+                      }),
+                      replace: true,
+                    })
+                  }
+                />
+              ) : null}
+              {canDesk ? (
+                <FilterMenu
+                  label="Kit"
+                  value={
+                    search.kit === "yes" ? "Kit issued" : search.kit === "no" ? "No kit" : "Any"
+                  }
+                  current={search.kit ?? ""}
+                  active={Boolean(search.kit)}
+                  options={[
+                    { id: "", label: "Any" },
+                    { id: "yes", label: "Kit issued" },
+                    { id: "no", label: "No kit" },
+                  ]}
+                  onChange={(value) =>
+                    navigate({
+                      search: (s) => ({
+                        ...s,
+                        kit: value === "yes" || value === "no" ? value : undefined,
+                      }),
+                      replace: true,
+                    })
+                  }
+                />
+              ) : null}
               <FilterMultiMenu
                 label="User type"
+                active={categoryFilterActive}
                 value={
                   selectedCategories.length === 0
                     ? "All"
@@ -574,6 +700,7 @@ function RegistrationsList() {
                 onClear={() =>
                   navigate({ search: (s) => ({ ...s, category: undefined }), replace: true })
                 }
+                grow
               />
               {showDetail ? (
                 <GroupFilterMenu
@@ -593,6 +720,7 @@ function RegistrationsList() {
                   label="Paper"
                   value={selectedPaper ? paperMenuLabel(selectedPaper) : "All"}
                   current={search.paper ?? ""}
+                  active={Boolean(search.paper)}
                   wide
                   options={[
                     { id: "", label: "All" },
@@ -609,54 +737,19 @@ function RegistrationsList() {
                   }
                 />
               ) : null}
-            </div>
+            {hasListFilters ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-9 shrink-0 rounded-lg px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                onClick={clearAllFilters}
+              >
+                Clear all
+              </Button>
+            ) : null}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-h-7 flex-wrap items-center gap-1.5">
-              {statusFilterActive ? (
-                <FilterChip
-                  label={search.status === "all" ? "All" : "Pending"}
-                  onClear={() => navigate({ search: (s) => ({ ...s, status: undefined }), replace: true })}
-                />
-              ) : null}
-              {showDetail && search.stay ? (
-                <FilterChip
-                  label={search.stay === "with" ? "With stay" : "No stay"}
-                  onClear={() => navigate({ search: (s) => ({ ...s, stay: undefined }), replace: true })}
-                />
-              ) : null}
-              {showDetail && search.purpose ? (
-                <FilterChip
-                  label={paymentLabel(search.purpose)}
-                  onClear={() => navigate({ search: (s) => ({ ...s, purpose: undefined }), replace: true })}
-                />
-              ) : null}
-              {selectedCategories.map((name) => (
-                <FilterChip
-                  key={name}
-                  label={name}
-                  onClear={() =>
-                    navigate({
-                      search: (s) => ({ ...s, category: toggleCategory(categoryList(s.category), name) }),
-                      replace: true,
-                    })
-                  }
-                />
-              ))}
-              {showDetail && selectedPaper ? (
-                <FilterChip
-                  label={paperChipLabel(selectedPaper)}
-                  onClear={() => navigate({ search: (s) => ({ ...s, paper: undefined }), replace: true })}
-                />
-              ) : null}
-              {showDetail && search.group ? (
-                <FilterChip
-                  label={groupChipLabel(search.group, selectedGroup)}
-                  onClear={() => navigate({ search: (s) => ({ ...s, group: undefined }), replace: true })}
-                />
-              ) : null}
-            </div>
-            <div className="ml-auto flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
               {view === "grid" ? (
                 <SortMenu
                   sort={effectiveSort}
@@ -719,7 +812,7 @@ function RegistrationsList() {
                         navigate({
                           search: (s) => ({
                             ...s,
-                            view: opt.id === "grid" ? undefined : opt.id,
+                            view: opt.id,
                           }),
                           replace: true,
                         })
@@ -731,7 +824,6 @@ function RegistrationsList() {
                   );
                 })}
               </div>
-            </div>
           </div>
           {visibleFlags.length > 0 ? (
             <div
@@ -824,6 +916,7 @@ function RegistrationsList() {
                 groupById={groupById}
                 showDetail={showDetail}
                 showStayLink={showStayLinks}
+                canDesk={canDesk}
                 receipts={receipts}
                 withGst={withGst}
                 purpose={search.purpose}
@@ -839,7 +932,7 @@ function RegistrationsList() {
                 }}
               />
             ) : (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
                 {listedPeople.map((person) => (
                   <RegistrationCard
                     key={person.email}
@@ -849,6 +942,7 @@ function RegistrationsList() {
                     groupMembers={person.group ? groupById.get(person.group.id) : undefined}
                     showDetail={showDetail}
                     showStayLink={showStayLinks}
+                    canDesk={canDesk}
                     receipts={receipts}
                     withGst={withGst}
                     purpose={search.purpose}
@@ -1007,7 +1101,11 @@ function StayButton({
         </Tooltip>
       );
     }
-    return <span className="text-muted-foreground">No stay booked</span>;
+    return (
+      <span className="inline-flex max-w-full items-center rounded-md border border-border/60 bg-muted/30 px-2 py-1 text-foreground/70">
+        No stay booked
+      </span>
+    );
   }
   const windowLabel = stayWindowLabel(stay.check_in_at, stay.check_out_at);
   const isLink = Boolean(showStayLink && room);
@@ -1167,6 +1265,7 @@ function RegistrationsTable({
   groupById,
   showDetail,
   showStayLink,
+  canDesk,
   receipts,
   withGst,
   purpose,
@@ -1182,6 +1281,7 @@ function RegistrationsTable({
   groupById: Map<string, Registration[]>;
   showDetail: boolean;
   showStayLink: boolean;
+  canDesk: boolean;
   receipts: RevenueReceipt[];
   withGst: boolean;
   purpose?: string;
@@ -1197,6 +1297,7 @@ function RegistrationsTable({
         <TableHeader>
           <TableRow>
             <SortHead label="Person" column="name" sort={sort} dir={dir} onSort={onSort} />
+            {canDesk ? <TableHead>On-site</TableHead> : null}
             <SortHead label="Status" column="status" sort={sort} dir={dir} onSort={onSort} />
             <SortHead label="Role" column="category" sort={sort} dir={dir} onSort={onSort} />
             <SortHead label="Affiliation" column="affiliation" sort={sort} dir={dir} onSort={onSort} />
@@ -1233,22 +1334,17 @@ function RegistrationsTable({
                       </span>
                     ) : null}
                   </div>
-                  <a
-                    className="truncate text-muted-foreground hover:text-foreground hover:underline"
-                    href={`mailto:${person.email}`}
-                  >
-                    {person.email}
-                  </a>
+                  <CopyField value={person.email} label="email" className="text-xs text-foreground/75" />
                   {person.phone ? (
-                    <a
-                      className="truncate text-muted-foreground hover:text-foreground hover:underline"
-                      href={`tel:${person.phone}`}
-                    >
-                      {person.phone}
-                    </a>
+                    <CopyField value={person.phone} label="phone" className="text-xs text-foreground/75" />
                   ) : null}
                 </div>
               </TableCell>
+              {canDesk ? (
+                <TableCell>
+                  <DeskStatus person={person} layout="stack" />
+                </TableCell>
+              ) : null}
               <TableCell>
                 <StatusBadge status={person.status} />
               </TableCell>
@@ -1314,6 +1410,7 @@ function RegistrationCard({
   groupMembers,
   showDetail,
   showStayLink,
+  canDesk,
   receipts,
   withGst,
   purpose,
@@ -1326,6 +1423,7 @@ function RegistrationCard({
   groupMembers?: Registration[];
   showDetail: boolean;
   showStayLink: boolean;
+  canDesk: boolean;
   receipts: RevenueReceipt[];
   withGst: boolean;
   purpose?: string;
@@ -1347,7 +1445,7 @@ function RegistrationCard({
       ) : null}
       <div className="flex items-start justify-between gap-2 px-3 pt-2.5">
         <div className="min-w-0">
-          <h2 className="truncate font-medium leading-tight">{displayName(person.name)}</h2>
+          <h2 className="line-clamp-2 text-pretty font-medium leading-snug">{displayName(person.name)}</h2>
           {person.affiliation.trim() ? (
             <Tooltip>
               <TooltipTrigger
@@ -1355,12 +1453,12 @@ function RegistrationCard({
                 render={
                   <p
                     tabIndex={0}
-                    className="mt-0.5 mb-2.5 flex min-w-0 cursor-default items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="mt-0.5 mb-2.5 flex min-w-0 cursor-default items-start gap-1 rounded-sm text-xs text-foreground/75 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                   />
                 }
               >
-                <Building2 className="size-3 shrink-0" />
-                <span className="truncate">{person.affiliation.trim()}</span>
+                <Building2 className="mt-0.5 size-3 shrink-0" />
+                <span className="line-clamp-2 text-pretty">{person.affiliation.trim()}</span>
               </TooltipTrigger>
               <TooltipContent side="top" align="start" className="max-w-xs whitespace-normal text-pretty">
                 {person.affiliation.trim()}
@@ -1370,16 +1468,16 @@ function RegistrationCard({
         </div>
         <StatusBadge status={person.status} />
       </div>
-      <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-xs text-muted-foreground">
-        <a className="inline-flex min-w-0 items-center gap-1 hover:text-foreground hover:underline" href={`mailto:${person.email}`}>
+      <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-xs text-foreground/75">
+        <span className="inline-flex min-w-0 items-center gap-1">
           <Mail className="size-3 shrink-0" />
-          <span className="truncate">{person.email}</span>
-        </a>
+          <CopyField value={person.email} label="email" className="flex-1 text-xs text-foreground/75" />
+        </span>
         {person.phone ? (
-          <a className="inline-flex min-w-0 items-center gap-1 hover:text-foreground hover:underline" href={`tel:${person.phone}`}>
+          <span className="inline-flex min-w-0 items-center gap-1">
             <Phone className="size-3 shrink-0" />
-            <span className="truncate">{person.phone}</span>
-          </a>
+            <CopyField value={person.phone} label="phone" className="flex-1 text-xs text-foreground/75" />
+          </span>
         ) : null}
         <RoleWithPapersButton
           category={person.category}
@@ -1393,6 +1491,11 @@ function RegistrationCard({
               memberCount={groupMembers?.length}
               onSelect={onSelectGroup}
             />
+          </div>
+        ) : null}
+        {canDesk ? (
+          <div className="mt-1.5">
+            <DeskStatus person={person} />
           </div>
         ) : null}
       </div>
@@ -1445,9 +1548,11 @@ function RoleWithPapersButton({
           <PopoverTrigger
             type="button"
             aria-label={`Show ${list.length} paper${list.length === 1 ? "" : "s"}`}
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            title="View submitted paper"
+            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 text-[0.65rem] font-medium text-sky-800 outline-none hover:bg-sky-500/15 focus-visible:ring-3 focus-visible:ring-ring/50 dark:text-sky-200"
           >
-            <FileText className="size-3.5" />
+            <FileText className="size-3 shrink-0" />
+            {list.length === 1 ? "Paper" : `${list.length} papers`}
           </PopoverTrigger>
           <PopoverContent align="start" className="min-w-56 max-w-sm space-y-2 p-3">
             <p className="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">
@@ -1573,8 +1678,44 @@ function PaidAmountButton({
   const leadName = group ? displayName(group.coordinator_name || group.coordinator_email) : "";
 
   if (!list.length && !showGroupCoverage) {
+    const txnIds = fromIds;
+    if (paid === 0 || txnIds.length > 0) {
+      return (
+        <Popover>
+          <PopoverTrigger
+            type="button"
+            className={cn(
+              "inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 text-sm font-medium tabular-nums shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+              paid === 0
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                : "border-border bg-card/80 text-foreground/70",
+            )}
+          >
+            {paid === 0 ? "₹0 · unpaid" : label}
+          </PopoverTrigger>
+          <PopoverContent align="end" className="min-w-56 max-w-xs space-y-2 p-3">
+            {txnIds.length > 0 ? (
+              <>
+                <p className="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">
+                  Registration id{txnIds.length === 1 ? "" : "s"}
+                </p>
+                <ul className="flex list-none flex-col gap-1 p-0">
+                  {txnIds.map((id) => (
+                    <li key={id} className="rounded-lg bg-muted/60 px-2.5 py-1.5 font-mono text-xs break-all">
+                      {id}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="text-xs text-foreground/80">No payment recorded for this registration yet.</p>
+            )}
+          </PopoverContent>
+        </Popover>
+      );
+    }
     return (
-      <span className={cn("font-medium tabular-nums", paid == null && "text-muted-foreground")}>
+      <span className={cn("font-medium tabular-nums text-foreground/70", paid == null && "text-muted-foreground")}>
         {label}
       </span>
     );
@@ -1723,35 +1864,11 @@ function groupMenuValue(current: string, selected?: GroupRegistrationOption) {
   return selected.affiliation ? `${lead} · ${selected.affiliation}` : lead;
 }
 
-function groupChipLabel(groupFilter: string, selected?: GroupRegistrationOption) {
-  if (groupFilter === GROUP_FILTER_ANY) return "Group registrations";
-  if (groupFilter === GROUP_FILTER_COORDINATORS) return "Group coordinators";
-  if (groupFilter === GROUP_FILTER_INDIVIDUAL) return "Individual";
-  if (!selected) return `Group · ${groupFilter.slice(0, 8)}`;
-  const lead = displayName(selected.coordinatorName);
-  const affiliation =
-    selected.affiliation.length > 32
-      ? `${selected.affiliation.slice(0, 31)}…`
-      : selected.affiliation;
-  const parts = [`Group · ${lead}`];
-  if (affiliation) parts.push(affiliation);
-  const text = parts.join(" · ");
-  return selected.memberCount > 0 ? `${text} (${selected.memberCount})` : text;
-}
-
 function paperMenuLabel(paper: RegistrationPaper) {
   const title = paper.title.trim();
   const id = paper.paper_id.trim();
   if (title && id) return `${title} · ${id}`;
   return title || id;
-}
-
-function paperChipLabel(paper: RegistrationPaper) {
-  const title = paper.title.trim();
-  const id = paper.paper_id.trim();
-  if (!title) return id;
-  if (title.length <= 36) return title;
-  return `${title.slice(0, 35)}…`;
 }
 
 function displayName(name: string) {
@@ -1790,6 +1907,13 @@ function UpdatedAgo({ at }: { at: number }) {
   return <span className="text-xs tabular-nums text-muted-foreground">Updated {formatAgo(at)}</span>;
 }
 
+function filterMenuTriggerClass(active?: boolean) {
+  return cn(
+    "inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted",
+    active ? "border-sky-500/50 bg-sky-500/10 text-foreground" : "border-border bg-card/80",
+  );
+}
+
 function FilterMultiMenu({
   label,
   value,
@@ -1798,6 +1922,8 @@ function FilterMultiMenu({
   onToggle,
   onSelectAll,
   onClear,
+  active,
+  grow = false,
 }: {
   label: string;
   value: string;
@@ -1806,15 +1932,24 @@ function FilterMultiMenu({
   onToggle: (id: string) => void;
   onSelectAll: () => void;
   onClear: () => void;
+  active?: boolean;
+  grow?: boolean;
 }) {
   const picked = new Set(selected);
   const allSelected = options.length > 0 && options.every((option) => picked.has(option.id));
-  return (
+  const menu = (
     <DropdownMenu>
-      <DropdownMenuTrigger className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card/80 px-2.5 text-sm shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
-        <span className="text-muted-foreground">{label}</span>
-        <span className="max-w-36 truncate">{value}</span>
-        <ChevronDown className="size-3.5 text-muted-foreground" />
+      <DropdownMenuTrigger
+        className={cn(
+          filterMenuTriggerClass(active),
+          grow && "w-full min-w-0 justify-between",
+        )}
+      >
+        <span className="shrink-0 text-muted-foreground">{label}</span>
+        <span className={cn("min-w-0 truncate", grow ? "flex-1 px-2 text-left" : "max-w-36")}>
+          {value}
+        </span>
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-72 min-w-56 p-1">
         <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
@@ -1846,6 +1981,8 @@ function FilterMultiMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+  if (!grow) return menu;
+  return <div className="min-w-[9rem] flex-1">{menu}</div>;
 }
 
 const SORT_LABELS: Record<SortKey, string> = {
@@ -1916,9 +2053,10 @@ function GroupFilterMenu({
   options: GroupRegistrationOption[];
   onChange: (value: string) => void;
 }) {
+  const groupActive = Boolean(current);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card/80 px-2.5 text-sm shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
+      <DropdownMenuTrigger className={cn(filterMenuTriggerClass(groupActive), "shrink-0")}>
         <span className="text-muted-foreground">Group</span>
         <span className="max-w-48 truncate">{groupMenuValue(current, selected)}</span>
         <ChevronDown className="size-3.5 text-muted-foreground" />
@@ -1985,6 +2123,7 @@ function FilterMenu({
   options,
   onChange,
   wide = false,
+  active,
 }: {
   label: string;
   value: string;
@@ -1992,10 +2131,11 @@ function FilterMenu({
   options: { id: string; label: string }[];
   onChange: (value: string) => void;
   wide?: boolean;
+  active?: boolean;
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card/80 px-2.5 text-sm shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
+      <DropdownMenuTrigger className={cn(filterMenuTriggerClass(active), "shrink-0")}>
         <span className="text-muted-foreground">{label}</span>
         <span className={cn("truncate", wide ? "max-w-48" : "max-w-36")}>{value}</span>
         <ChevronDown className="size-3.5 text-muted-foreground" />
@@ -2017,19 +2157,5 @@ function FilterMenu({
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-function FilterChip({ label, onClear }: { label: string; onClear: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClear}
-      className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs"
-    >
-      {label}
-      <X className="size-3 text-muted-foreground" />
-      <span className="sr-only">Remove {label}</span>
-    </button>
   );
 }

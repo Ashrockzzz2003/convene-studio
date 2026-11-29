@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApprovalWait, ChatApprovals } from "@/components/agent/chat-approval";
 import { approvalActionIds, hideOpenFence, type AnswerPerson } from "@/lib/agent/answer";
 import type { ApprovalDecision } from "@/lib/agent/approval-continue";
+import { UserAttachmentGrid } from "@/components/agent/user-attachment-grid";
 import { fileKey } from "@/lib/agent/history";
 import type { LiveTurn } from "@/lib/agent/live-runs";
 import { splitAnswer } from "@/lib/agent/split-answer";
@@ -60,19 +61,20 @@ export function AgentTurnList({
         turn.role === "user" ? (
           <p
             key={turn.id}
-            className="ml-auto w-fit max-w-[85%] rounded-2xl border border-foreground/10 bg-foreground/6 px-3.5 py-2 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+            className="ml-auto w-fit max-w-[85%] rounded-2xl border border-foreground/10 bg-foreground/6 px-3.5 py-2 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] [contain-intrinsic-size:auto_3rem] [content-visibility:auto]"
           >
             {turn.text}
-            {turn.images.length > 0 ? (
-              <span className="mt-2 flex flex-wrap gap-2">
-                {turn.images.map((image) => (
-                  <img
-                    key={image.data.slice(0, 32)}
-                    src={`data:${image.mime_type};base64,${image.data}`}
-                    alt=""
-                    className="max-h-40 rounded-lg"
-                  />
+            {turn.attachmentNames && turn.attachmentNames.length > 0 ? (
+              <span className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
+                {turn.attachmentNames.map((name) => (
+                  <span key={name}>{name}</span>
                 ))}
+              </span>
+            ) : null}
+            <UserAttachmentGrid images={turn.images} />
+            {turn.images.length + (turn.attachmentNames?.length ?? 0) > 1 ? (
+              <span className="mt-1 block text-[11px] text-muted-foreground">
+                {turn.images.length + (turn.attachmentNames?.length ?? 0)} attachments in this message
               </span>
             ) : null}
           </p>
@@ -80,6 +82,7 @@ export function AgentTurnList({
           <AgentAnswer
             key={turn.id}
             turn={turn}
+            turns={turns}
             people={people}
             showFollowups={turn.id === lastAgentId}
             onAction={onAction}
@@ -103,6 +106,7 @@ export function AgentTurnList({
 
 export function AgentAnswer({
   turn,
+  turns,
   people,
   showFollowups,
   onAction,
@@ -111,6 +115,7 @@ export function AgentAnswer({
   onRegenerate,
 }: {
   turn: LiveTurn;
+  turns: LiveTurn[];
   people: AnswerPerson[];
   showFollowups: boolean;
   onAction: (action: AgentAction) => void;
@@ -128,7 +133,8 @@ export function AgentAnswer({
     };
   }, [turn.a2ui, turn.followups, turn.pending, turn.text]);
   const { text, a2ui, followups } = parsed;
-  const linked = useMemo(() => approvalActionIds(text).length > 0, [text]);
+  const approvalIds = useMemo(() => approvalActionIds(text), [text]);
+  const linked = approvalIds.length > 0;
   const [cleared, setCleared] = useState(false);
   const awaitingApproval = linked && !cleared;
   const reportAwaiting = useCallback((next: boolean) => setCleared(!next), []);
@@ -142,14 +148,15 @@ export function AgentAnswer({
   }, []);
 
   return (
-    <article className="group/answer flex flex-col gap-3">
+    <article className="group/answer flex flex-col gap-3 [contain-intrinsic-size:auto_14rem] [content-visibility:auto]">
       <StepTicker steps={turn.steps} pending={!!turn.pending} />
       {turn.pending && !text ? <ReplyLoading /> : null}
       {text ? <AnswerText text={text} people={people} /> : null}
-      {awaitingApproval ? <ApprovalWait /> : null}
+      {awaitingApproval && approvalIds.length <= 1 ? <ApprovalWait /> : null}
       {text ? (
         <ChatApprovals
           text={text}
+          turns={turns}
           onAwaitingChange={reportAwaiting}
           onContinue={showFollowups ? onApproval : undefined}
         />

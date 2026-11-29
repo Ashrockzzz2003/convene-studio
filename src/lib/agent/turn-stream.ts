@@ -1,6 +1,8 @@
 import type { AgentAction } from "@/components/agent/a2ui-view";
 import type { RunStep } from "@/components/agent/step-ticker";
+import type { AgentTextFile } from "@/lib/agent/attachments";
 import type { AgentImage } from "@/lib/agent/images";
+import type { AgentModelProfile } from "@/lib/agent/model-profile";
 import type { PageContext } from "@/lib/agent/page-context";
 import { agentFetch } from "@/lib/agent/transport";
 
@@ -19,6 +21,7 @@ export async function postTurn(
   body: {
     text?: string;
     images?: AgentImage[];
+    files?: AgentTextFile[];
     action?: AgentAction;
     previous_interaction_id?: string;
     environment_id?: string;
@@ -26,6 +29,7 @@ export async function postTurn(
     thread_kind?: string;
     page_context?: PageContext;
     guidance?: string;
+    model_profile?: AgentModelProfile;
   },
   onEvent: {
     delta: (text: string) => void;

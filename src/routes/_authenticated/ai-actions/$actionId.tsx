@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { TicketNotesPreview } from "@/components/agent/approval-ticket-preview";
 import { ActionFacts } from "@/components/ai-actions/action-facts";
 import { AgentWindow } from "@/components/agent/agent-window";
 import { StatusRail, StickyActions, type Tone, toneSurface, toneText } from "@/components/desk/kit";
@@ -347,6 +348,9 @@ function AiActionDetailPage() {
           <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
             What will change
           </h2>
+          {/transport/.test(action.tool_name) && hasBody && action.request_body && typeof action.request_body === "object" ? (
+            <TicketNotesPreview notes={(action.request_body as { notes?: unknown }).notes} />
+          ) : null}
           <ActionFacts toolName={action.tool_name} body={action.request_body} query={action.request_query} />
           {!hasBody && !hasQuery ? (
             <p className="text-sm text-muted-foreground">No details on this request.</p>

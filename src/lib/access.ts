@@ -89,6 +89,7 @@ const ADMIN_PERMS = new Set([
   "registration.read",
   "registration.detail",
   "registration.sync",
+  "registration.desk",
 ]);
 
 const MEMBER_PERMS = new Set([
@@ -198,6 +199,14 @@ export const canRegistrationDetail = (user: User) =>
 export const canRegistrationSync = (user: User) =>
   can(user, "registration.sync", ORG_IDS.registration);
 
+/** Read desk flags (present / kit) on the registrations roster. */
+export const canRegistrationDesk = (user: User) =>
+  can(user, "registration.desk", ORG_IDS.registration);
+
+/** Check-in desk UI — registration org admins (not members). */
+export const canRegistrationDeskWrite = (user: User) =>
+  isSuper(user) || isGeneral(user) || isOrgAdmin(user, ORG_IDS.registration);
+
 export const needsPr = (user: User) =>
   isSuper(user) ||
   isGeneral(user) ||
@@ -273,6 +282,7 @@ const AGENT_EMAILS = [
   "m_ritwik@cb.amrita.edu",
   "md_dhanya@cb.amrita.edu",
   "kv_iswarya@cb.amrita.edu",
+  "bagavathi.vlsi@gmail.com",
 ] as const;
 
 export const canUseAgent = (user: User) => AGENT_EMAILS.some((email) => emailsMatch(user.email, email));

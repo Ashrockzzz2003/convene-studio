@@ -14,7 +14,15 @@ export function PromptQueue({
   return (
     <ol aria-label="Queued prompts" className="pointer-events-auto mb-2 flex w-full flex-col gap-1.5">
       {items.map((item, index) => {
-        const label = item.text || (item.images.length === 1 ? "1 image" : `${item.images.length} images`);
+        const label =
+          item.text ||
+          [
+            item.images.length > 0 ? (item.images.length === 1 ? "1 image" : `${item.images.length} images`) : "",
+            item.files.length === 1 ? item.files[0]?.name : item.files.length > 1 ? `${item.files.length} files` : "",
+          ]
+            .filter(Boolean)
+            .join(", ") ||
+          "Attachment";
         return (
           <li
             key={item.id}

@@ -3,6 +3,8 @@ import { USE_MOCK_API } from "@/lib/auth/service";
 import {
   type AiAction,
   type AiActionStatus,
+  type AgentUploadDownload,
+  agentUploadDownloadSchema,
   aiActionSchema,
   type ApproveAiActionResult,
   approveAiActionResponseSchema,
@@ -69,6 +71,16 @@ export async function cancelAiAction(id: string): Promise<AiAction> {
     method: "POST",
     body: {},
     schema: aiActionSchema,
+  });
+}
+
+export async function getAgentUpload(id: string, signal?: AbortSignal): Promise<AgentUploadDownload> {
+  if (USE_MOCK_API) {
+    throw new ApiError({ failure: "not-found", status: 404 });
+  }
+  return apiRequest(`/aiaction/uploads/${encodeURIComponent(id)}`, {
+    schema: agentUploadDownloadSchema,
+    signal,
   });
 }
 

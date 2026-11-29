@@ -235,7 +235,8 @@ function storedFiles(files) {
     if (kept.length >= 4) break;
     const mime = typeof file?.mime_type === "string" ? file.mime_type : "";
     const data = typeof file?.data === "string" ? file.data : "";
-    if (!mime.startsWith("image/") || !data || data.length > 500_000) continue;
+    const visual = mime.startsWith("image/") || mime === "application/pdf";
+    if (!visual || !data || data.length > 500_000) continue;
     kept.push({
       mime_type: mime,
       data,

@@ -4,6 +4,7 @@ import {
   type Registration,
   type Revenue,
   registrationListSchema,
+  registrationSchema,
   revenueSchema,
   type SyncReport,
   syncReportSchema,
@@ -12,6 +13,8 @@ import {
 export async function listRegistrations(params?: {
   q?: string;
   status?: "pending" | "done";
+  present?: boolean;
+  kitIssued?: boolean;
   signal?: AbortSignal;
 }) {
   if (USE_MOCK_API) return mock.list(params);
@@ -21,9 +24,24 @@ export async function listRegistrations(params?: {
     params: {
       q: params?.q?.trim() || undefined,
       status: params?.status,
+      present: params?.present == null ? undefined : params.present ? "true" : "false",
+      kit_issued: params?.kitIssued == null ? undefined : params.kitIssued ? "true" : "false",
     },
   });
   return data.registrations;
+}
+
+export async function patchRegistrationDesk(body: {
+  email: string;
+  present?: boolean;
+  kit_issued?: boolean;
+}) {
+  if (USE_MOCK_API) return mock.patchDesk(body);
+  return apiRequest("/users/registrations/desk", {
+    method: "PATCH",
+    body,
+    schema: registrationSchema,
+  });
 }
 
 export async function syncRegistrations() {
@@ -42,9 +60,12 @@ export async function getRevenue(signal?: AbortSignal) {
   });
 }
 
+const MOCK_DESK = { present: false, kit_issued: false } as const;
+
 /** Admin/detail shape — papers, stay, and transaction ids present after sync. */
 const MOCK_DETAIL: Registration[] = [
   {
+    ...MOCK_DESK,
     email: "ada@example.com",
     name: "Ada Lovelace",
     phone: "+910000000000",
@@ -63,6 +84,7 @@ const MOCK_DETAIL: Registration[] = [
     },
   },
   {
+    ...MOCK_DESK,
     email: "pending@example.com",
     name: "Pending Guest",
     phone: null,
@@ -74,6 +96,7 @@ const MOCK_DETAIL: Registration[] = [
     stay: null,
   },
   {
+    ...MOCK_DESK,
     email: "org@example.com",
     name: "Org Lead",
     phone: null,
@@ -89,6 +112,7 @@ const MOCK_DETAIL: Registration[] = [
     },
   },
   {
+    ...MOCK_DESK,
     email: "lead@srmist.edu.in",
     name: "Dr. Annapurani.K",
     phone: "+919000000001",
@@ -107,6 +131,7 @@ const MOCK_DETAIL: Registration[] = [
     },
   },
   {
+    ...MOCK_DESK,
     email: "member-stay@srmist.edu.in",
     name: "Dr. R. Srinivasan",
     phone: "+919000000002",
@@ -125,6 +150,7 @@ const MOCK_DETAIL: Registration[] = [
     },
   },
   {
+    ...MOCK_DESK,
     email: "member-none@srmist.edu.in",
     name: "Dr. P. Visalakshi",
     phone: "+919000000003",
@@ -145,11 +171,18 @@ const MOCK_DETAIL: Registration[] = [
 ];
 
 const mock = {
-  async list(params?: { q?: string; status?: "pending" | "done" }) {
+  async list(params?: {
+    q?: string;
+    status?: "pending" | "done";
+    present?: boolean;
+    kitIssued?: boolean;
+  }) {
     const needle = params?.q?.trim().toLowerCase() ?? "";
     // Mock defaults to detail shape (admin). Member UI ignores stay/txn/papers fields.
     return MOCK_DETAIL.filter((r) => {
       if (params?.status && r.status !== params.status) return false;
+      if (params?.present != null && Boolean(r.present) !== params.present) return false;
+      if (params?.kitIssued != null && Boolean(r.kit_issued) !== params.kitIssued) return false;
       if (!needle) return true;
       return (
         r.name.toLowerCase().includes(needle) ||
@@ -165,6 +198,20 @@ const mock = {
         )
       );
     });
+  },
+  async patchDesk(body: { email: string; present?: boolean; kit_issued?: boolean }) {
+    const row = MOCK_DETAIL.find((item) => item.email.toLowerCase() === body.email.trim().toLowerCase());
+    if (!row) throw new Error("registration not found");
+    const now = new Date().toISOString();
+    if (body.present != null) {
+      row.present = body.present;
+      row.present_at = body.present ? now : null;
+    }
+    if (body.kit_issued != null) {
+      row.kit_issued = body.kit_issued;
+      row.kit_issued_at = body.kit_issued ? now : null;
+    }
+    return { ...row };
   },
   async sync(): Promise<SyncReport> {
     const registrations = [...MOCK_DETAIL];

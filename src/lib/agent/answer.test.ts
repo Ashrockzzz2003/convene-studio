@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalActionIds, fallbackFollowups, segmentAnswer } from "@/lib/agent/answer";
+import { approvalActionIds, fallbackFollowups, orderedItemMarkerLabel, segmentAnswer } from "@/lib/agent/answer";
 
 const nagaraj = {
   name: "DR. NAGARAJ P",
@@ -60,6 +60,150 @@ describe("segmentAnswer", () => {
     expect(parts).toEqual([
       { kind: "link", text: "Khalid Alfatmi", href: "/users?q=Khalid%20Alfatmi" },
       { kind: "text", text: " Scan Nope" },
+    ]);
+  });
+
+  it("parses pipe tables without trailing pipes on each row", () => {
+    const table = [
+      "| Traveller | Status",
+      "| --- | ---",
+      "| Ada | Ready",
+    ].join("\n");
+    const parts = segmentAnswer(table, []);
+    expect(parts[0]?.kind).toBe("table");
+  });
+
+  it("parses a table when the model omits a separator row", () => {
+    const table = ["| Name | Route", "| Ada | Airport"].join("\n");
+    const parts = segmentAnswer(table, []);
+    expect(parts[0]?.kind).toBe("table");
+    if (parts[0]?.kind !== "table") throw new Error("expected table");
+    expect(parts[0].rows).toHaveLength(1);
+  });
+
+  it("parses blockquoted table rows", () => {
+    const table = ["> | Name | Status |", "> | --- | --- |", "> | Ada | Ready |"].join("\n");
+    const parts = segmentAnswer(table, []);
+    expect(parts[0]?.kind).toBe("table");
+  });
+
+  it("parses a table after plain intro copy", () => {
+    const text = [
+      "Proposed transports:",
+      "",
+      "| # | Ticket | Registrant |",
+      "| --- | --- | --- |",
+      "| 01 | a.png | Ada |",
+      "| 02 | b.png | Bob |",
+    ].join("\n");
+    const parts = segmentAnswer(text, []);
+    expect(parts.some((part) => part.kind === "table")).toBe(true);
+    const table = parts.find((part) => part.kind === "table");
+    if (table?.kind !== "table") throw new Error("expected table");
+    expect(table.rows).toHaveLength(2);
+    expect(parts.some((part) => part.kind === "text" && part.text.includes("a.png"))).toBe(false);
+  });
+
+  it("keeps registrant names inside a table row", () => {
+    const ada = {
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      category: "Attendee",
+      status: "done" as const,
+    };
+    const text = [
+      "Summary",
+      "",
+      "| Traveller | Route |",
+      "| --- | --- |",
+      "| Ada Lovelace | Airport |",
+    ].join("\n");
+    const parts = segmentAnswer(text, [ada]);
+    const table = parts.find((part) => part.kind === "table");
+    expect(table?.kind).toBe("table");
+    if (table?.kind !== "table") throw new Error("expected table");
+    expect(table.rows).toHaveLength(1);
+    const cell = table.rows[0]?.[0] ?? [];
+    expect(cell.some((part) => part.kind === "person" && part.person.email === ada.email)).toBe(true);
+  });
+
+  it("reads full ordinals from list markers", () => {
+    expect(orderedItemMarkerLabel("10.")).toBe("10");
+    expect(orderedItemMarkerLabel("01.")).toBe("01");
+    expect(orderedItemMarkerLabel("-")).toBeNull();
+  });
+
+  it("parses long ordered lists past nine", () => {
+    const lines = Array.from({ length: 12 }, (_, index) => `${index + 1}. Traveller ${index + 1}`);
+    const parts = segmentAnswer(lines.join("\n"), []);
+    const markers = parts.filter((part) => part.kind === "item").map((part) => part.marker);
+    expect(markers).toEqual(lines.map((_, index) => `${index + 1}.`));
+    expect(orderedItemMarkerLabel(markers[9] ?? "")).toBe("10");
+    expect(orderedItemMarkerLabel(markers[11] ?? "")).toBe("12");
+  });
+
+  it("parses a table after a heading when cells contain links and code", () => {
+    const text = [
+      "### Ready (50)",
+      "",
+      "| # | Ticket | Registrant |",
+      "| --- | --- | --- |",
+      "| 01 | `01-aamod-sane.png` | [Aamod Sane](/users?q=Aamod%20Sane) |",
+      "| 02 | `02-b.png` | [Bob](/users?q=Bob) |",
+    ].join("\n");
+    const parts = segmentAnswer(text, []);
+    const table = parts.find((part) => part.kind === "table");
+    expect(table?.kind).toBe("table");
+    if (table?.kind !== "table") throw new Error("expected table");
+    expect(table.rows).toHaveLength(2);
+    expect(table.rows[0]?.[1]?.[0]).toEqual({ kind: "code", text: "01-aamod-sane.png" });
+    expect(table.rows[0]?.[2]?.[0]).toMatchObject({ kind: "link", text: "Aamod Sane" });
+    expect(parts.some((part) => part.kind === "text" && part.text.includes("| #"))).toBe(false);
+  });
+
+  it("parses body rows that omit the leading pipe", () => {
+    const table = [
+      "| # | Ticket | Registrant |",
+      "| --- | --- | --- |",
+      "01 | 01-aamod-sane.png | Aamod Sane",
+      "| 02 | 02-b.png | Bob |",
+    ].join("\n");
+    const parts = segmentAnswer(table, []);
+    const row = parts.find((part) => part.kind === "table");
+    expect(row?.kind).toBe("table");
+    if (row?.kind !== "table") throw new Error("expected table");
+    expect(row.rows).toHaveLength(2);
+    expect(row.rows[0]?.[0]).toEqual([{ kind: "text", text: "01" }]);
+    expect(parts.some((part) => part.kind === "text" && part.text.includes("aamod"))).toBe(false);
+  });
+
+  it("parses a GitHub-style markdown table", () => {
+    const table = [
+      "| Name | Status |",
+      "| --- | --- |",
+      "| Ada | Ready |",
+      "| Bob | Skip |",
+    ].join("\n");
+    const parts = segmentAnswer(table, []);
+  expect(parts).toHaveLength(1);
+    expect(parts[0]).toMatchObject({
+      kind: "table",
+      headers: [
+        [{ kind: "text", text: "Name" }],
+        [{ kind: "text", text: "Status" }],
+      ],
+    });
+    const row = parts[0];
+    if (row?.kind !== "table") throw new Error("expected table");
+    expect(row.rows).toEqual([
+      [
+        [{ kind: "text", text: "Ada" }],
+        [{ kind: "text", text: "Ready" }],
+      ],
+      [
+        [{ kind: "text", text: "Bob" }],
+        [{ kind: "text", text: "Skip" }],
+      ],
     ]);
   });
 

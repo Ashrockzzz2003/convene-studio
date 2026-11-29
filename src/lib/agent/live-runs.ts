@@ -2,7 +2,16 @@ import { useSyncExternalStore } from "react";
 import type { AgentAction } from "@/components/agent/a2ui-view";
 import type { RunStep } from "@/components/agent/step-ticker";
 import { fallbackFollowups } from "@/lib/agent/answer";
+import {
+  ingestBatchGuidance,
+  ingestStepBody,
+  ingestStepTitle,
+  isIngestStepTitle,
+  splitAttachmentBatches,
+} from "@/lib/agent/attachment-pipeline";
+import type { AgentTextFile } from "@/lib/agent/attachments";
 import type { AgentImage } from "@/lib/agent/images";
+import type { AgentModelProfile } from "@/lib/agent/model-profile";
 import type { PageContext } from "@/lib/agent/page-context";
 import { failureMessage, postTurn, type TurnFile } from "@/lib/agent/turn-stream";
 import { agentFetch } from "@/lib/agent/transport";
@@ -14,11 +23,15 @@ export type LiveTurn = {
   role: "user" | "agent";
   text: string;
   images: AgentImage[];
+  /** Names of text files sent with a user message. The file body stays out of the transcript. */
+  attachmentNames?: string[];
   a2ui: unknown[];
   files: TurnFile[];
   steps: RunStep[];
   followups: string[];
   pending?: boolean;
+  /** Elephant UI: file upload split into API batches (goldfish ingest). */
+  ingest?: { batch: number; total: number; files?: number };
 };
 
 export type LivePhase = "running" | "done" | "error" | "stopped";
@@ -34,6 +47,7 @@ export type LiveRun = {
   notice: string;
   restoreText: string;
   restoreImages: AgentImage[];
+  restoreFiles: AgentTextFile[];
   created: boolean;
   persisted: boolean;
   consumed: boolean;
@@ -86,19 +100,29 @@ export function startLiveRun(input: {
   prior: LiveTurn[];
   userText: string;
   images: AgentImage[];
+  files?: AgentTextFile[];
   chain: { id: string; environmentId: string };
   action?: AgentAction;
   pageContext?: PageContext;
   guidance?: string;
+  modelProfile?: AgentModelProfile;
 }) {
   const current = runs.get(input.threadId);
   if (current?.phase === "running") return;
   const controller = new AbortController();
+  const ingestBatches =
+    input.action || input.images.length + (input.files?.length ?? 0) === 0
+      ? []
+      : splitAttachmentBatches(input.images, input.files ?? []);
+  const batchCount = Math.max(ingestBatches.length, 1);
+  const attachmentCount =
+    input.action ? 0 : input.images.length + (input.files?.length ?? 0);
   const userTurn: LiveTurn = {
     id: crypto.randomUUID(),
     role: "user",
     text: input.action ? input.action.userMessage || input.action.name : input.userText,
     images: input.action ? [] : input.images,
+    attachmentNames: input.action ? [] : (input.files ?? []).map((file) => file.name),
     a2ui: [],
     files: [],
     steps: [],
@@ -115,6 +139,7 @@ export function startLiveRun(input: {
     steps: [],
     followups: [],
     pending: true,
+    ingest: batchCount > 1 ? { batch: 0, total: batchCount, files: attachmentCount } : undefined,
   };
   const run: LiveRun = {
     threadId: input.threadId,
@@ -127,6 +152,7 @@ export function startLiveRun(input: {
     notice: "",
     restoreText: input.userText,
     restoreImages: input.images,
+    restoreFiles: input.files ?? [],
     created: input.created,
     persisted: false,
     consumed: false,
@@ -136,55 +162,168 @@ export function startLiveRun(input: {
   controllers.set(input.threadId, controller);
   publish();
 
+  void streamIngestTurns({
+    run,
+    pendingId,
+    userTurnId: userTurn.id,
+    controller,
+    batchCount,
+    attachmentCount,
+    ingestBatches: ingestBatches.length > 0 ? ingestBatches : [{ images: input.images, files: input.files ?? [] }],
+    batchIndex: 0,
+    input,
+    accumulatedText: "",
+    accumulatedSteps: [],
+    accumulatedFiles: [] as TurnFile[],
+    accumulatedA2ui: [] as unknown[],
+  });
+}
+
+type IngestState = {
+  run: LiveRun;
+  pendingId: string;
+  userTurnId: string;
+  controller: AbortController;
+  batchCount: number;
+  attachmentCount: number;
+  ingestBatches: { images: AgentImage[]; files: AgentTextFile[] }[];
+  batchIndex: number;
+  input: Parameters<typeof startLiveRun>[0];
+  accumulatedText: string;
+  accumulatedSteps: RunStep[];
+  accumulatedFiles: TurnFile[];
+  accumulatedA2ui: unknown[];
+};
+
+function streamIngestTurns(state: IngestState) {
+  const { run, pendingId, controller, ingestBatches, batchIndex, input, batchCount, attachmentCount } = state;
+  const batch = ingestBatches[batchIndex] ?? { images: [], files: [] };
+  const isFirst = batchIndex === 0;
+  const isLast = batchIndex >= ingestBatches.length - 1;
+  const guidance = [
+    input.guidance,
+    ingestBatchGuidance(batchIndex + 1, batchCount),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  if (batchCount > 1) {
+    patchAgent(run, pendingId, (turn) => ({
+      ...turn,
+      ingest: { batch: batchIndex + 1, total: batchCount, files: attachmentCount },
+      steps: [
+        ...turn.steps.filter((step) => !isIngestStepTitle(step.title)),
+        {
+          index: 9000 + batchIndex,
+          title: ingestStepTitle(batchIndex + 1, batchCount, attachmentCount),
+          body: ingestStepBody(batchIndex + 1, batchCount, attachmentCount),
+          state: isLast ? "running" : "done",
+        },
+      ],
+    }));
+  }
+
+  let textFlushTimer = 0;
+  let lastTextFlush = 0;
+  const TEXT_FLUSH_MS = 48;
+  const flushStreamedText = () => {
+    patchAgent(run, pendingId, (turn) => ({ ...turn, text: state.accumulatedText }));
+  };
+
   void postTurn(
     {
-      text: input.action ? undefined : input.userText,
-      images: input.action ? undefined : input.images,
+      text: input.action ? undefined : isFirst ? input.userText : "",
+      images: input.action ? undefined : batch.images,
+      files: input.action ? undefined : batch.files,
       action: input.action,
-      previous_interaction_id: input.chain.id || undefined,
-      environment_id: input.chain.environmentId || undefined,
+      previous_interaction_id: run.chain.id || undefined,
+      environment_id: run.chain.environmentId || undefined,
       thread_id: input.threadId,
       thread_kind: input.kind,
       ...(input.pageContext ? { page_context: input.pageContext } : {}),
-      ...(input.guidance ? { guidance: input.guidance } : {}),
+      ...(guidance ? { guidance } : {}),
+      ...(isFirst && !run.chain.id && input.modelProfile ? { model_profile: input.modelProfile } : {}),
     },
     {
       delta(chunk) {
-        patchAgent(run, pendingId, (turn) => ({ ...turn, text: turn.text + chunk }));
+        if (!isLast) return;
+        state.accumulatedText += chunk;
+        const now = Date.now();
+        if (now - lastTextFlush >= TEXT_FLUSH_MS) {
+          lastTextFlush = now;
+          if (textFlushTimer) {
+            window.clearTimeout(textFlushTimer);
+            textFlushTimer = 0;
+          }
+          flushStreamedText();
+          return;
+        }
+        if (!textFlushTimer) {
+          textFlushTimer = window.setTimeout(() => {
+            lastTextFlush = Date.now();
+            textFlushTimer = 0;
+            flushStreamedText();
+          }, TEXT_FLUSH_MS);
+        }
       },
       step(next) {
-        patchAgent(run, pendingId, (turn) => ({ ...turn, steps: upsertStep(turn.steps, next) }));
+        if (!isLast && next.index < 9000) return;
+        state.accumulatedSteps = upsertStep(state.accumulatedSteps, next);
+        patchAgent(run, pendingId, (turn) => ({ ...turn, steps: [...state.accumulatedSteps] }));
       },
       file(file) {
-        patchAgent(run, pendingId, (turn) => ({ ...turn, files: [...turn.files, file] }));
+        state.accumulatedFiles.push(file);
+        patchAgent(run, pendingId, (turn) => ({ ...turn, files: [...state.accumulatedFiles] }));
       },
     },
     controller.signal,
   )
     .then((done) => {
-      run.phase = "done";
       run.chain = { id: done.id, environmentId: done.environment_id };
+
+      if (!isLast) {
+        state.accumulatedText = "";
+        state.accumulatedA2ui = [];
+        state.accumulatedSteps = state.accumulatedSteps.filter((step) => step.index >= 9000);
+        patchAgent(run, pendingId, (turn) => ({
+          ...turn,
+          text: "",
+          steps: state.accumulatedSteps,
+        }));
+        streamIngestTurns({ ...state, batchIndex: batchIndex + 1 });
+        return;
+      }
+
+      state.accumulatedText = done.text.length > 0 ? done.text : state.accumulatedText;
+      state.accumulatedA2ui = done.a2ui;
+
+      run.phase = "done";
       run.updatedAt = Date.now();
       patchAgent(run, pendingId, (turn) => ({
         ...turn,
-        text: done.text,
+        text: done.text.length > 0 ? done.text : state.accumulatedText,
         a2ui: done.a2ui,
-        files: done.files,
+        files: done.files.length > 0 ? done.files : state.accumulatedFiles,
         followups: done.followups?.length
           ? done.followups
           : fallbackFollowups(
-              done.text,
+              done.text || state.accumulatedText,
               turn.steps.map((step) => ({ label: step.title })),
             ),
         pending: false,
+        ingest: undefined,
       }));
       controllers.delete(input.threadId);
+      publish();
+      settle(run);
     })
     .catch((error: unknown) => {
       const stopped = controller.signal.aborted;
       run.phase = stopped ? "stopped" : "error";
       run.notice = stopped ? "" : failureMessage(error);
-      run.turns = run.turns.filter((turn) => turn.id !== userTurn.id && turn.id !== pendingId);
+      if (!stopped) {
+        run.turns = run.turns.filter((turn) => turn.id !== state.userTurnId && turn.id !== pendingId);
+      }
       run.updatedAt = Date.now();
       controllers.delete(input.threadId);
       publish();
@@ -358,6 +497,7 @@ async function applyRemote(remote: RemoteRun) {
     notice: remote.error || "",
     restoreText: remote.userText,
     restoreImages: current?.restoreImages ?? [],
+    restoreFiles: current?.restoreFiles ?? [],
     created: false,
     persisted: remote.kind !== "local" && remote.phase === "done",
     consumed: false,

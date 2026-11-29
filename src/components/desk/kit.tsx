@@ -301,6 +301,49 @@ export function ConfirmDialog({
   );
 }
 
+/** Labeled chip row for desk filters (transport, PR, AI actions, …). */
+export function FilterRow({
+  label,
+  options,
+  selected,
+  onSelect,
+  toggle = true,
+}: {
+  label: string;
+  options: Array<{ id: string; label: string; activeClass?: string }>;
+  selected?: string;
+  onSelect: (id: string) => void;
+  /** When false, clicking the active chip keeps it selected (radio-style). */
+  toggle?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      <span className="mr-1 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+        {label}
+      </span>
+      {options.map((option) => {
+        const active = selected === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onSelect(toggle && active ? "" : option.id)}
+            className={cn(
+              "rounded-full border border-border/80 bg-card/60 px-3 py-1 text-xs font-medium transition-colors",
+              active
+                ? (option.activeClass ?? "border-foreground bg-foreground text-background")
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export type StepState = "done" | "current" | "upcoming" | "failed" | "skipped";
 
 /** Node for a horizontal step indicator. */

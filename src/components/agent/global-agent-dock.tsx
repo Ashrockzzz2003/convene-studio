@@ -7,6 +7,7 @@ import type { AgentAction } from "@/components/agent/a2ui-view";
 import { AgentTurnList } from "@/components/agent/agent-answer";
 import { AiActionsLink } from "@/components/agent/ai-actions-link";
 import { AgentComposer } from "@/components/agent/agent-composer";
+import { AgentModelProfileToggle } from "@/components/agent/agent-model-profile-toggle";
 import { PromptQueue } from "@/components/agent/prompt-queue";
 import { Button } from "@/components/ui/button";
 import type { AnswerPerson } from "@/lib/agent/answer";
@@ -23,7 +24,8 @@ import {
   type ThreadPayload,
   usePersistLiveRuns,
 } from "@/lib/agent/history";
-import { readAgentImage, type AgentImage } from "@/lib/agent/images";
+import { MAX_STAGED_ATTACHMENTS, stageAgentAttachments, type AgentTextFile } from "@/lib/agent/attachments";
+import { type AgentImage } from "@/lib/agent/images";
 import { capturePageContext, pageContextLabel } from "@/lib/agent/page-context";
 import { usePromptQueue } from "@/lib/agent/prompt-queue";
 import { dismissPromptBarAsk, notePromptBarVisit, setPromptBarShown, usePromptBarAsk } from "@/lib/agent/prompt-bar";
@@ -37,6 +39,7 @@ import {
   watchServerRuns,
   type LiveTurn,
 } from "@/lib/agent/live-runs";
+import { readStoredModelProfile, type AgentModelProfile } from "@/lib/agent/model-profile";
 import { listLocalHistory } from "@/lib/agent/thread-store";
 import { usePendingAiActionCount } from "@/lib/ai-actions/queries";
 import { agentFetch } from "@/lib/agent/transport";
@@ -57,12 +60,15 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
   const [includePageContext, setIncludePageContext] = useState(true);
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<AgentImage[]>([]);
+  const [files, setFiles] = useState<AgentTextFile[]>([]);
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState<"info" | "error">("error");
   const [activeId, setActiveId] = useState("");
   const [activeKind, setActiveKind] = useState<HistoryKind>("threads");
   const [activeTitle, setActiveTitle] = useState("");
   const [turns, setTurns] = useState<LiveTurn[]>([]);
   const [chainState, setChain] = useState({ id: "", environmentId: "" });
+  const [modelProfile, setModelProfile] = useState<AgentModelProfile>(readStoredModelProfile);
   const [loadingThread, setLoadingThread] = useState(false);
   const pendingAiActions = usePendingAiActionCount(true).data ?? 0;
 
@@ -101,6 +107,7 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
     send(undefined, decision.text, decision.guidance);
   });
   const chain = watching?.chain ?? chainState;
+  const modelLocked = Boolean(chain.id);
   const shownTurns =
     watching && (watching.phase === "running" || watching.phase === "done") ? watching.turns : turns;
   const threadTitle = watching?.title || activeTitle || "AI mode";
@@ -121,6 +128,7 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
       }
       setDraft(run.restoreText);
       setImages(run.restoreImages);
+      setFiles(run.restoreFiles);
       setNotice(run.phase === "error" ? run.notice : "");
       consumeRun(run.threadId);
     });
@@ -174,19 +182,26 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
     node.scrollTop = node.scrollHeight;
   }, [drawerOpen, scrollKey]);
 
-  function send(action?: AgentAction, preset?: string, guidance?: string, fromQueue?: AgentImage[]) {
+  function send(
+    action?: AgentAction,
+    preset?: string,
+    guidance?: string,
+    fromQueue?: { images: AgentImage[]; files: AgentTextFile[] },
+  ) {
     const text = (preset ?? draft).trim();
-    const pics = fromQueue ?? images;
+    const pics = fromQueue?.images ?? images;
+    const docs = fromQueue?.files ?? files;
     if (busy) {
       if (action || guidance) return;
-      promptQueueRef.current?.enqueue(text, pics);
+      promptQueueRef.current?.enqueue(text, pics, docs, guidance);
       if (preset === undefined && fromQueue === undefined) {
         setDraft("");
         setImages([]);
+        setFiles([]);
       }
       return;
     }
-    if (!action && !text && pics.length === 0) return;
+    if (!action && !text && pics.length === 0 && docs.length === 0) return;
     setNotice("");
     const creating = !effectiveId;
     const threadId = effectiveId || crypto.randomUUID();
@@ -216,14 +231,17 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
       prior,
       userText: text,
       images: pics,
+      files: docs,
       chain,
       action,
       pageContext,
       guidance,
+      modelProfile,
     });
     if (fromQueue === undefined) {
       setDraft("");
       setImages([]);
+      setFiles([]);
     }
   }
 
@@ -238,6 +256,7 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
     setTurns([]);
     setDraft("");
     setImages([]);
+    setFiles([]);
     setNotice("");
     setLoadingThread(false);
     setChain({ id: "", environmentId: "" });
@@ -292,25 +311,25 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
 
   async function attach(list: FileList | File[] | null) {
     if (!list) return;
-    const files = Array.isArray(list) ? list : [...list];
-    const room = 4 - images.length;
+    const incoming = Array.isArray(list) ? list : [...list];
+    const room = MAX_STAGED_ATTACHMENTS - images.length - files.length;
     if (room <= 0) {
-      setNotice("Attach up to four images.");
+      setNotice("Too many staged files. Send or remove some first.");
+      setNoticeTone("error");
       return;
     }
-    const picked = files.slice(0, room);
-    if (files.length > room) setNotice("Attach up to four images.");
-    const read = await Promise.all(picked.map((file) => readAgentImage(file)));
-    const accepted: AgentImage[] = [];
-    for (const image of read) {
-      if ("error" in image) {
-        setNotice(image.error);
-        continue;
-      }
-      accepted.push(image);
+    const slice = incoming.slice(0, room);
+    const taken = await stageAgentAttachments(slice);
+    if (taken.notice) {
+      setNotice(taken.notice);
+      setNoticeTone(taken.noticeTone ?? "error");
+    } else if (taken.images.length > 0 || taken.files.length > 0) setNotice("");
+    if (taken.images.length > 0) setImages((current) => [...current, ...taken.images]);
+    if (taken.files.length > 0) setFiles((current) => [...current, ...taken.files]);
+    if (incoming.length > slice.length) {
+      setNotice(`Only ${slice.length} more files were added (staging limit).`);
+      setNoticeTone("error");
     }
-    if (accepted.length > 0 && files.length <= room) setNotice("");
-    setImages((current) => [...current, ...accepted]);
   }
 
   function openFullView() {
@@ -328,14 +347,14 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
     hold: waiting || loadingThread,
     send: (item) => {
       if (effectiveId && getLiveRun(effectiveId)?.phase === "running") return false;
-      send(undefined, item.text, undefined, item.images);
+      send(undefined, item.text, item.guidance, { images: item.images, files: item.files });
       return true;
     },
   });
   useEffect(() => {
     promptQueueRef.current = promptQueue;
   }, [promptQueue]);
-  const expandedBar = focused || drawerOpen || Boolean(draft) || images.length > 0 || busy || waiting;
+  const expandedBar = focused || drawerOpen || Boolean(draft) || images.length > 0 || files.length > 0 || busy || waiting;
   const hasThread = shownTurns.length > 0 || loadingThread || Boolean(busy);
   const activeStep = shownTurns.at(-1)?.steps.findLast((step) => step.state === "running")?.title;
   const recentChats = (history.data?.threads ?? []).slice(0, 3);
@@ -559,11 +578,16 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
             draft={draft}
             onDraftChange={setDraft}
             images={images}
+            files={files}
             onRemoveImage={(key) =>
               setImages((current) => current.filter((item) => fileKey(item) !== key))
             }
-            onAttachFiles={(files) => void attach(files)}
+            onRemoveFile={(key) =>
+              setFiles((current) => current.filter((item) => `${item.name}:${item.text.length}` !== key))
+            }
+            onAttachFiles={(picked) => void attach(picked)}
             notice={notice}
+            noticeTone={noticeTone}
             busy={busy}
             disabled={loadingThread}
             placeholder={
@@ -583,8 +607,15 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
             onBlur={() => setFocused(false)}
             shortcutHint={!expandedBar ? shortcutHint : undefined}
             topSlot={
-              expandedBar ? (
-                includePageContext ? (
+              <div className="flex flex-wrap items-end gap-2">
+                <AgentModelProfileToggle
+                  value={modelProfile}
+                  onChange={setModelProfile}
+                  locked={modelLocked}
+                  compact={!expandedBar}
+                />
+                {expandedBar ? (
+                  includePageContext ? (
                   <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-primary/20 bg-primary/8 py-1 pr-1.5 pl-2.5 text-[11px] font-medium text-primary">
                     <Eye className="size-3 shrink-0" />
                     <span className="max-w-[240px] truncate sm:max-w-[360px]">
@@ -611,7 +642,8 @@ export function GlobalAgentDock({ userId }: { userId: string }) {
                     Include page ({pageLabel})
                   </button>
                 )
-              ) : null
+                ) : null}
+              </div>
             }
             leadingSlot={
               <Button

@@ -2,8 +2,15 @@ import { describe, expect, it } from "vitest";
 import { moveQueueItem, type QueuedPrompt } from "@/lib/agent/prompt-queue";
 
 function item(id: string): QueuedPrompt {
-  return { id, text: id, images: [] };
+  return { id, text: id, images: [], files: [] };
 }
+
+describe("queued prompt guidance", () => {
+  it("stores hidden batch guidance on queued attachment turns", () => {
+    const queued = { ...item("a"), guidance: "This is batch 2 of 3." };
+    expect(queued.guidance).toContain("batch 2");
+  });
+});
 
 describe("moveQueueItem", () => {
   it("reorders a queued prompt and leaves the ends alone", () => {

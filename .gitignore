@@ -5,3 +5,7 @@ dist
 .env
 .tanstack
 .vercel
+fixtures/synthetic-tickets/
+fixtures/registrations.json
+scripts/.venv/
+.env*

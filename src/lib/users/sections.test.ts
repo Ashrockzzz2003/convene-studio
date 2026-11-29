@@ -14,6 +14,7 @@ import {
   isOrgTeamCategory,
   isZeroFeeCategory,
   matchesGroupFilter,
+  matchesRegistrationSearch,
   toggleCategory,
   zeroFeeCategoryBucket,
 } from "@/lib/users/sections";
@@ -303,5 +304,31 @@ describe("org stay helpers", () => {
         memberCount: 1,
       },
     ]);
+  });
+});
+
+describe("matchesRegistrationSearch", () => {
+  const person: Registration = {
+    email: "ada@example.com",
+    name: "Ada Lovelace",
+    phone: "+919876543210",
+    category: "Paper Authors (ACM)",
+    affiliation: "Amrita Vishwa Vidyapeetham",
+    status: "done",
+    present: false,
+    kit_issued: false,
+    papers: [{ paper_id: "P-42", title: "GPU Scheduling" }],
+    registration_transaction_ids: ["COMPUTE26-REG-ADA"],
+  };
+
+  it("matches name, email, and multi-token queries", () => {
+    expect(matchesRegistrationSearch(person, "")).toBe(true);
+    expect(matchesRegistrationSearch(person, "lovelace")).toBe(true);
+    expect(matchesRegistrationSearch(person, "ada example")).toBe(true);
+    expect(matchesRegistrationSearch(person, "amrita lovelace")).toBe(true);
+    expect(matchesRegistrationSearch(person, "p-42")).toBe(true);
+    expect(matchesRegistrationSearch(person, "compute26-reg-ada")).toBe(true);
+    expect(matchesRegistrationSearch(person, "9876543210")).toBe(true);
+    expect(matchesRegistrationSearch(person, "unknown guest")).toBe(false);
   });
 });

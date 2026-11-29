@@ -31,7 +31,7 @@ export const registrationGroupSchema = z.object({
   is_coordinator: z.boolean().catch(false),
 });
 
-/** Member list omits papers, stay, group, and transaction ids; detail sends them (possibly empty). */
+/** Member list omits papers, stay, group, transaction ids, and present/kit; detail (admins) sends them (possibly empty). */
 export const registrationSchema = z.object({
   email: z.string(),
   name: z.string(),
@@ -39,6 +39,10 @@ export const registrationSchema = z.object({
   category: z.string().catch(""),
   affiliation: z.string().catch(""),
   status: z.enum(REGISTRATION_STATUSES).catch("pending"),
+  present: z.boolean().catch(false),
+  present_at: z.string().nullish(),
+  kit_issued: z.boolean().catch(false),
+  kit_issued_at: z.string().nullish(),
   papers: z.array(registrationPaperSchema).nullish(),
   registration_transaction_ids: z.array(z.string()).nullish(),
   stay: registrationStaySchema.nullish(),

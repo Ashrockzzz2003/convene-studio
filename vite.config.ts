@@ -20,6 +20,7 @@ export default defineConfig(({ mode }) => {
         cursorKey: process.env.CURSOR_API_KEY || env.CURSOR_API_KEY || "",
         apiOrigin: apiTarget,
         serviceAccountPath: process.env.FIREBASE_SERVICE_ACCOUNT_PATH || env.FIREBASE_SERVICE_ACCOUNT_PATH || "",
+        envFile: env,
       }),
     ],
     define: {
@@ -67,20 +68,45 @@ export default defineConfig(({ mode }) => {
           target: "http://127.0.0.1:8787",
           changeOrigin: true,
         },
+        "/agent/config": {
+          target: "http://127.0.0.1:8787",
+          changeOrigin: true,
+        },
       },
     },
   };
 });
+
+const AGENT_MODEL_ENV_KEYS = [
+  "CURSOR_AGENT_MODEL",
+  "CURSOR_AGENT_MODEL_FAST",
+  "CURSOR_AGENT_MODEL_CONTEXT",
+  "CURSOR_AGENT_MODEL_REASONING",
+  "CURSOR_AGENT_MODEL_EFFORT",
+  "CURSOR_AGENT_MODEL_PARAMS",
+  "CURSOR_AGENT_MODEL_THINKING",
+] as const;
+
+function agentModelEnv(fileEnv: Record<string, string>) {
+  const picked: Record<string, string> = {};
+  for (const key of AGENT_MODEL_ENV_KEYS) {
+    const value = process.env[key] || fileEnv[key];
+    if (value) picked[key] = value;
+  }
+  return picked;
+}
 
 /** Dev-only process that calls Cursor and displays image artifacts. The page stays on Vite; only the agent routes are proxied. */
 function conveneAgentServer({
   cursorKey,
   apiOrigin,
   serviceAccountPath,
+  envFile,
 }: {
   cursorKey: string;
   apiOrigin: string;
   serviceAccountPath: string;
+  envFile: Record<string, string>;
 }): Plugin {
   let child: ChildProcess | undefined;
   return {
@@ -91,6 +117,7 @@ function conveneAgentServer({
         cwd: process.cwd(),
         env: {
           ...process.env,
+          ...agentModelEnv(envFile),
           AGENT_PORT: "8787",
           CONVENE_API_ORIGIN: apiOrigin,
           CURSOR_API_KEY: cursorKey,

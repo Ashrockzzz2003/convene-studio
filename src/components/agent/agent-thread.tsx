@@ -7,6 +7,7 @@ import type { AgentAction } from "@/components/agent/a2ui-view";
 import { AgentTurnList, ChatLoading } from "@/components/agent/agent-answer";
 import { AiActionsLink } from "@/components/agent/ai-actions-link";
 import { AgentComposer } from "@/components/agent/agent-composer";
+import { AgentModelProfileToggle } from "@/components/agent/agent-model-profile-toggle";
 import { PromptQueue } from "@/components/agent/prompt-queue";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,7 +26,8 @@ import {
   toTurn,
   usePersistLiveRuns,
 } from "@/lib/agent/history";
-import { readAgentImage, type AgentImage } from "@/lib/agent/images";
+import { MAX_STAGED_ATTACHMENTS, stageAgentAttachments, type AgentTextFile } from "@/lib/agent/attachments";
+import { type AgentImage } from "@/lib/agent/images";
 import { usePromptQueue } from "@/lib/agent/prompt-queue";
 import {
   consumeRun,
@@ -37,6 +39,7 @@ import {
   watchServerRuns,
   type LiveTurn,
 } from "@/lib/agent/live-runs";
+import { readStoredModelProfile, type AgentModelProfile } from "@/lib/agent/model-profile";
 import { listLocalHistory } from "@/lib/agent/thread-store";
 import { usePendingAiActionCount } from "@/lib/ai-actions/queries";
 import { agentFetch } from "@/lib/agent/transport";
@@ -53,6 +56,7 @@ const HISTORY_ROWS = [
   { id: "history-6", width: "w-4/5" },
 ];
 
+
 export function AgentThread({ userId, conversationId }: { userId: string; conversationId: string }) {
   const navigate = useNavigate();
   const history = useQuery({
@@ -62,12 +66,15 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<AgentImage[]>([]);
+  const [files, setFiles] = useState<AgentTextFile[]>([]);
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState<"info" | "error">("error");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [openingId, setOpeningId] = useState(conversationId);
   const [activeId, setActiveId] = useState(conversationId);
   const [activeKind, setActiveKind] = useState<HistoryKind>("threads");
   const [chainState, setChain] = useState({ id: "", environmentId: "" });
+  const [modelProfile, setModelProfile] = useState<AgentModelProfile>(readStoredModelProfile);
   const live = useLiveRuns();
   const pendingAiActions = usePendingAiActionCount(true).data ?? 0;
   const shownId = conversationId || activeId;
@@ -78,11 +85,12 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
     send(undefined, decision.text, decision.guidance);
   });
   const chain = watching?.chain ?? chainState;
+  const modelLocked = Boolean(chain.id);
   const shownRef = useRef("");
   const loadedRef = useRef("");
   const loadedKindRef = useRef<HistoryKind | "">("");
   const requestRef = useRef(0);
-  const restored = useRef<{ text: string; images: AgentImage[]; notice: string } | null>(null);
+  const restored = useRef<{ text: string; images: AgentImage[]; files: AgentTextFile[]; notice: string } | null>(null);
   const activeIdRef = useRef(activeId);
   const sourceRef = useRef(source);
   useEffect(() => {
@@ -108,6 +116,7 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
       if (kept) {
         setDraft(kept.text);
         setImages(kept.images);
+        setFiles(kept.files);
         setNotice(kept.notice);
       }
       return;
@@ -212,6 +221,7 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
           restored.current = {
             text: run.restoreText,
             images: run.restoreImages,
+            files: run.restoreFiles,
             notice: run.phase === "error" ? run.notice : "",
           };
           shownRef.current = "";
@@ -244,29 +254,36 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
         stopLiveRun(activeId);
         return;
       }
-      if (draft.trim() || images.length > 0) return;
+      if (draft.trim() || images.length > 0 || files.length > 0) return;
       event.preventDefault();
       void navigate({ to: "/hub" });
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeId, busy, draft, images.length, navigate]);
+  }, [activeId, busy, draft, images.length, files.length, navigate]);
 
   const waitingForApproval = useApprovalWaiting();
 
-  function send(action?: AgentAction, preset?: string, guidance?: string, fromQueue?: AgentImage[]) {
+  function send(
+    action?: AgentAction,
+    preset?: string,
+    guidance?: string,
+    fromQueue?: { images: AgentImage[]; files: AgentTextFile[] },
+  ) {
     const text = (preset ?? draft).trim();
-    const pics = fromQueue ?? images;
+    const pics = fromQueue?.images ?? images;
+    const docs = fromQueue?.files ?? files;
     if (busy) {
       if (action || guidance) return;
-      promptQueueRef.current?.enqueue(text, pics);
+      promptQueueRef.current?.enqueue(text, pics, docs, guidance);
       if (preset === undefined && fromQueue === undefined) {
         setDraft("");
         setImages([]);
+        setFiles([]);
       }
       return;
     }
-    if (!action && !text && pics.length === 0) return;
+    if (!action && !text && pics.length === 0 && docs.length === 0) return;
     setNotice("");
     const creating = !activeId;
     const threadId = activeId || crypto.randomUUID();
@@ -289,13 +306,16 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
       prior,
       userText: text,
       images: pics,
+      files: docs,
       chain,
       action,
       guidance,
+      modelProfile,
     });
     if (fromQueue === undefined) {
       setDraft("");
       setImages([]);
+      setFiles([]);
     }
   }
 
@@ -304,7 +324,7 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
     hold: waitingForApproval || opening,
     send: (item) => {
       if (activeId && getLiveRun(activeId)?.phase === "running") return false;
-      send(undefined, item.text, undefined, item.images);
+      send(undefined, item.text, item.guidance, { images: item.images, files: item.files });
       return true;
     },
   });
@@ -343,25 +363,25 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
 
   async function attach(list: FileList | File[] | null) {
     if (!list) return;
-    const files = Array.isArray(list) ? list : [...list];
-    const room = 4 - images.length;
+    const incoming = Array.isArray(list) ? list : [...list];
+    const room = MAX_STAGED_ATTACHMENTS - images.length - files.length;
     if (room <= 0) {
-      setNotice("Attach up to four images.");
+      setNotice("Too many staged files. Send or remove some first.");
+      setNoticeTone("error");
       return;
     }
-    const picked = files.slice(0, room);
-    if (files.length > room) setNotice("Attach up to four images.");
-    const read = await Promise.all(picked.map((file) => readAgentImage(file)));
-    const accepted: AgentImage[] = [];
-    for (const image of read) {
-      if ("error" in image) {
-        setNotice(image.error);
-        continue;
-      }
-      accepted.push(image);
+    const slice = incoming.slice(0, room);
+    const taken = await stageAgentAttachments(slice);
+    if (taken.notice) {
+      setNotice(taken.notice);
+      setNoticeTone(taken.noticeTone ?? "error");
+    } else if (taken.images.length > 0 || taken.files.length > 0) setNotice("");
+    if (taken.images.length > 0) setImages((current) => [...current, ...taken.images]);
+    if (taken.files.length > 0) setFiles((current) => [...current, ...taken.files]);
+    if (incoming.length > slice.length) {
+      setNotice(`Only ${slice.length} more files were added (staging limit).`);
+      setNoticeTone("error");
     }
-    if (accepted.length > 0 && files.length <= room) setNotice("");
-    setImages((current) => [...current, ...accepted]);
   }
 
   const chats = mergeHistory(history.data?.threads ?? [], live);
@@ -558,14 +578,26 @@ export function AgentThread({ userId, conversationId }: { userId: string; conver
         <AgentComposer
           variant="full"
           className={cn("mx-auto max-w-[740px] px-4", empty ? "" : "pb-4")}
+          topSlot={
+            <AgentModelProfileToggle
+              value={modelProfile}
+              onChange={setModelProfile}
+              locked={modelLocked}
+            />
+          }
           draft={draft}
           onDraftChange={setDraft}
           images={images}
+          files={files}
           onRemoveImage={(key) =>
             setImages((current) => current.filter((item) => fileKey(item) !== key))
           }
-          onAttachFiles={(files) => void attach(files)}
+          onRemoveFile={(key) =>
+            setFiles((current) => current.filter((item) => `${item.name}:${item.text.length}` !== key))
+          }
+          onAttachFiles={(picked) => void attach(picked)}
           notice={notice}
+          noticeTone={noticeTone}
           busy={busy}
           disabled={opening}
           placeholder={

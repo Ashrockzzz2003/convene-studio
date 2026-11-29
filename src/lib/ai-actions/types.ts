@@ -60,6 +60,23 @@ export const approveAiActionResponseSchema = z.object({
 
 export type ApproveAiActionResult = z.infer<typeof approveAiActionResponseSchema>;
 
+export const agentUploadSchema = z.object({
+  id: z.string(),
+  original_name: z.string(),
+  content_type: z.string(),
+  size_bytes: z.number(),
+  download_url: z.string().optional(),
+  expires_at: z.string().optional(),
+  created_at: z.string().optional(),
+});
+
+export const agentUploadDownloadSchema = agentUploadSchema.extend({
+  download_url: z.string(),
+  expires_at: z.string(),
+});
+
+export type AgentUploadDownload = z.infer<typeof agentUploadDownloadSchema>;
+
 export function isActionExpired(action: Pick<AiAction, "status" | "expires_at">, nowMs = Date.now()): boolean {
   if (action.status === "EXPIRED") return true;
   if (action.status !== "PENDING") return false;

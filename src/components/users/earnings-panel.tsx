@@ -152,7 +152,7 @@ export function RosterCountsPanel({
         </p>
         <p className="mt-3 font-heading text-4xl tracking-tight tabular-nums">{done}</p>
         {done > 0 ? (
-          <p className="mt-1 text-sm tabular-nums text-muted-foreground">
+          <p className="mt-1 text-sm tabular-nums text-foreground/70">
             {formatDoneSplit(split, categories.length === 0)}
           </p>
         ) : null}
@@ -290,6 +290,7 @@ function EarningsBody({
         </p>
         <div className="mt-auto pt-3">
           <Sparkline values={trend} />
+          <p className="mt-1 text-[0.65rem] text-foreground/65">Cumulative revenue by payment date</p>
         </div>
       </article>
 

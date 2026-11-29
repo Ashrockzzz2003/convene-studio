@@ -8,12 +8,28 @@ import { archiveThread, listThreads, loadConversation, loadOpenThread, rememberT
 import { beginRun, failRun, finishRun, listRuns, noteStep, noteText, stopRun } from "./runs.mjs";
 import { formatPageContext, parsePageContext } from "./page-context.mjs";
 import { apiOrigin, originFromRequest, withApiOrigin } from "./origin.mjs";
+import {
+  agentModelForCreate,
+  configuredModelLabel,
+  defaultModelProfile,
+  listModelProfilesForClient,
+  parseModelProfile,
+} from "./cursor-model.mjs";
 
 const PORT = Number(process.env.PORT || process.env.AGENT_PORT || 8787);
 const HOST = process.env.AGENT_HOST || "127.0.0.1";
 const MAX_BODY = 20 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const CURSOR_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const ATTACHMENT_TYPES = new Set([...CURSOR_IMAGE_TYPES, "application/pdf"]);
+const TEXT_TYPES = new Set([
+  "text/csv",
+  "text/tab-separated-values",
+  "text/plain",
+  "application/json",
+  "text/markdown",
+]);
+const MAX_TEXT_CHARS = 200_000;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -25,16 +41,28 @@ const PAGE_RULE = [
   "Stay pool: [name](/stay/pools/POOL_ID). Room: [name](/stay/pools/POOL_ID/rooms/ROOM_ID). Transport: [label](/transport/REQUEST_ID).",
   "Poster: [title](/pr/POSTER_ID). Venue: [name](/hub/venues/VENUE_ID). Event: [name](/hub/venues/VENUE_ID/events/EVENT_ID).",
   "AI action approval: [Review & approve](/ai-actions/ACTION_ID) (when a write MCP tool returns an approval id or approval_url, include [Review & approve](/ai-actions/ACTION_ID) for each one, in order. Several writes are allowed when they asked for several changes and every field is already known. A later step that needs an id from an earlier write waits until that write has executed. Do not invent that id. Stop after the links. The chat waits until every approval is decided. Do not include follow-up prompts and do not say a write already happened. When their next message says they decided the batch, confirm each outcome in order. If a later step still needs a created id, propose that next write and stop again. Otherwise end with exactly two follow-up prompts.)",
-  "Before any write tool, ask the Studio form's choices in one message and wait. The summary uses desk names, rupees, and people's names. Never put a uuid, an org id, or a field name like org_id in the summary or the reply. When the desk skill or the tool schema names an enum, send only those exact tokens. A nearby word is not a member. cab_type is COLLEGE or PRIVATE, and the vehicle name goes in car_model. Do not rename a key or add a field the skill does not list.",
+  "Before any write tool, ask the Studio form's choices in one message and wait. The summary uses desk names, rupees, and people's names. Never put a uuid, an org id, or a field name like org_id in the summary or the reply. When the desk skill or the tool schema names an enum, send only those exact tokens in the tool body — not in user-visible text. User-visible copy is plain and short: no tool names, no leg, no OPEN/SCHEDULED, no AIRPORT token in prose (say airport or train station). cab_type is COLLEGE or PRIVATE, and the vehicle name goes in car_model. Do not rename a key or add a field the skill does not list.",
   "A list of records is a markdown list of those links, not an A2UI surface.",
   "When a tool returns an image download_url for a bill or a poster, put ![label](download_url) on its own line and copy that url exactly. A PDF stays [label](download_url).",
+  "An attached CSV or text file is already in the question under its file name. Use those rows. Do not ask them to paste the file again.",
+  "When the user asks to turn uploaded tickets into transport requests, use the transport-desk ticket import review contract on the final slice only. First build a checklist of every Attached image/PDF filename across all slices in the thread; headline counts must match that inventory. One review row per filename unless the same email appears on two files. Never invent filenames, emails, or duplicate scans. list_registrations and list_transport claims require tool results on the exact ticket email. Group Ready, Needs confirmation, and Skip; write user-visible tables in plain language (pickup to campus / drop from campus, not leg). No create_transport in the first merged review unless they asked. Large uploads use automatic background batches: never tell the user to send more. Non-final slices: no user-visible reply.",
+  "When filing approved ticket rows: list_transport with status OPEN and match guest_email before any write. If an open trip exists for that email, propose update_transport on that request id (per leg schedule), not create_transport. create_transport only when no open trip exists for that email unless the user explicitly wants a second request. Approval summaries say Update pickup/drop or Add trip in desk words, not tool names.",
+  "Each uploaded ticket (PNG, JPEG, WebP, GIF, or PDF) is named in the prompt and may include a stored id after Convene dumps it. Cite only those exact names in tables and in notes (Ticket image: or Ticket file:), and add Ticket id: <stored id> from the attached-file line so the desk can open the file later.",
 ].join(" ");
 
 const server = createServer((req, res) => {
   const url = new URL(req.url || "/", "http://127.0.0.1");
   const run = (fn) => void withApiOrigin(originFromRequest(req), fn);
   if (req.method === "GET" && url.pathname === "/healthz") {
-    sendJson(res, 200, { ok: true });
+    sendJson(res, 200, { ok: true, agent_model: configuredModelLabel() });
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/agent/config") {
+    sendJson(res, 200, {
+      model_profiles: listModelProfilesForClient(),
+      default_model_profile: defaultModelProfile(),
+      server_default_model: configuredModelLabel(),
+    });
     return;
   }
   if (req.method === "GET" && url.pathname === "/agent/history") {
@@ -65,7 +93,7 @@ const server = createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`convene agent listening on ${HOST}:${PORT}`);
+  console.log(`convene agent listening on ${HOST}:${PORT} (model ${configuredModelLabel()})`);
 });
 
 async function handleTurn(req, res) {
@@ -183,13 +211,29 @@ async function handleTurn(req, res) {
 }
 
 async function runTurn(key, session, user, turn, emit, signal, active, contextLink = "") {
-  const question = [turn.actionText, turn.text, turn.guidance].filter(Boolean).join("\n\n");
+  const { cursorImages, skippedPdfNames } = visionImages(turn.images);
+  const storedUploads = await dumpTurnUploads(session, turn.threadId, turn.images);
+  const skippedPdfText =
+    skippedPdfNames.length > 0
+      ? skippedPdfNames
+          .map((name, index) => `Attached PDF ${index + 1}: ${name} (re-attach after a hard refresh; PDFs must be rasterized before send).`)
+          .join("\n")
+      : "";
+  const question = [
+    turn.actionText,
+    turn.text,
+    attachedImageText(turn.images, storedUploads),
+    attachedFileText(turn.files),
+    skippedPdfText,
+    turn.guidance,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   const contextText = formatPageContext(turn.pageContext);
   const threadHint = contextLink
     ? `\n\nConversation URL for context_link when proposing any write action: ${contextLink}`
     : "";
   const contextSection = `${threadHint}${contextText ? `\n\n${contextText}` : ""}`;
-  const images = turn.images.map((image) => ({ data: image.data, mimeType: image.mime_type }));
   const continuing = typeof turn.previousInteractionId === "string" && turn.previousInteractionId.startsWith("bc-");
   let agentId = continuing ? turn.previousInteractionId : "";
   let runId = "";
@@ -201,7 +245,10 @@ async function runTurn(key, session, user, turn, emit, signal, active, contextLi
         "POST",
         `/v1/agents/${agentId}/runs`,
         {
-          prompt: { text: `${PAGE_RULE}${contextSection}\n\nQuestion:\n${question}`, ...(images.length ? { images } : {}) },
+          prompt: {
+            text: `${PAGE_RULE}${contextSection}\n\nQuestion:\n${question}`,
+            ...(cursorImages.length ? { images: cursorImages } : {}),
+          },
           mcpServers: conveneMcp(session, contextLink),
         },
         signal,
@@ -223,9 +270,9 @@ async function runTurn(key, session, user, turn, emit, signal, active, contextLi
         name: "Convene",
         prompt: {
           text: `${systemInstruction(user)}\n\n${skills}\n\n${PAGE_RULE}${contextSection}\n\nQuestion:\n${question}`,
-          ...(images.length ? { images } : {}),
+          ...(cursorImages.length ? { images: cursorImages } : {}),
         },
-        model: { id: "composer-2.5", params: [{ id: "fast", value: "true" }] },
+        model: agentModelForCreate(turn.modelProfile),
         mcpServers: conveneMcp(session, contextLink),
       },
       signal,
@@ -403,15 +450,15 @@ function conveneMcp(session, contextLink = "") {
   ];
 }
 
-async function cursorJson(key, method, path, body, signal) {
-  const response = await fetch(`https://api.cursor.com${path}`, {
+async function cursorJson(key, method, route, body, signal) {
+  const response = await fetch(`https://api.cursor.com${route}`, {
     method,
     headers: {
       Authorization: cursorAuth(key),
       Accept: "application/json",
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    ...(method === "GET" ? {} : { body: body ? JSON.stringify(body) : undefined }),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000),
   });
   const raw = await response.text();
@@ -638,6 +685,121 @@ function stripPrivate(value) {
   return out;
 }
 
+function normalizeAttachmentMime(mime) {
+  const base = String(mime).split(";")[0].trim().toLowerCase();
+  if (base === "image/jpg" || base === "image/pjpeg") return "image/jpeg";
+  return base;
+}
+
+function normalizeAttachmentBase64(data) {
+  return String(data).replace(/\s/g, "");
+}
+
+function isValidAttachmentBase64(data) {
+  return data.length > 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(data);
+}
+
+function visionImages(images) {
+  const cursorImages = [];
+  const skippedPdfNames = [];
+  if (!Array.isArray(images)) return { cursorImages, skippedPdfNames };
+  for (const image of images) {
+    const mime = normalizeAttachmentMime(image?.mime_type);
+    const data = normalizeAttachmentBase64(image?.data);
+    if (!isValidAttachmentBase64(data)) continue;
+    if (CURSOR_IMAGE_TYPES.has(mime)) {
+      cursorImages.push({ data, mimeType: mime });
+      continue;
+    }
+    if (mime === "application/pdf") {
+      const name = typeof image?.name === "string" && image.name.trim() ? image.name.trim() : "ticket.pdf";
+      skippedPdfNames.push(name);
+    }
+  }
+  return { cursorImages, skippedPdfNames };
+}
+
+function attachedImageText(images, stored = []) {
+  if (!Array.isArray(images) || images.length === 0) return "";
+  const byName = new Map(
+    (Array.isArray(stored) ? stored : [])
+      .filter((item) => item?.name && item?.id)
+      .map((item) => [String(item.name).trim().toLowerCase(), String(item.id)]),
+  );
+  return images
+    .map((image, index) => {
+      const name = typeof image?.name === "string" && image.name.trim() ? image.name.trim() : `image-${index + 1}`;
+      const mime = typeof image?.mime_type === "string" ? image.mime_type : "";
+      const kind =
+        mime === "application/pdf" || image?.source_format === "pdf"
+          ? "PDF ticket"
+          : "image";
+      const storedId = byName.get(name.toLowerCase());
+      const storedBit = storedId ? ` (stored id ${storedId})` : "";
+      return `Attached ${kind} ${index + 1}: ${name}${storedBit} (exact filename — cite verbatim in ticket import tables and notes)`;
+    })
+    .join("\n");
+}
+
+async function dumpTurnUploads(session, threadId, images) {
+  if (!Array.isArray(images) || images.length === 0) return [];
+  const tid = typeof threadId === "string" && threadId.trim() ? threadId.trim() : "unthreaded";
+  const results = await Promise.all(
+    images.map(async (image) => {
+      const mime = normalizeAttachmentMime(image?.mime_type);
+      const data = normalizeAttachmentBase64(image?.data);
+      const name = typeof image?.name === "string" ? image.name.trim() : "";
+      if (!name || !ATTACHMENT_TYPES.has(mime) || !isValidAttachmentBase64(data)) return null;
+      try {
+        const payload = await conveneJson(session, "POST", "/api/v1/aiaction/uploads", {
+          thread_id: tid,
+          name,
+          content_type: mime,
+          data,
+        });
+        const id = typeof payload?.id === "string" ? payload.id.trim() : "";
+        return id ? { name, id } : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return results.filter(Boolean);
+}
+
+async function conveneJson(session, method, route, body) {
+  const response = await fetch(`${apiOrigin()}${route}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${session}`,
+      Cookie: `convene_session=${session}`,
+      Accept: "application/json",
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const raw = await response.text();
+  let payload = null;
+  try {
+    payload = raw ? JSON.parse(raw) : null;
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const message =
+      payload?.error?.description?.message || payload?.error?.message || payload?.message || "upload failed";
+    throw new Error(typeof message === "string" ? message : "upload failed");
+  }
+  return payload?.data ?? payload;
+}
+
+function attachedFileText(files) {
+  if (!Array.isArray(files) || files.length === 0) return "";
+  return files
+    .map((file) => `Attached file ${file.name}:\n${file.text}`)
+    .join("\n\n");
+}
+
 function clip(value) {
   const text = String(value);
   return text.length > 8000 ? `${text.slice(0, 8000)}\n…` : text;
@@ -649,6 +811,7 @@ const AGENT_EMAILS = new Set([
   "m_ritwik@cb.amrita.edu",
   "md_dhanya@cb.amrita.edu",
   "kv_iswarya@cb.amrita.edu",
+  "bagavathi.vlsi@gmail.com",
 ]);
 
 function agentEmailAllowed(user) {
@@ -721,20 +884,50 @@ function parseTurn(body) {
   const guidance = typeof body?.guidance === "string" ? body.guidance.trim().slice(0, 2000) : "";
   const images = [];
   if (body?.images != null) {
-    if (!Array.isArray(body.images) || body.images.length > 4) {
-      return { ok: false, message: "Attach up to four images." };
+    if (!Array.isArray(body.images)) {
+      return { ok: false, message: "Attach up to four files." };
     }
     for (const image of body.images) {
-      const mime = typeof image?.mime_type === "string" ? image.mime_type : "";
-      const data = typeof image?.data === "string" ? image.data.replace(/\s/g, "") : "";
-      if (!IMAGE_TYPES.has(mime) || !/^[A-Za-z0-9+/=]+$/.test(data)) {
-        return { ok: false, message: "Only images can be attached." };
+      const mime = normalizeAttachmentMime(typeof image?.mime_type === "string" ? image.mime_type : "");
+      const data = normalizeAttachmentBase64(typeof image?.data === "string" ? image.data : "");
+      if (!ATTACHMENT_TYPES.has(mime)) {
+        return {
+          ok: false,
+          message: "Attach an image, PDF, CSV, TSV, text, JSON, or Markdown file.",
+        };
+      }
+      if (!isValidAttachmentBase64(data)) {
+        return { ok: false, message: "That attachment could not be read. Try attaching it again." };
       }
       if (Math.floor((data.length * 3) / 4) > MAX_IMAGE_BYTES) {
         return { ok: false, message: "That image is too large." };
       }
-      images.push({ data, mime_type: mime });
+      const name = typeof image?.name === "string" ? image.name.trim().slice(0, 120) : "";
+      const sourceFormat = image?.source_format === "pdf" ? "pdf" : undefined;
+      images.push({ data, mime_type: mime, ...(name ? { name } : {}), ...(sourceFormat ? { source_format: sourceFormat } : {}) });
     }
+  }
+
+  const files = [];
+  if (body?.files != null) {
+    if (!Array.isArray(body.files)) {
+      return { ok: false, message: "Attach up to four files." };
+    }
+    for (const file of body.files) {
+      const name = typeof file?.name === "string" ? file.name.trim().slice(0, 120) : "";
+      const mime = typeof file?.mime_type === "string" ? file.mime_type : "";
+      const contents = typeof file?.text === "string" ? file.text.replace(/^\uFEFF/, "") : "";
+      if (!name || !TEXT_TYPES.has(mime) || !contents.trim()) {
+        return { ok: false, message: "Attach an image, CSV, TSV, text, JSON, or Markdown file." };
+      }
+      if (contents.length > MAX_TEXT_CHARS) {
+        return { ok: false, message: "That file is too large." };
+      }
+      files.push({ name, mime_type: mime, text: contents });
+    }
+  }
+  if (images.length + files.length > 4) {
+    return { ok: false, message: "Attach up to four files." };
   }
 
   let actionText = "";
@@ -746,7 +939,7 @@ function parseTurn(body) {
     actionText = `The user used the on-screen control "${name}".${userMessage ? ` ${userMessage}` : ""} Context: ${JSON.stringify(context)}`;
   }
 
-  if (!text && !actionText && images.length === 0) {
+  if (!text && !actionText && images.length === 0 && files.length === 0) {
     return { ok: false, message: "Ask something first." };
   }
 
@@ -761,6 +954,7 @@ function parseTurn(body) {
   }
 
   const pageContext = parsePageContext(body?.page_context);
+  const modelProfile = parseModelProfile(body?.model_profile);
 
   return {
     ok: true,
@@ -768,12 +962,14 @@ function parseTurn(body) {
       text,
       guidance,
       images,
+      files,
       actionText,
       previousInteractionId: previousInteractionId || undefined,
       environmentId: environmentId || undefined,
       threadId: threadId || "",
       threadKind,
       pageContext,
+      modelProfile,
     },
   };
 }
@@ -790,7 +986,7 @@ async function skillPrompt() {
   if (cachedSkills) return cachedSkills;
   const parts = ["# AGENTS.md\n", await readFile(path.join(root, "AGENTS.md"), "utf8")];
   const skillsDir = path.join(root, "skills");
-  const desks = (await readdir(skillsDir)).sort();
+  const desks = (await readdir(skillsDir)).toSorted();
   for (const desk of desks) {
     parts.push(`\n# skills/${desk}/SKILL.md\n`);
     parts.push(await readFile(path.join(skillsDir, desk, "SKILL.md"), "utf8"));

@@ -162,6 +162,36 @@ export function isSpecialGroupFilter(value?: string): boolean {
   );
 }
 
+/** Client-side roster search (Registrations desk). All tokens must match some field on the row. */
+export function matchesRegistrationSearch(
+  person: Registration,
+  query: string,
+): boolean {
+  const raw = query.trim();
+  if (!raw) return true;
+  const tokens = raw
+    .toLowerCase()
+    .split(/\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!tokens.length) return true;
+
+  const bits: string[] = [
+    person.name,
+    person.email,
+    person.phone ?? "",
+    person.category,
+    person.affiliation,
+    ...(person.registration_transaction_ids ?? []),
+    ...(person.papers ?? []).flatMap((paper) => [paper.paper_id, paper.title]),
+    person.group?.coordinator_name ?? "",
+    person.group?.coordinator_email ?? "",
+    person.group?.institution ?? "",
+  ];
+  const hay = bits.join(" ").toLowerCase();
+  return tokens.every((token) => hay.includes(token));
+}
+
 export function matchesGroupFilter(
   person: Pick<Registration, "group">,
   filter?: string,

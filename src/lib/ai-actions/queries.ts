@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   approveAiAction,
   cancelAiAction,
+  getAgentUpload,
   getAiAction,
   listAiActions,
   type ListAiActionsParams,
@@ -14,7 +15,19 @@ export const aiActionsKeys = {
   list: (filters: Omit<ListAiActionsParams, "signal">) => [...aiActionsKeys.all, "list", filters] as const,
   detail: (id: string) => [...aiActionsKeys.all, "detail", id] as const,
   pendingCount: () => [...aiActionsKeys.all, "pending-count"] as const,
+  upload: (id: string) => [...aiActionsKeys.all, "upload", id] as const,
 };
+
+export function useAgentUpload(id: string | null | undefined, options?: { enabled?: boolean }) {
+  const extraEnabled = options?.enabled ?? true;
+  return useQuery({
+    queryKey: aiActionsKeys.upload(id ?? ""),
+    queryFn: ({ signal }) => getAgentUpload(id!, signal),
+    enabled: Boolean(id) && extraEnabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
 
 export function useAiActions(filters: Omit<ListAiActionsParams, "signal"> = {}, enabled = true) {
   return useQuery({
@@ -24,11 +37,13 @@ export function useAiActions(filters: Omit<ListAiActionsParams, "signal"> = {}, 
   });
 }
 
-export function useAiAction(id: string) {
+export function useAiAction(id: string, options?: { enabled?: boolean }) {
+  const extraEnabled = options?.enabled ?? true;
   return useQuery({
     queryKey: aiActionsKeys.detail(id),
     queryFn: ({ signal }) => getAiAction(id, signal),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && extraEnabled,
+    staleTime: 30_000,
   });
 }
 
