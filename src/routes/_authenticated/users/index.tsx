@@ -498,7 +498,7 @@ function RegistrationsList() {
                   ? "Search by name, email, affiliation, transaction id, or paper…"
                   : "Search by name, email, affiliation, or category…"
               }
-              className="min-w-0 lg:flex-1"
+              className="h-9 min-w-0 lg:flex-1"
             />
             <div className="flex flex-wrap items-center gap-2">
               <FilterMenu
@@ -669,9 +669,9 @@ function RegistrationsList() {
               {showDetail ? (
                 <Button
                   type="button"
-                  size="sm"
+                  size="lg"
                   variant="outline"
-                  className="rounded-lg"
+                  className="rounded-lg px-2.5 text-xs [&_svg:not([class*='size-'])]:size-3.5"
                   disabled={!earningsQuery.data}
                   onClick={() =>
                     downloadEarningsCsv(
@@ -1875,7 +1875,7 @@ function SortMenu({
   );
   const ascending = dir === "asc";
   return (
-    <div className="inline-flex h-8 items-stretch overflow-hidden rounded-lg border bg-card/80 shadow-sm">
+    <div className="inline-flex h-9 items-stretch overflow-hidden rounded-lg border bg-card/80 shadow-sm">
       <DropdownMenu>
         <DropdownMenuTrigger className="inline-flex items-center gap-1.5 px-2.5 text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted">
           <span className="text-muted-foreground">Sort</span>
