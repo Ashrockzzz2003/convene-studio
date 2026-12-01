@@ -23,7 +23,7 @@ export function DeskFlags({
   /** Desk check-in: solid actions, combine shortcut, muted done badges. */
   variant?: "roster" | "desk";
 }) {
-  const [clearing, setClearing] = useState<null | "present" | "kit">(null);
+  const [clearing, setClearing] = useState<null | "present" | "kit" | "both">(null);
   const present = Boolean(person.present);
   const kit = Boolean(person.kit_issued);
 
@@ -74,6 +74,7 @@ export function DeskFlags({
                 done={present}
                 doneLabel="Checked in"
                 actionLabel="Mark present"
+                marker={person.present_by?.name || person.present_by?.email}
                 disabled={pending}
                 primary={!present && (kit || emphasize !== "kit")}
                 onMark={() => onPatch({ email: person.email, present: true })}
@@ -83,6 +84,7 @@ export function DeskFlags({
                 done={kit}
                 doneLabel="Kit issued"
                 actionLabel="Issue kit"
+                marker={person.kit_issued_by?.name || person.kit_issued_by?.email}
                 disabled={pending}
                 primary={!kit && (present || emphasize === "kit")}
                 onMark={() => onPatch({ email: person.email, kit_issued: true })}
@@ -112,23 +114,45 @@ export function DeskFlags({
             </>
           )}
         </div>
+        {isDesk && present && kit ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={pending}
+            className="h-8 w-full text-xs text-muted-foreground"
+            onClick={() => setClearing("both")}
+          >
+            Clear check-in and kit
+          </Button>
+        ) : null}
       </div>
       <ConfirmDialog
         open={clearing != null}
         onOpenChange={(open) => {
           if (!open) setClearing(null);
         }}
-        title={clearing === "kit" ? "Clear kit issued?" : "Mark as not checked in?"}
+        title={
+          clearing === "both"
+            ? "Clear check-in and kit?"
+            : clearing === "kit"
+              ? "Clear kit issued?"
+              : "Mark as not checked in?"
+        }
         description={
-          clearing === "kit"
-            ? `${person.name} will show as still waiting for a kit.`
-            : `${person.name} will show as not checked in at the desk.`
+          clearing === "both"
+            ? `${person.name} will show as not checked in and kit not issued. The desk timestamp and who stamped it are cleared. Sync does not restore these flags.`
+            : clearing === "kit"
+              ? `${person.name} will show as kit not issued. The kit timestamp and who stamped it are cleared. Present stays as it is.`
+              : `${person.name} will show as not checked in. The check-in timestamp and who stamped it are cleared. Kit status stays as it is.`
         }
         confirmLabel="Undo"
         cancelLabel="Keep"
         pending={pending}
         onConfirm={() => {
-          if (clearing === "kit") onPatch({ email: person.email, kit_issued: false });
+          if (clearing === "both") {
+            onPatch({ email: person.email, present: false, kit_issued: false });
+          } else if (clearing === "kit") onPatch({ email: person.email, kit_issued: false });
           else if (clearing === "present") onPatch({ email: person.email, present: false });
           setClearing(null);
         }}
@@ -141,6 +165,7 @@ function DeskAction({
   done,
   doneLabel,
   actionLabel,
+  marker,
   disabled,
   primary,
   onMark,
@@ -149,6 +174,7 @@ function DeskAction({
   done: boolean;
   doneLabel: string;
   actionLabel: string;
+  marker?: string | null;
   disabled?: boolean;
   primary?: boolean;
   onMark: () => void;
@@ -156,20 +182,22 @@ function DeskAction({
 }) {
   if (done) {
     return (
-      <div className="flex h-10 items-center justify-between gap-1 rounded-lg border border-border/80 bg-muted/35 px-2.5">
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={`Undo ${doneLabel.toLowerCase()}`}
+        className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/35 px-2.5 text-left outline-none hover:bg-muted/55 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+        onClick={onUndo}
+      >
         <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Check className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
-          <span className="truncate">{doneLabel}</span>
+          <span className="truncate">
+            {doneLabel}
+            {marker ? ` · ${marker}` : null}
+          </span>
         </span>
-        <button
-          type="button"
-          disabled={disabled}
-          className="shrink-0 text-[0.65rem] font-medium text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground disabled:opacity-50"
-          onClick={onUndo}
-        >
-          Undo
-        </button>
-      </div>
+        <span className="shrink-0 text-[0.65rem] font-semibold text-foreground/80">Undo</span>
+      </button>
     );
   }
   return (

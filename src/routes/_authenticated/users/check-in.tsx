@@ -158,7 +158,10 @@ function CheckInDesk() {
     void deskPatch
       .mutateAsync(body)
       .then(() => {
-        if (body.present && body.kit_issued) toast.success("Checked in with kit");
+        if (body.present === false && body.kit_issued === false) toast.success("Check-in and kit cleared");
+        else if (body.present === false) toast.success("Check-in cleared");
+        else if (body.kit_issued === false) toast.success("Kit cleared");
+        else if (body.present && body.kit_issued) toast.success("Checked in with kit");
         else if (body.present) toast.success("Checked in");
         else if (body.kit_issued) toast.success("Kit issued");
         scheduleSearchHandoff();
@@ -188,7 +191,8 @@ function CheckInDesk() {
             <DeskEyebrow accent="users">Desk</DeskEyebrow>
             <h1 className="font-heading text-3xl tracking-tight sm:text-4xl">Check-in</h1>
             <p className="mt-1 text-sm text-foreground/75">
-              Cards stay put after you mark them. Switch queue or search to refresh the list.
+              Cards stay put after you mark them. Tap Undo on Checked in or Kit issued to clear a flag
+              (confirm to send). Switch queue or search to refresh the list.
             </p>
           </div>
         </header>
