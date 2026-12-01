@@ -1,6 +1,6 @@
 import { useDebouncedCallback } from "@tanstack/react-pacer";
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Package, RotateCw, SearchX, UserCheck } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Package, RotateCw, SearchX, UserCheck } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -26,8 +26,13 @@ import type { Registration } from "@/lib/users/types";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "cn";
 
-const QUEUES = ["check-in", "kit", "all"] as const;
+const QUEUES = ["check-in", "kit", "on-site", "all"] as const;
 type Queue = (typeof QUEUES)[number];
+
+function resolveQueue(raw: Queue | undefined): Queue {
+  if (raw === "all") return "on-site";
+  return raw ?? "check-in";
+}
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
@@ -55,7 +60,14 @@ function CheckInPage() {
 function matchesQueue(person: Registration, queue: Queue) {
   if (queue === "check-in") return !person.present;
   if (queue === "kit") return person.present && !person.kit_issued;
+  if (queue === "on-site") return person.present || person.kit_issued;
   return true;
+}
+
+function matchesCheckInList(person: Registration, queue: Queue, query: string) {
+  const needle = query.trim();
+  if (needle) return matchesRegistrationSearch(person, needle);
+  return matchesQueue(person, queue);
 }
 
 function queueSnapshot(
@@ -63,12 +75,8 @@ function queueSnapshot(
   queue: Queue,
   query: string,
 ): string[] {
-  const needle = query.trim();
   return done
-    .filter((person) => {
-      if (needle && !matchesRegistrationSearch(person, needle)) return false;
-      return matchesQueue(person, queue);
-    })
+    .filter((person) => matchesCheckInList(person, queue, query))
     .toSorted((a, b) => displayName(a.name).localeCompare(displayName(b.name)))
     .map((person) => person.email);
 }
@@ -83,7 +91,7 @@ function CheckInDesk() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const queue: Queue = search.queue ?? "check-in";
+  const queue = resolveQueue(search.queue);
   const [query, setQuery] = useState(search.q ?? "");
   const [pinnedEmails, setPinnedEmails] = useState<string[]>([]);
   const listFilterKey = `${queue}\x00${query.trim().toLowerCase()}`;
@@ -109,11 +117,13 @@ function CheckInDesk() {
   const counts = useMemo(() => {
     let needCheckIn = 0;
     let needKit = 0;
+    let onSite = 0;
     for (const person of done) {
       if (!person.present) needCheckIn += 1;
       else if (!person.kit_issued) needKit += 1;
+      if (person.present || person.kit_issued) onSite += 1;
     }
-    return { needCheckIn, needKit };
+    return { needCheckIn, needKit, onSite };
   }, [done]);
 
   useEffect(() => {
@@ -191,8 +201,8 @@ function CheckInDesk() {
             <DeskEyebrow accent="users">Desk</DeskEyebrow>
             <h1 className="font-heading text-3xl tracking-tight sm:text-4xl">Check-in</h1>
             <p className="mt-1 text-sm text-foreground/75">
-              Cards stay put after you mark them. Tap Undo on Checked in or Kit issued to clear a flag
-              (confirm to send). Switch queue or search to refresh the list.
+              Cards stay put after you mark them. To undo later, open <span className="font-medium">On site</span>{" "}
+              or search by name. Tap Checked in or Kit issued, confirm Undo. Refresh list rebuilds the queue.
             </p>
           </div>
         </header>
@@ -212,6 +222,14 @@ function CheckInDesk() {
             active={queue === "kit"}
             onClick={() => navigate({ search: (s) => ({ ...s, queue: "kit" }), replace: true })}
           />
+          <StatCard
+            icon={BadgeCheck}
+            label="On site"
+            value={counts.onSite}
+            active={queue === "on-site"}
+            onClick={() => navigate({ search: (s) => ({ ...s, queue: "on-site" }), replace: true })}
+            className="col-span-2 sm:col-span-1"
+          />
         </QueueStats>
 
         <SearchField
@@ -228,7 +246,13 @@ function CheckInDesk() {
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionLabel count={regsQuery.isPending ? undefined : visible.length}>
-            {queue === "check-in" ? "Not checked in" : queue === "kit" ? "Need kit" : "Everyone"}
+            {queue === "check-in"
+              ? "Not checked in"
+              : queue === "kit"
+                ? "Need kit"
+                : queue === "on-site"
+                  ? "On site — undo here"
+                  : "Everyone"}
           </SectionLabel>
           <Button
             type="button"
@@ -261,7 +285,9 @@ function CheckInDesk() {
                     ? "Everyone in this snapshot is checked in."
                     : queue === "kit"
                       ? "No one is waiting for a kit."
-                      : "No done registrations in the snapshot."}
+                      : queue === "on-site"
+                        ? "No one is checked in or has a kit yet."
+                        : "No done registrations in the snapshot."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -274,7 +300,9 @@ function CheckInDesk() {
                   queue={queue}
                   pending={deskPatch.isPending && deskPatch.variables?.email === person.email}
                   onPatch={patchDesk}
-                  emphasize={queue === "kit" ? "kit" : "present"}
+                  emphasize={
+                    queue === "kit" ? "kit" : queue === "on-site" ? "present" : "present"
+                  }
                 />
               </li>
             ))}
@@ -286,7 +314,7 @@ function CheckInDesk() {
 }
 
 function QueueStats({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-2">{children}</div>;
+  return <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{children}</div>;
 }
 
 function StatCard({
@@ -295,12 +323,14 @@ function StatCard({
   value,
   active,
   onClick,
+  className,
 }: {
   icon: typeof UserCheck;
   label: string;
   value: number;
   active: boolean;
   onClick: () => void;
+  className?: string;
 }) {
   return (
     <button
@@ -312,6 +342,7 @@ function StatCard({
         active
           ? "border-sky-500/50 bg-sky-500/10"
           : "border-border bg-card/80 hover:bg-muted/40",
+        className,
       )}
     >
       <Icon className="size-4 text-muted-foreground" />
@@ -347,8 +378,9 @@ function CheckInCard({
     <article
       className={cn(
         "rounded-2xl border bg-card/90 p-3.5 shadow-sm backdrop-blur transition-[border-color,opacity,background-color]",
-        fullyOnSite && "border-emerald-500/50 bg-emerald-500/[0.07] opacity-[0.82]",
-        !fullyOnSite && stepDone(person, queue) && queue !== "all" && "border-emerald-500/30",
+        fullyOnSite && queue === "on-site" && "border-emerald-500/45 bg-emerald-500/[0.06]",
+        fullyOnSite && queue !== "on-site" && "border-emerald-500/50 bg-emerald-500/[0.07] opacity-[0.82]",
+        !fullyOnSite && stepDone(person, queue) && queue !== "on-site" && "border-emerald-500/30",
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
