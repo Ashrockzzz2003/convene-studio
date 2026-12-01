@@ -500,6 +500,7 @@ function RegistrationsList() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  onClick={() => setSyncOpen(true)}
                 >
                   {sync.isPending ? <Spinner data-icon="inline-start" /> : <RotateCw data-icon="inline-start" />}
                   Sync

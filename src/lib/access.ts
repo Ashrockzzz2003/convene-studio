@@ -116,6 +116,7 @@ const MEMBER_PERMS = new Set([
   "poster.read",
   "poster.write",
   "registration.read",
+  "registration.desk",
 ]);
 
 const GENERAL_ADMIN_PERMS = new Set([...ADMIN_PERMS, "venue.write"]);
@@ -203,9 +204,9 @@ export const canRegistrationSync = (user: User) =>
 export const canRegistrationDesk = (user: User) =>
   can(user, "registration.desk", ORG_IDS.registration);
 
-/** Check-in desk UI — registration org admins (not members). */
+/** Check-in desk UI — any Registrations member or admin. */
 export const canRegistrationDeskWrite = (user: User) =>
-  isSuper(user) || isGeneral(user) || isOrgAdmin(user, ORG_IDS.registration);
+  can(user, "registration.desk", ORG_IDS.registration);
 
 export const needsPr = (user: User) =>
   isSuper(user) ||

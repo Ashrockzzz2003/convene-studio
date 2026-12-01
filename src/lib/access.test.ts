@@ -163,8 +163,8 @@ describe("access rules", () => {
     const regMember = user({ memberships: [member("registration", "member")] });
     expect(needsUsers(regMember)).toBe(true);
     expect(canRegistrationDetail(regMember)).toBe(false);
-    expect(canRegistrationDesk(regMember)).toBe(false);
-    expect(canRegistrationDeskWrite(regMember)).toBe(false);
+    expect(canRegistrationDesk(regMember)).toBe(true);
+    expect(canRegistrationDeskWrite(regMember)).toBe(true);
     expect(canRegistrationSync(regMember)).toBe(false);
     expect(visibleDesks(regMember)).toEqual(["work", "users"]);
 
