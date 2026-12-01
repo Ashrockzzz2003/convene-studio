@@ -812,6 +812,8 @@ const AGENT_EMAILS = new Set([
   "md_dhanya@cb.amrita.edu",
   "kv_iswarya@cb.amrita.edu",
   "bagavathi.vlsi@gmail.com",
+  "nandgopalrnair@gmail.com",
+  "riteshkoushik39@gmail.com",
 ]);
 
 function agentEmailAllowed(user) {

@@ -284,6 +284,8 @@ const AGENT_EMAILS = [
   "md_dhanya@cb.amrita.edu",
   "kv_iswarya@cb.amrita.edu",
   "bagavathi.vlsi@gmail.com",
+  "nandgopalrnair@gmail.com",
+  "riteshkoushik39@gmail.com",
 ] as const;
 
 export const canUseAgent = (user: User) => AGENT_EMAILS.some((email) => emailsMatch(user.email, email));
