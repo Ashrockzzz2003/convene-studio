@@ -77,6 +77,7 @@ export function DeskFlags({
                 marker={person.present_by?.name || person.present_by?.email}
                 disabled={pending}
                 primary={!present && (kit || emphasize !== "kit")}
+                clearTone="danger"
                 onMark={() => onPatch({ email: person.email, present: true })}
                 onUndo={() => setClearing("present")}
               />
@@ -117,10 +118,10 @@ export function DeskFlags({
         {isDesk && present && kit ? (
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="sm"
             disabled={pending}
-            className="h-8 w-full text-xs text-muted-foreground"
+            className="h-9 w-full text-xs font-semibold"
             onClick={() => setClearing("both")}
           >
             Clear check-in and kit
@@ -168,6 +169,7 @@ function DeskAction({
   marker,
   disabled,
   primary,
+  clearTone,
   onMark,
   onUndo,
 }: {
@@ -177,26 +179,52 @@ function DeskAction({
   marker?: string | null;
   disabled?: boolean;
   primary?: boolean;
+  /** When set, the done-state clear control uses destructive (red) styling. */
+  clearTone?: "danger";
   onMark: () => void;
   onUndo: () => void;
 }) {
   if (done) {
+    const clear = clearTone === "danger";
     return (
       <button
         type="button"
         disabled={disabled}
-        aria-label={`Undo ${doneLabel.toLowerCase()}`}
-        className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/35 px-2.5 text-left outline-none hover:bg-muted/55 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+        aria-label={`Clear ${doneLabel.toLowerCase()}`}
+        className={cn(
+          "flex h-10 w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-left outline-none focus-visible:ring-3 disabled:opacity-50",
+          clear
+            ? "border-destructive/50 bg-destructive/10 hover:bg-destructive/15 focus-visible:ring-destructive/30"
+            : "border-border/80 bg-muted/35 hover:bg-muted/55 focus-visible:ring-ring/50",
+        )}
         onClick={onUndo}
       >
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <Check className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+        <span
+          className={cn(
+            "inline-flex min-w-0 items-center gap-1.5 text-xs font-medium",
+            clear ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          <Check
+            className={cn(
+              "size-3.5 shrink-0",
+              clear ? "text-destructive" : "text-emerald-600 dark:text-emerald-400",
+            )}
+            aria-hidden
+          />
           <span className="truncate">
             {doneLabel}
             {marker ? ` · ${marker}` : null}
           </span>
         </span>
-        <span className="shrink-0 text-[0.65rem] font-semibold text-foreground/80">Undo</span>
+        <span
+          className={cn(
+            "shrink-0 text-[0.65rem] font-semibold",
+            clear ? "text-destructive" : "text-foreground/80",
+          )}
+        >
+          Clear
+        </span>
       </button>
     );
   }
