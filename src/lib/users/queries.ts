@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getRevenue,
+  listMentees,
   listRegistrations,
   patchRegistrationDesk,
   syncRegistrations,
@@ -11,6 +12,7 @@ export const usersKeys = {
   all: ["users"] as const,
   registrations: (q?: string, status?: string) =>
     [...usersKeys.all, "registrations", q ?? "", status ?? ""] as const,
+  mentees: (q?: string) => [...usersKeys.all, "mentees", q ?? ""] as const,
   revenue: ["users", "revenue"] as const,
 };
 
@@ -23,6 +25,15 @@ export const usersRegistrationsQuery = (q?: string, status?: "pending" | "done")
 
 export function useUsersRegistrations(q?: string, status?: "pending" | "done") {
   return useQuery(usersRegistrationsQuery(q, status));
+}
+
+export const usersMenteesQuery = (q?: string) => ({
+  queryKey: usersKeys.mentees(q),
+  queryFn: ({ signal }: { signal?: AbortSignal }) => listMentees({ q: q?.trim() || undefined, signal }),
+});
+
+export function useUsersMentees(q?: string) {
+  return useQuery(usersMenteesQuery(q));
 }
 
 function applyDeskPatch(
@@ -104,6 +115,7 @@ export function useSyncRegistrations() {
     onSuccess: (report) => {
       if (report.revenue) queryClient.setQueryData(usersKeys.revenue, report.revenue);
       void queryClient.invalidateQueries({ queryKey: [...usersKeys.all, "registrations"] });
+      void queryClient.invalidateQueries({ queryKey: [...usersKeys.all, "mentees"] });
     },
   });
 }

@@ -50,6 +50,7 @@ export const registrationSchema = z.object({
   kit_issued: z.boolean().catch(false),
   kit_issued_at: z.string().nullish(),
   kit_issued_by: deskMarkerSchema.nullish(),
+  mentee: z.boolean().catch(false),
   papers: z.array(registrationPaperSchema).nullish(),
   registration_transaction_ids: z.array(z.string()).nullish(),
   stay: registrationStaySchema.nullish(),
@@ -59,6 +60,31 @@ export const registrationSchema = z.object({
 
 export const registrationListSchema = z.object({
   registrations: z.array(registrationSchema).default([]),
+});
+
+export const menteeSchema = z.object({
+  email: z.string(),
+  name: z.string(),
+  whatsapp: z.string().catch(""),
+  country: z.string().nullish(),
+  state: z.string().nullish(),
+  city: z.string().nullish(),
+  first_time: z.boolean().catch(false),
+  affiliation: z.string().catch(""),
+  role: z.string().catch(""),
+  goal: z.string().catch(""),
+  mentee: z.boolean().catch(true),
+  status: z.string().catch(""),
+  present: z.boolean().catch(false),
+  present_at: z.string().nullish(),
+  present_by: deskMarkerSchema.nullish(),
+  kit_issued: z.boolean().catch(false),
+  kit_issued_at: z.string().nullish(),
+  kit_issued_by: deskMarkerSchema.nullish(),
+});
+
+export const menteeListSchema = z.object({
+  mentees: z.array(menteeSchema).default([]),
 });
 
 const moneySchema = z.object({
@@ -111,6 +137,7 @@ export type ComplimentaryStay = z.infer<typeof complimentaryStaySchema>;
 export type RegistrationPaper = z.infer<typeof registrationPaperSchema>;
 export type RegistrationGroup = z.infer<typeof registrationGroupSchema>;
 export type Registration = z.infer<typeof registrationSchema>;
+export type Mentee = z.infer<typeof menteeSchema>;
 export type RevenueMoney = z.infer<typeof moneySchema>;
 export type Revenue = z.infer<typeof revenueSchema>;
 export type RevenueReceipt = z.infer<typeof revenueReceiptSchema>;

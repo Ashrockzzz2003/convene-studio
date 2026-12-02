@@ -1,5 +1,5 @@
 import { receiptsForEmail, taken } from "@/lib/users/money";
-import type { Registration, RevenueReceipt } from "@/lib/users/types";
+import type { Mentee, Registration, RevenueReceipt } from "@/lib/users/types";
 
 export type ZeroFeeBucket = "organizer" | "keynote" | "sponsor";
 
@@ -187,8 +187,34 @@ export function matchesRegistrationSearch(
     person.group?.coordinator_name ?? "",
     person.group?.coordinator_email ?? "",
     person.group?.institution ?? "",
+    person.mentee ? "mentee" : "",
   ];
   const hay = bits.join(" ").toLowerCase();
+  return tokens.every((token) => hay.includes(token));
+}
+
+export function matchesMenteeSearch(person: Mentee, query: string): boolean {
+  const raw = query.trim();
+  if (!raw) return true;
+  const tokens = raw
+    .toLowerCase()
+    .split(/\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!tokens.length) return true;
+  const hay = [
+    person.name,
+    person.email,
+    person.whatsapp,
+    person.affiliation,
+    person.role,
+    person.goal,
+    person.city ?? "",
+    person.state ?? "",
+    person.country ?? "",
+  ]
+    .join(" ")
+    .toLowerCase();
   return tokens.every((token) => hay.includes(token));
 }
 

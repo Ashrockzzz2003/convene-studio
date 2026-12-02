@@ -14,6 +14,7 @@ import {
   isOrgTeamCategory,
   isZeroFeeCategory,
   matchesGroupFilter,
+  matchesMenteeSearch,
   matchesRegistrationSearch,
   toggleCategory,
   zeroFeeCategoryBucket,
@@ -317,6 +318,7 @@ describe("matchesRegistrationSearch", () => {
     status: "done",
     present: false,
     kit_issued: false,
+    mentee: false,
     papers: [{ paper_id: "P-42", title: "GPU Scheduling" }],
     registration_transaction_ids: ["COMPUTE26-REG-ADA"],
   };
@@ -330,5 +332,33 @@ describe("matchesRegistrationSearch", () => {
     expect(matchesRegistrationSearch(person, "compute26-reg-ada")).toBe(true);
     expect(matchesRegistrationSearch(person, "9876543210")).toBe(true);
     expect(matchesRegistrationSearch(person, "unknown guest")).toBe(false);
+  });
+
+  it("matches the mentee tag", () => {
+    expect(matchesRegistrationSearch({ ...person, mentee: true }, "mentee")).toBe(true);
+    expect(matchesRegistrationSearch(person, "mentee")).toBe(false);
+  });
+});
+
+describe("matchesMenteeSearch", () => {
+  it("matches volunteer form fields", () => {
+    const mentee = {
+      email: "ada@example.com",
+      name: "Ada Lovelace",
+      whatsapp: "+919876543210",
+      country: "India",
+      state: "TN",
+      city: "Coimbatore",
+      first_time: true,
+      affiliation: "Amrita",
+      role: "Faculty",
+      goal: "Help newcomers",
+      mentee: true,
+      present: false,
+      kit_issued: false,
+    };
+    expect(matchesMenteeSearch(mentee, "coimbatore faculty")).toBe(true);
+    expect(matchesMenteeSearch(mentee, "newcomers")).toBe(true);
+    expect(matchesMenteeSearch(mentee, "mentor")).toBe(false);
   });
 });

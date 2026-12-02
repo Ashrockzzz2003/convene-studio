@@ -2,12 +2,17 @@ import { Check, Circle } from "lucide-react";
 import type { Registration } from "@/lib/users/types";
 import { cn } from "cn";
 
+type DeskFlags = Pick<
+  Registration,
+  "present" | "present_by" | "kit_issued" | "kit_issued_by"
+>;
+
 /** Read-only present / kit status for the main registrations roster. */
 export function DeskStatus({
   person,
   layout = "row",
 }: {
-  person: Registration;
+  person: DeskFlags;
   layout?: "row" | "stack";
 }) {
   return (

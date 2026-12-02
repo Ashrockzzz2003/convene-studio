@@ -26,6 +26,8 @@ import { DeskAtmosphere, DeskEyebrow } from "@/components/desk/atmosphere";
 import { ConfirmDialog, SearchField, SectionLabel } from "@/components/desk/kit";
 import { CopyField } from "@/components/users/copy-field";
 import { DeskStatus } from "@/components/users/desk-status";
+import { MenteeMark } from "@/components/users/mentee-contact";
+import { UsersDeskTabs } from "@/components/users/users-desk-tabs";
 import { EarningsPanel, RosterCountsPanel } from "@/components/users/earnings-panel";
 import {
   AlertDialog,
@@ -91,6 +93,7 @@ import {
 } from "@/lib/users/money";
 import {
   useSyncRegistrations,
+  useUsersMentees,
   useUsersRegistrations,
   useUsersRevenue,
 } from "@/lib/users/queries";
@@ -109,11 +112,13 @@ import {
   inSelectedCategories,
   isOrgTeamCategory,
   matchesGroupFilter,
+  matchesMenteeSearch,
   matchesRegistrationSearch,
   type PaidZeroFeeFlag,
   toggleCategory,
 } from "@/lib/users/sections";
 import type {
+  Mentee,
   Registration,
   RegistrationGroup,
   RegistrationPaper,
@@ -149,6 +154,7 @@ const searchSchema = z.object({
   group: z.string().optional().catch(undefined),
   present: z.enum(["yes", "no"]).optional().catch(undefined),
   kit: z.enum(["yes", "no"]).optional().catch(undefined),
+  mentee: z.enum(["yes", "no"]).optional().catch(undefined),
   paid: z.enum(["unpaid"]).optional().catch(undefined),
   sort: z.enum(SORTS).optional().catch(undefined),
   dir: z.enum(["asc", "desc"]).optional().catch(undefined),
@@ -191,6 +197,7 @@ function RegistrationsList() {
   const listStatus: "done" | "pending" | "all" =
     search.status === "all" || search.status === "pending" ? search.status : "done";
   const regsQuery = useUsersRegistrations();
+  const menteesQuery = useUsersMentees();
   const earningsQuery = useUsersRevenue(showDetail);
   const poolsQuery = useQuery({ ...stayPoolsQuery(), enabled: showStayLinks });
   const sync = useSyncRegistrations();
@@ -207,6 +214,13 @@ function RegistrationsList() {
   }, [poolsQuery.data]);
 
   const people = regsQuery.data ?? EMPTY_PEOPLE;
+  const menteeByEmail = useMemo(() => {
+    const map = new Map<string, Mentee>();
+    for (const mentee of menteesQuery.data ?? []) {
+      map.set(mentee.email.trim().toLowerCase(), mentee);
+    }
+    return map;
+  }, [menteesQuery.data]);
   const receipts = showDetail ? (earningsQuery.data?.receipts ?? EMPTY_RECEIPTS) : EMPTY_RECEIPTS;
   const groupById = useMemo(
     () => (showDetail ? groupMembersById(people) : new Map<string, Registration[]>()),
@@ -219,13 +233,22 @@ function RegistrationsList() {
     const listed: Registration[] = [];
     const searchNeedle = query.trim();
     for (const person of people) {
-      if (searchNeedle && !matchesRegistrationSearch(person, searchNeedle)) continue;
+      const menteeProfile = menteeByEmail.get(person.email.trim().toLowerCase());
+      if (
+        searchNeedle &&
+        !matchesRegistrationSearch(person, searchNeedle) &&
+        !(menteeProfile && matchesMenteeSearch(menteeProfile, searchNeedle))
+      ) {
+        continue;
+      }
       if (showDetail && search.stay === "with" && !hasStay(person)) continue;
       if (showDetail && search.stay === "without" && hasStay(person)) continue;
       if (canDesk && search.present === "yes" && !person.present) continue;
       if (canDesk && search.present === "no" && person.present) continue;
       if (canDesk && search.kit === "yes" && !person.kit_issued) continue;
       if (canDesk && search.kit === "no" && person.kit_issued) continue;
+      if (search.mentee === "yes" && !person.mentee) continue;
+      if (search.mentee === "no" && person.mentee) continue;
       if (
         showDetail &&
         search.purpose &&
@@ -277,6 +300,7 @@ function RegistrationsList() {
     };
   }, [
     people,
+    menteeByEmail,
     receipts,
     earningsQuery.data,
     showDetail,
@@ -380,6 +404,7 @@ function RegistrationsList() {
       (showDetail && search.stay) ||
       (canDesk && search.present) ||
       (canDesk && search.kit) ||
+      search.mentee ||
       (showDetail && search.purpose) ||
       (showDetail && search.paper) ||
       (showDetail && search.group) ||
@@ -403,6 +428,7 @@ function RegistrationsList() {
         stay: undefined,
         present: undefined,
         kit: undefined,
+        mentee: undefined,
         purpose: undefined,
         category: undefined,
         paper: undefined,
@@ -477,6 +503,9 @@ function RegistrationsList() {
             <div className="min-w-0">
               <DeskEyebrow accent="users">Desk</DeskEyebrow>
               <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Registrations</h1>
+              <div className="mt-3">
+                <UsersDeskTabs current="registered" />
+              </div>
               {!regsQuery.isPending ? (
                 <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5">
                   <div className="flex items-baseline gap-2">
@@ -645,6 +674,28 @@ function RegistrationsList() {
                   }
                 />
               ) : null}
+              <FilterMenu
+                label="Mentee"
+                value={
+                  search.mentee === "yes" ? "Mentees" : search.mentee === "no" ? "Not mentees" : "Any"
+                }
+                current={search.mentee ?? ""}
+                active={Boolean(search.mentee)}
+                options={[
+                  { id: "", label: "Any" },
+                  { id: "yes", label: "Mentees" },
+                  { id: "no", label: "Not mentees" },
+                ]}
+                onChange={(value) =>
+                  navigate({
+                    search: (s) => ({
+                      ...s,
+                      mentee: value === "yes" || value === "no" ? value : undefined,
+                    }),
+                    replace: true,
+                  })
+                }
+              />
               {canDesk ? (
                 <FilterMenu
                   label="Kit"
@@ -918,6 +969,7 @@ function RegistrationsList() {
                 showDetail={showDetail}
                 showStayLink={showStayLinks}
                 canDesk={canDesk}
+                menteeByEmail={menteeByEmail}
                 receipts={receipts}
                 withGst={withGst}
                 purpose={search.purpose}
@@ -944,6 +996,7 @@ function RegistrationsList() {
                     showDetail={showDetail}
                     showStayLink={showStayLinks}
                     canDesk={canDesk}
+                    mentee={menteeByEmail.get(person.email.trim().toLowerCase())}
                     receipts={receipts}
                     withGst={withGst}
                     purpose={search.purpose}
@@ -1267,6 +1320,7 @@ function RegistrationsTable({
   showDetail,
   showStayLink,
   canDesk,
+  menteeByEmail,
   receipts,
   withGst,
   purpose,
@@ -1283,6 +1337,7 @@ function RegistrationsTable({
   showDetail: boolean;
   showStayLink: boolean;
   canDesk: boolean;
+  menteeByEmail: Map<string, Mentee>;
   receipts: RevenueReceipt[];
   withGst: boolean;
   purpose?: string;
@@ -1328,6 +1383,10 @@ function RegistrationsTable({
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium">{displayName(person.name)}</span>
+                    <MenteeMark
+                      isMentee={person.mentee}
+                      profile={menteeByEmail.get(person.email.trim().toLowerCase())}
+                    />
                     {flagged ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[0.65rem] font-medium text-red-700 dark:text-red-300">
                         <AlertTriangle className="size-3 shrink-0" />
@@ -1412,6 +1471,7 @@ function RegistrationCard({
   showDetail,
   showStayLink,
   canDesk,
+  mentee,
   receipts,
   withGst,
   purpose,
@@ -1425,6 +1485,7 @@ function RegistrationCard({
   showDetail: boolean;
   showStayLink: boolean;
   canDesk: boolean;
+  mentee?: Mentee;
   receipts: RevenueReceipt[];
   withGst: boolean;
   purpose?: string;
@@ -1480,11 +1541,14 @@ function RegistrationCard({
             <CopyField value={person.phone} label="phone" className="flex-1 text-xs text-foreground/75" />
           </span>
         ) : null}
-        <RoleWithPapersButton
-          category={person.category}
-          papers={showDetail ? person.papers : undefined}
-          withIcon
-        />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <RoleWithPapersButton
+            category={person.category}
+            papers={showDetail ? person.papers : undefined}
+            withIcon
+          />
+          <MenteeMark isMentee={person.mentee} profile={mentee} />
+        </div>
         {showDetail && person.group ? (
           <div className="mt-1">
             <GroupAffiliationTag

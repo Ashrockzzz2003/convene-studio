@@ -1,6 +1,8 @@
 import { apiRequest } from "@/lib/api/client";
 import { USE_MOCK_API } from "@/lib/auth/service";
 import {
+  type Mentee,
+  menteeListSchema,
   type Registration,
   type Revenue,
   registrationListSchema,
@@ -15,6 +17,7 @@ export async function listRegistrations(params?: {
   status?: "pending" | "done";
   present?: boolean;
   kitIssued?: boolean;
+  mentee?: boolean;
   signal?: AbortSignal;
 }) {
   if (USE_MOCK_API) return mock.list(params);
@@ -26,9 +29,22 @@ export async function listRegistrations(params?: {
       status: params?.status,
       present: params?.present == null ? undefined : params.present ? "true" : "false",
       kit_issued: params?.kitIssued == null ? undefined : params.kitIssued ? "true" : "false",
+      mentee: params?.mentee == null ? undefined : params.mentee ? "true" : "false",
     },
   });
   return data.registrations;
+}
+
+export async function listMentees(params?: { q?: string; signal?: AbortSignal }) {
+  if (USE_MOCK_API) return mock.listMentees(params);
+  const data = await apiRequest("/users/mentees", {
+    schema: menteeListSchema,
+    signal: params?.signal,
+    params: {
+      q: params?.q?.trim() || undefined,
+    },
+  });
+  return data.mentees;
 }
 
 export async function patchRegistrationDesk(body: {
@@ -60,7 +76,7 @@ export async function getRevenue(signal?: AbortSignal) {
   });
 }
 
-const MOCK_DESK = { present: false, kit_issued: false } as const;
+const MOCK_DESK = { present: false, kit_issued: false, mentee: false } as const;
 
 /** Admin/detail shape — papers, stay, and transaction ids present after sync. */
 const MOCK_DETAIL: Registration[] = [
@@ -71,6 +87,7 @@ const MOCK_DETAIL: Registration[] = [
     phone: "+910000000000",
     category: "Paper Authors (ACM)",
     affiliation: "Amrita Vishwa Vidyapeetham",
+    mentee: true,
     status: "done",
     papers: [{ paper_id: "31", title: "W1" }],
     registration_transaction_ids: ["COMPUTE26-REG-DEMO"],
@@ -170,12 +187,32 @@ const MOCK_DETAIL: Registration[] = [
   },
 ];
 
+const MOCK_MENTEES: Mentee[] = [
+  {
+    email: "ada@example.com",
+    name: "Ada Lovelace",
+    whatsapp: "+910000000000",
+    country: "India",
+    state: "Tamil Nadu",
+    city: "Coimbatore",
+    first_time: true,
+    affiliation: "Amrita Vishwa Vidyapeetham",
+    role: "Faculty",
+    goal: "Help first-time attendees find their footing.",
+    mentee: true,
+    status: "done",
+    present: false,
+    kit_issued: false,
+  },
+];
+
 const mock = {
   async list(params?: {
     q?: string;
     status?: "pending" | "done";
     present?: boolean;
     kitIssued?: boolean;
+    mentee?: boolean;
   }) {
     const needle = params?.q?.trim().toLowerCase() ?? "";
     // Mock defaults to detail shape (admin). Member UI ignores stay/txn/papers fields.
@@ -183,6 +220,7 @@ const mock = {
       if (params?.status && r.status !== params.status) return false;
       if (params?.present != null && Boolean(r.present) !== params.present) return false;
       if (params?.kitIssued != null && Boolean(r.kit_issued) !== params.kitIssued) return false;
+      if (params?.mentee != null && Boolean(r.mentee) !== params.mentee) return false;
       if (!needle) return true;
       return (
         r.name.toLowerCase().includes(needle) ||
@@ -196,6 +234,21 @@ const mock = {
             paper.paper_id.toLowerCase().includes(needle) ||
             paper.title.toLowerCase().includes(needle),
         )
+      );
+    });
+  },
+  async listMentees(params?: { q?: string }): Promise<Mentee[]> {
+    const needle = params?.q?.trim().toLowerCase() ?? "";
+    return MOCK_MENTEES.filter((row) => {
+      if (!needle) return true;
+      return (
+        row.name.toLowerCase().includes(needle) ||
+        row.email.toLowerCase().includes(needle) ||
+        row.whatsapp.toLowerCase().includes(needle) ||
+        row.affiliation.toLowerCase().includes(needle) ||
+        row.role.toLowerCase().includes(needle) ||
+        row.goal.toLowerCase().includes(needle) ||
+        (row.city ?? "").toLowerCase().includes(needle)
       );
     });
   },
