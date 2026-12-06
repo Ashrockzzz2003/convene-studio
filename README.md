@@ -9,6 +9,7 @@ Halls open. A cab grows a second leg. A room is held until payment. A poster wai
 | Web app | [convene-studio](https://github.com/Ashrockzzz2003/convene-studio) |
 | API | [convene-api](https://github.com/Ashrockzzz2003/convene-api) |
 | Android | [convene-android](https://github.com/Ashrockzzz2003/convene-android) |
+| iOS | [convene-ios](https://github.com/Ashrockzzz2003/convene-ios) |
 
 ## The floor
 
