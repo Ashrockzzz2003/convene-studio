@@ -4,7 +4,11 @@ The desks for a conference that is already moving.
 
 Halls open. A cab grows a second leg. A room is held until payment. A poster waits on review. The registration desk stamps who walked in, who took a kit, and who volunteered as a mentee. **Studio** is the staff app for that floor. The API is the authority. This repo is the room you stand in.
 
-The API is [convene-api](https://github.com/Ashrockzzz2003/convene-api).
+| | |
+| --- | --- |
+| Web app | [convene-studio](https://github.com/Ashrockzzz2003/convene-studio) |
+| API | [convene-api](https://github.com/Ashrockzzz2003/convene-api) |
+| Android | [convene-android](https://github.com/Ashrockzzz2003/convene-android) |
 
 ## The floor
 
