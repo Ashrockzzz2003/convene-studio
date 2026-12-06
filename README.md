@@ -10,6 +10,64 @@ Halls open. A cab grows a second leg. A room is held until payment. A poster wai
 | Prod UI | [convene-prod.vercel.app](https://convene-prod.vercel.app) |
 | API | [convene-platform](https://github.com/IAmRiteshKoushik/convene-platform) |
 
+## The floor
+
+Names, emails, phone numbers, and amounts are covered.
+
+### Hub
+
+![Hub venue list](docs/screenshots/hub-venues.png)
+
+![A venue, with its event and the desks it opens](docs/screenshots/hub-venue.png)
+
+![Schedule an event at a venue](docs/screenshots/hub-new-event.png)
+
+### Stay
+
+![Stay rooms, grouped by pool](docs/screenshots/stay-rooms.png)
+
+![Choose a guest who does not already have a room](docs/screenshots/stay-choose-guest.png)
+
+### Finance
+
+![Spends waiting, partly dispatched, and dispatched](docs/screenshots/finance.png)
+
+### Design
+
+![A poster in review](docs/screenshots/design.png)
+
+### Registrations
+
+![Roster, revenue, and the way into check-in](docs/screenshots/registrations.png)
+
+![Check-in queue](docs/screenshots/check-in.png)
+
+![People already on site, with undo](docs/screenshots/check-in-on-site.png)
+
+### People
+
+![Staff directory](docs/screenshots/people.png)
+
+![Create a person and grant desks](docs/screenshots/people-new.png)
+
+### AI mode
+
+![Ask Convene](docs/screenshots/ai-chat.png)
+
+![The prompt sits on the Hub](docs/screenshots/hub-ask.png)
+
+![Hub in dark mode, with AI mode open](docs/screenshots/hub-dark.png)
+
+![AI actions, the audit of writes that already ran](docs/screenshots/ai-actions.png)
+
+![A venue create waits for approval](docs/screenshots/ai-approve-venue.png)
+
+### Phone
+
+![Hub on a phone, with the desk bar](docs/screenshots/hub-phone.png)
+
+![Theme and sign out](docs/screenshots/hub-phone-account.png)
+
 ## Desks
 
 What you see depends on your org and role. The sidebar is a mirror of the ACL. The API still answers 403 when the mirror drifts.
