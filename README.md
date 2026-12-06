@@ -4,11 +4,7 @@ The desks for a conference that is already moving.
 
 Halls open. A cab grows a second leg. A room is held until payment. A poster waits on review. The registration desk stamps who walked in, who took a kit, and who volunteered as a mentee. **Studio** is the staff app for that floor. The API is the authority. This repo is the room you stand in.
 
-| | |
-| --- | --- |
-| Dev UI | [convene-three.vercel.app](https://convene-three.vercel.app) |
-| Prod UI | [convene-prod.vercel.app](https://convene-prod.vercel.app) |
-| API | [convene-platform](https://github.com/IAmRiteshKoushik/convene-platform) |
+The API is [convene-api](https://github.com/Ashrockzzz2003/convene-api).
 
 ## The floor
 
@@ -106,8 +102,8 @@ Studio never calls ACM. Sync does, on the API. Present, kit, and who stamped the
 | --- | --- | --- |
 | UI | this repo | Vite, React 19, TanStack Router and Query, Tailwind, Zod |
 | Access mirror | `src/lib/access.ts` | Same grants as `config/acl/roles.yaml` in the API |
-| API | `convene-platform` | Go, Chi, Postgres. Public routes under `/api/v1` |
-| Session | `convene_session` | First-party cookie. Vite and Vercel proxy `/api` so the browser stays on the Studio origin |
+| API | [convene-api](https://github.com/Ashrockzzz2003/convene-api) | Go, Chi, Postgres. Public routes under `/api/v1` |
+| Session | `convene_session` | First-party cookie. The dev server proxies `/api` so the browser stays on the Studio origin |
 | Agent | `agent/server.mjs` | Local process on `:8787`. Writes wait for a person to approve them |
 | AI mode | email allowlist | `AGENT_EMAILS` in `src/lib/access.ts` and `agent/server.mjs`. Keep both lists the same |
 
@@ -115,7 +111,7 @@ Permissions that matter on registrations: `registration.read` sees the roster an
 
 ## Run Studio
 
-[Bun](https://bun.sh/) and Node are enough for the UI. The API can be the hosted dev service or a local `convene-platform`.
+[Bun](https://bun.sh/) and Node are enough for the UI. The API can be [convene-api](https://github.com/Ashrockzzz2003/convene-api) running locally.
 
 ```bash
 git clone https://github.com/Ashrockzzz2003/convene-studio.git
@@ -124,7 +120,7 @@ bun install
 bun run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` to the dev Cloud Run API unless you say otherwise. The session cookie stays on localhost.
+Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` to `CONVENE_API_ORIGIN`. The session cookie stays on localhost.
 
 Point at a local API instead:
 
@@ -149,7 +145,7 @@ AI chat needs `CURSOR_API_KEY` in the environment or `.env.local`. Without it, t
 
 ## Run the API beside it
 
-Clone [convene-platform](https://github.com/IAmRiteshKoushik/convene-platform), then from that repo:
+Clone [convene-api](https://github.com/Ashrockzzz2003/convene-api), then from that repo:
 
 ```bash
 mise install
@@ -158,7 +154,7 @@ just migup
 just api dev
 ```
 
-Health checks, demo seed, schema changes, and Cloud Run deploys are in that repo’s README and `deployment/README.md`. Local API listens on `:8080`. Set `CONVENE_API_ORIGIN` to that origin and restart Studio.
+Health checks, demo seed, and schema changes are in that repo’s README and `deployment/README.md`. Local API listens on `:8080`. Set `CONVENE_API_ORIGIN` to that origin and restart Studio.
 
 Ship the API only after you mean to:
 
@@ -166,16 +162,5 @@ Ship the API only after you mean to:
 just migup-dev && just api-deploy-dev
 just migup-prod && just api-deploy-prod
 ```
-
-## Ship the UI
-
-Vercel, from this repo. Two projects, same source.
-
-```bash
-bunx vercel deploy --prod --yes --project convene        # dev UI
-bunx vercel deploy --prod --yes --project convene-prod   # prod UI
-```
-
-Dev UI talks to the dev API. Prod UI talks to the prod API. The proxy target is `CONVENE_API_ORIGIN` on each Vercel project, not a URL baked into the client.
 
 Deploy the API before a UI that depends on a new field. A Studio build cannot grant a permission the API does not have yet.
