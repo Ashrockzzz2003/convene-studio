@@ -7,6 +7,7 @@ import {
   assignCandidatesSchema,
   type BedAllotDraft,
   type BedAllotment,
+  type BedAllotUpdate,
   bedAllotmentSchema,
   defaultStayWindow,
   derivePoolStatus,
@@ -135,6 +136,27 @@ export async function allotGuest(poolId: string, roomId: string, draft: BedAllot
   if (USE_MOCK_API) return mock.allotGuest(poolId, roomId, body);
   return apiRequest(roomPath(poolId, roomId, "/allot"), {
     method: "POST",
+    body,
+    schema: bedAllotmentSchema,
+  });
+}
+
+export async function updateAllotment(
+  poolId: string,
+  roomId: string,
+  allotmentId: string,
+  draft: BedAllotUpdate,
+) {
+  const body: Record<string, unknown> = {};
+  if (draft.roomId) body.room_id = draft.roomId;
+  if (draft.notes !== undefined) body.notes = draft.notes?.trim() || null;
+  if (draft.checkInAt) body.check_in_at = draft.checkInAt;
+  if (draft.checkOutAt) body.check_out_at = draft.checkOutAt;
+  if (draft.amendmentType) body.amendment_type = draft.amendmentType;
+  if (draft.amendmentReason?.trim()) body.amendment_reason = draft.amendmentReason.trim();
+  if (USE_MOCK_API) return mock.updateAllotment(poolId, roomId, allotmentId, draft);
+  return apiRequest(roomPath(poolId, roomId, `/allot/${encodeURIComponent(allotmentId)}`), {
+    method: "PATCH",
     body,
     schema: bedAllotmentSchema,
   });
@@ -576,6 +598,146 @@ const mock = {
       };
     }
     return allotment;
+  },
+  async updateAllotment(
+    poolId: string,
+    roomId: string,
+    allotmentId: string,
+    draft: BedAllotUpdate,
+  ) {
+    const pools = loadPools();
+    const sourcePoolIndex = pools.findIndex((pool) => pool.id === poolId);
+    if (sourcePoolIndex < 0) throw notFound();
+    const sourcePool = pools[sourcePoolIndex]!;
+    const sourceRoomIndex = sourcePool.rooms.findIndex((room) => room.id === roomId);
+    if (sourceRoomIndex < 0) throw notFound();
+    const sourceRoom = sourcePool.rooms[sourceRoomIndex]!;
+    const current = sourceRoom.allotments.find((allotment) => allotment.id === allotmentId);
+    if (!current) throw notFound();
+
+    const destRoomId = draft.roomId || roomId;
+    let destPoolIndex = sourcePoolIndex;
+    let destRoomIndex = sourceRoomIndex;
+    if (destRoomId !== roomId) {
+      let found = false;
+      for (let p = 0; p < pools.length; p++) {
+        const r = pools[p]!.rooms.findIndex((room) => room.id === destRoomId);
+        if (r >= 0) {
+          destPoolIndex = p;
+          destRoomIndex = r;
+          found = true;
+          break;
+        }
+      }
+      if (!found) throw notFound();
+    }
+    const destPool = pools[destPoolIndex]!;
+    const destRoom = destPool.rooms[destRoomIndex]!;
+    const checkIn = draft.checkInAt ?? current.check_in_at;
+    const checkOut = draft.checkOutAt ?? current.check_out_at;
+    if (new Date(checkOut) <= new Date(checkIn)) {
+      throw invalid("Check-out has to be after check-in.");
+    }
+    const overlaps = (aStart: string, aEnd: string, bStart: string, bEnd: string) =>
+      new Date(aStart) < new Date(bEnd) && new Date(bStart) < new Date(aEnd);
+    const clashes = activeAllotments(destRoom).filter(
+      (allotment) =>
+        allotment.id !== allotmentId &&
+        overlaps(checkIn, checkOut, allotment.check_in_at, allotment.check_out_at),
+    );
+    if (clashes.length >= destRoom.capacity) {
+      throw new ApiError({
+        failure: "conflict",
+        status: 409,
+        serverMessage: "room is at capacity for the requested dates",
+        data: {
+          clashing_allotments: clashes.map((allotment) => ({
+            id: allotment.id,
+            guest_name: allotment.guest_name,
+            guest_email: allotment.guest_email,
+            check_in_at: allotment.check_in_at,
+            check_out_at: allotment.check_out_at,
+          })),
+        },
+      });
+    }
+
+    const roomChanged = destRoom.id !== sourceRoom.id;
+    const extended = new Date(checkOut) > new Date(current.check_out_at);
+    const shortened = new Date(checkOut) < new Date(current.check_out_at);
+    const upgraded = destRoom.ac && !sourceRoom.ac;
+    const type =
+      draft.amendmentType ??
+      (roomChanged && extended && upgraded
+        ? "EXTENDED_AND_UPGRADED"
+        : roomChanged && upgraded
+          ? "UPGRADED"
+          : roomChanged
+            ? "MOVED"
+            : extended
+              ? "EXTENDED"
+              : shortened
+                ? "SHORTENED"
+                : "UPDATED");
+    const amendment = {
+      id: `mock-amend-${crypto.randomUUID().slice(0, 8)}`,
+      type,
+      reason: draft.amendmentReason?.trim() || null,
+      message:
+        roomChanged
+          ? `Room ${sourceRoom.number} -> ${destRoom.number}`
+          : `Stay updated on ${destRoom.number}`,
+      from_room_id: sourceRoom.id,
+      from_room_number: sourceRoom.number,
+      to_room_id: destRoom.id,
+      to_room_number: destRoom.number,
+      from_check_in_at: current.check_in_at,
+      to_check_in_at: checkIn,
+      from_check_out_at: current.check_out_at,
+      to_check_out_at: checkOut,
+      transaction_id: null,
+      amount: null,
+      actor_type: "STAFF" as const,
+      actor_name: "Desk",
+      actor_email: "desk@example.com",
+      created_at: now(),
+    };
+    const next: BedAllotment = {
+      ...current,
+      room_id: destRoom.id,
+      notes: draft.notes === undefined ? current.notes : draft.notes?.trim() || null,
+      check_in_at: checkIn,
+      check_out_at: checkOut,
+      latest_amendment: amendment,
+      amendments: [amendment, ...(current.amendments ?? [])],
+    };
+    if (destPoolIndex === sourcePoolIndex && destRoomIndex === sourceRoomIndex) {
+      const rooms = [...sourcePool.rooms];
+      rooms[sourceRoomIndex] = {
+        ...sourceRoom,
+        allotments: sourceRoom.allotments.map((allotment) =>
+          allotment.id === allotmentId ? next : allotment,
+        ),
+      };
+      pools[sourcePoolIndex] = recompute({ ...sourcePool, rooms });
+    } else {
+      const sourceRooms = [...sourcePool.rooms];
+      sourceRooms[sourceRoomIndex] = {
+        ...sourceRoom,
+        allotments: sourceRoom.allotments.filter((allotment) => allotment.id !== allotmentId),
+      };
+      pools[sourcePoolIndex] = recompute({ ...sourcePool, rooms: sourceRooms });
+      const movedPool = pools[destPoolIndex]!;
+      const movedRoom = movedPool.rooms[destRoomIndex]!;
+      const destRooms = [...movedPool.rooms];
+      destRooms[destRoomIndex] = {
+        ...movedRoom,
+        allotments: [...movedRoom.allotments, next],
+      };
+      pools[destPoolIndex] = recompute({ ...movedPool, rooms: destRooms });
+    }
+    savePools(pools);
+    return next;
   },
   async unassignGuest(allotmentId: string) {
     const pools = loadPools();

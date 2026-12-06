@@ -25,7 +25,7 @@ export type ApiFailure =
 interface ErrorBody {
   type?: string;
   code?: string;
-  description?: { message?: string; title?: string };
+  description?: { message?: string; title?: string; data?: unknown };
   message?: string;
 }
 
@@ -40,6 +40,8 @@ export class ApiError extends Error {
   readonly kind?: string;
   readonly code?: string;
   readonly serverMessage?: string;
+  /** Extra payload from `error.description.data`, such as clashing stay allotments. */
+  readonly data?: unknown;
 
   constructor(init: {
     failure: ApiFailure;
@@ -47,6 +49,7 @@ export class ApiError extends Error {
     kind?: string;
     code?: string;
     serverMessage?: string;
+    data?: unknown;
   }) {
     super(init.serverMessage ?? defaultMessage(init.failure));
     this.name = "ApiError";
@@ -55,6 +58,7 @@ export class ApiError extends Error {
     this.kind = init.kind;
     this.code = init.code;
     this.serverMessage = init.serverMessage;
+    this.data = init.data;
   }
 }
 
@@ -119,6 +123,7 @@ function fromEnvelope(status: number, error: ErrorBody | null | undefined): ApiE
     kind: error?.type,
     code: error?.code,
     serverMessage: error?.description?.message?.trim() || error?.message?.trim() || undefined,
+    data: error?.description?.data,
   });
 }
 

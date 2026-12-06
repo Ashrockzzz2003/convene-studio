@@ -1,4 +1,5 @@
 import type { Tone } from "@/components/desk/kit";
+import { ApiError } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/format";
 import {
   categoryLabel,
@@ -8,11 +9,16 @@ import {
 import type { StaffUser } from "@/lib/staff/types";
 import {
   activeAllotments,
-  availableBeds,
+  type AllotmentAmendment,
   type AllotmentSource,
   type AllotmentStatus,
+  type AmendmentFilter,
+  type AmendmentType,
   type AssignCandidate,
+  availableBeds,
   type BedAllotment,
+  clashingAllotmentSchema,
+  type ClashingAllotment,
   isActiveAllotment,
   type Pool,
   type PoolStatus,
@@ -109,6 +115,124 @@ export function sortRoomAllotments(allotments: BedAllotment[], now = Date.now())
 
 export function allotmentSourceLabel(source: AllotmentSource) {
   return source === "PARTNER" ? "Partner" : "Staff";
+}
+
+export function amendmentTypeLabel(type: AmendmentType) {
+  switch (type) {
+    case "EXTENDED":
+      return "Extended";
+    case "UPGRADED":
+      return "Upgraded";
+    case "MOVED":
+      return "Moved";
+    case "SHORTENED":
+      return "Shortened";
+    case "EXTENDED_AND_UPGRADED":
+      return "Extended & Upgraded";
+    default:
+      return "Updated";
+  }
+}
+
+export function amendmentFilterLabel(filter: AmendmentFilter) {
+  switch (filter) {
+    case "amended":
+      return "Amended";
+    case "extended":
+      return "Extended";
+    case "upgraded":
+      return "Upgraded";
+    case "moved":
+      return "Moved";
+    case "partner":
+      return "Partner amended";
+    default:
+      return "All";
+  }
+}
+
+const stayAmount = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 2,
+});
+
+export function formatStayAmount(amount: number) {
+  return stayAmount.format(amount);
+}
+
+export function amendmentHistory(allotment: BedAllotment): AllotmentAmendment[] {
+  const rows = allotment.amendments ?? [];
+  if (rows.length > 0) return rows;
+  return allotment.latest_amendment ? [allotment.latest_amendment] : [];
+}
+
+export function allotmentMatchesAmendmentFilter(
+  allotment: BedAllotment,
+  filter: AmendmentFilter,
+) {
+  if (filter === "all") return true;
+  const latest = allotment.latest_amendment;
+  if (!latest) return false;
+  if (filter === "amended") return true;
+  if (filter === "partner") return latest.actor_type === "PARTNER";
+  if (filter === "extended") {
+    return latest.type === "EXTENDED" || latest.type === "EXTENDED_AND_UPGRADED";
+  }
+  if (filter === "upgraded") {
+    return latest.type === "UPGRADED" || latest.type === "EXTENDED_AND_UPGRADED";
+  }
+  if (filter === "moved") return latest.type === "MOVED";
+  return true;
+}
+
+export function roomMatchesAmendmentFilter(room: Room, filter?: AmendmentFilter | null) {
+  if (!filter || filter === "all") return true;
+  return room.allotments.some((allotment) => allotmentMatchesAmendmentFilter(allotment, filter));
+}
+
+/** "by Ada (ada@example.com)" or "via Partner API · ₹1,500 · UPG-PAY-123". */
+export function amendmentActorLabel(amendment: AllotmentAmendment) {
+  if (amendment.actor_type === "PARTNER") {
+    const payment = [
+      amendment.amount != null ? formatStayAmount(amendment.amount) : null,
+      amendment.transaction_id?.trim() || null,
+    ].filter(Boolean);
+    return payment.length > 0
+      ? `via Partner API · ${payment.join(" · ")}`
+      : "via Partner API";
+  }
+  const name = amendment.actor_name?.trim() || "Staff";
+  const email = amendment.actor_email?.trim();
+  return email ? `by ${name} (${email})` : `by ${name}`;
+}
+
+export function amendmentRoomTransition(amendment: AllotmentAmendment) {
+  const from = amendment.from_room_number?.trim();
+  const to = amendment.to_room_number?.trim();
+  if (!from && !to) return null;
+  if (from && to && from !== to) return `${from} → ${to}`;
+  return to || from;
+}
+
+export function amendmentDateChange(amendment: AllotmentAmendment) {
+  const fromIn = amendment.from_check_in_at;
+  const toIn = amendment.to_check_in_at;
+  const fromOut = amendment.from_check_out_at;
+  const toOut = amendment.to_check_out_at;
+  if (!fromIn || !toIn || !fromOut || !toOut) return null;
+  if (fromIn === toIn && fromOut === toOut) return null;
+  const before = stayWindowLabel(fromIn, fromOut);
+  const after = stayWindowLabel(toIn, toOut);
+  if (!before || !after) return null;
+  return `${before} → ${after}`;
+}
+
+export function readClashingAllotments(error: unknown): ClashingAllotment[] {
+  if (!(error instanceof ApiError) || !error.data || typeof error.data !== "object") return [];
+  const raw = (error.data as { clashing_allotments?: unknown }).clashing_allotments;
+  const parsed = clashingAllotmentSchema.array().safeParse(raw);
+  return parsed.success ? parsed.data : [];
 }
 
 /** Match a stay guest to the people directory by user id, then email. */
@@ -268,6 +392,7 @@ export type RoomListFilters = {
   attachedBathroom?: boolean | null;
   openOnly?: boolean | null;
   poolId?: string | null;
+  amendment?: AmendmentFilter | null;
 };
 
 export type PoolRoom = {
@@ -286,7 +411,8 @@ export function roomListFiltersActive(filters: RoomListFilters) {
     filters.ac != null ||
     filters.attachedBathroom != null ||
     filters.openOnly != null ||
-    filters.poolId != null
+    filters.poolId != null ||
+    (filters.amendment != null && filters.amendment !== "all")
   );
 }
 
@@ -328,6 +454,7 @@ export function matchesRoomFilters(room: Room, filters: RoomListFilters, poolId?
   }
   if (filters.openOnly === true && availableBeds(room) <= 0) return false;
   if (filters.openOnly === false && availableBeds(room) > 0) return false;
+  if (!roomMatchesAmendmentFilter(room, filters.amendment)) return false;
   return true;
 }
 
@@ -369,6 +496,7 @@ export function roomListFilterCount(filters: RoomListFilters) {
     filters.ac != null,
     filters.attachedBathroom != null,
     filters.openOnly != null,
+    filters.amendment != null && filters.amendment !== "all",
   ].filter(Boolean).length;
 }
 
@@ -406,6 +534,9 @@ export function roomFilterChips(
   }
   if (filters.openOnly != null) {
     chips.push({ key: "openOnly", label: filters.openOnly ? "Available" : "Full" });
+  }
+  if (filters.amendment != null && filters.amendment !== "all") {
+    chips.push({ key: "amendment", label: amendmentFilterLabel(filters.amendment) });
   }
   return chips;
 }

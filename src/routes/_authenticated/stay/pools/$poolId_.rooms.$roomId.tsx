@@ -14,7 +14,9 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, SectionLabel, StatusRail, StickyActions, ToneDot } from "@/components/desk/kit";
 import { StatusLinkButton } from "@/components/status/status-link";
+import { AmendmentMarks } from "@/components/stay/amendments";
 import { AssignGuestDialog, MoveRoomDialog, RoomFormDialog } from "@/components/stay/dialogs";
+import { EditAllotmentDialog } from "@/components/stay/edit-allotment-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -190,6 +192,7 @@ function RoomView({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [unassigning, setUnassigning] = useState<BedAllotment | null>(null);
+  const [editingGuest, setEditingGuest] = useState<BedAllotment | null>(null);
   const showMove = canMove && pools.some((p) => p.id !== poolId);
 
   return (
@@ -310,6 +313,7 @@ function RoomView({
                     canAllot={canAllot}
                     pending={unassign.isPending && unassigning?.id === guest.id}
                     onUnassign={() => setUnassigning(guest)}
+                    onEdit={() => setEditingGuest(guest)}
                   />
                 ))}
               </ul>
@@ -326,6 +330,7 @@ function RoomView({
                     canAllot={false}
                     pending={false}
                     onUnassign={() => {}}
+                    onEdit={() => {}}
                   />
                 ))}
               </ul>
@@ -386,6 +391,15 @@ function RoomView({
         onOpenChange={setAssignOpen}
         poolId={poolId}
         roomId={room.id}
+      />
+      <EditAllotmentDialog
+        open={!!editingGuest}
+        onOpenChange={(next) => {
+          if (!next) setEditingGuest(null);
+        }}
+        poolId={poolId}
+        room={room}
+        guest={editingGuest}
       />
       <MoveRoomDialog
         open={moveOpen}
@@ -461,11 +475,13 @@ function GuestRow({
   canAllot,
   pending,
   onUnassign,
+  onEdit,
 }: {
   guest: BedAllotment;
   canAllot: boolean;
   pending: boolean;
   onUnassign: () => void;
+  onEdit: () => void;
 }) {
   const staffQuery = useStaffList();
   const person = findStaffForAllotment(staffQuery.data ?? [], guest);
@@ -505,6 +521,8 @@ function GuestRow({
           <p className="text-sm tabular-nums text-foreground/90">{window}</p>
         ) : null}
 
+        <AmendmentMarks allotment={guest} />
+
         {holdUntil ? (
           <p className="text-xs text-amber-800 dark:text-amber-300">
             Hold expires {holdUntil}
@@ -532,17 +550,29 @@ function GuestRow({
       </div>
 
       {canAllot && active ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="shrink-0 rounded-full self-start"
-          disabled={pending}
-          onClick={onUnassign}
-        >
-          {pending ? <Spinner className="size-3.5" /> : <UserMinus data-icon="inline-start" />}
-          Free up
-        </Button>
+        <div className="flex shrink-0 gap-2 self-start">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={onEdit}
+          >
+            <Pencil data-icon="inline-start" />
+            Edit
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            disabled={pending}
+            onClick={onUnassign}
+          >
+            {pending ? <Spinner className="size-3.5" /> : <UserMinus data-icon="inline-start" />}
+            Free up
+          </Button>
+        </div>
       ) : null}
     </li>
   );

@@ -1,3 +1,4 @@
+import { AmendmentBadge, AmendmentFilterPills, AmendmentMarks } from "@/components/stay/amendments";
 import type { Tone } from "@/components/desk/kit";
 import { StatusRail, ToneDot } from "@/components/desk/kit";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -44,6 +45,7 @@ import {
   type BedAllotment,
   type Pool,
   type Room,
+  type AmendmentFilter,
   type RoomGender,
 } from "@/lib/stay/types";
 import { cn } from "cn";
@@ -330,6 +332,10 @@ export function RoomFiltersBar({
 
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Filter rooms">
+      <AmendmentFilterPills
+        value={filters.amendment}
+        onChange={(amendment: AmendmentFilter) => onChange({ ...filters, amendment })}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -543,6 +549,24 @@ export function StayRoomGrid({ children }: { children: ReactNode }) {
   );
 }
 
+function RoomAmendmentBadges({ guests }: { guests: BedAllotment[] }) {
+  const seen = new Set<string>();
+  const types = guests.flatMap((guest) => {
+    const type = guest.latest_amendment?.type;
+    if (!type || seen.has(type)) return [];
+    seen.add(type);
+    return [type];
+  });
+  if (types.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1 pt-1">
+      {types.map((type) => (
+        <AmendmentBadge key={type} type={type} />
+      ))}
+    </div>
+  );
+}
+
 function guestNamesLabel(guests: BedAllotment[]) {
   if (guests.length === 0) return null;
   if (guests.length === 1) return guests[0]!.guest_name;
@@ -606,6 +630,7 @@ function GuestContactButton({ guests }: { guests: BedAllotment[] }) {
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    <AmendmentMarks allotment={guest} />
                   </div>
                   <div className="flex min-w-0 flex-wrap gap-2">
                     <a
@@ -696,6 +721,7 @@ export function StayRoomRow({
                 {guests.length > 1 ? `Next · ${nextWindow}` : nextWindow}
               </p>
             ) : null}
+            <RoomAmendmentBadges guests={guests} />
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">No guests yet</p>

@@ -14,11 +14,64 @@ export type AllotmentStatus = (typeof ALLOTMENT_STATUSES)[number];
 export const ALLOTMENT_SOURCES = ["STAFF", "PARTNER"] as const;
 export type AllotmentSource = (typeof ALLOTMENT_SOURCES)[number];
 
+export const AMENDMENT_TYPES = [
+  "EXTENDED",
+  "UPGRADED",
+  "MOVED",
+  "SHORTENED",
+  "EXTENDED_AND_UPGRADED",
+  "UPDATED",
+] as const;
+export type AmendmentType = (typeof AMENDMENT_TYPES)[number];
+
+export const AMENDMENT_ACTORS = ["STAFF", "PARTNER"] as const;
+export type AmendmentActor = (typeof AMENDMENT_ACTORS)[number];
+
+/** Stay-home pills. `all` is the unfiltered list. */
+export const AMENDMENT_FILTERS = [
+  "all",
+  "amended",
+  "extended",
+  "upgraded",
+  "moved",
+  "partner",
+] as const;
+export type AmendmentFilter = (typeof AMENDMENT_FILTERS)[number];
+
 export const POOL_STATUSES = ["READY", "FILLING_FAST", "FULL"] as const;
 export type PoolStatus = (typeof POOL_STATUSES)[number];
 
 export const SELF_STATES = ["NOT_REQUESTED", "REQUESTED", "ALLOTTED"] as const;
 export type SelfState = (typeof SELF_STATES)[number];
+
+export const allotmentAmendmentSchema = z.object({
+  id: z.string(),
+  type: z.enum(AMENDMENT_TYPES).catch("UPDATED"),
+  reason: z.string().nullish(),
+  message: z.string().nullish(),
+  from_room_id: z.string().nullish(),
+  from_room_number: z.string().nullish(),
+  to_room_id: z.string().nullish(),
+  to_room_number: z.string().nullish(),
+  from_check_in_at: z.string().nullish(),
+  to_check_in_at: z.string().nullish(),
+  from_check_out_at: z.string().nullish(),
+  to_check_out_at: z.string().nullish(),
+  transaction_id: z.string().nullish(),
+  amount: z.number().nullish(),
+  actor_type: z.enum(AMENDMENT_ACTORS).catch("STAFF"),
+  actor_name: z.string().nullish(),
+  actor_email: z.string().nullish(),
+  created_at: z.string(),
+});
+
+export const clashingAllotmentSchema = z.object({
+  id: z.string(),
+  guest_name: z.string(),
+  guest_email: z.string(),
+  check_in_at: z.string(),
+  check_out_at: z.string(),
+});
 
 export const bedAllotmentSchema = z.object({
   id: z.string(),
@@ -45,6 +98,8 @@ export const bedAllotmentSchema = z.object({
   confirmed_at: z.string().nullish(),
   allotted_at: z.string(),
   provisional_password: z.string().nullish(),
+  latest_amendment: allotmentAmendmentSchema.nullish(),
+  amendments: z.array(allotmentAmendmentSchema).nullish(),
 });
 
 export const roomSchema = z.object({
@@ -115,6 +170,8 @@ export const assignCandidatesSchema = z
   })
   .transform((value) => value.candidates);
 
+export type AllotmentAmendment = z.infer<typeof allotmentAmendmentSchema>;
+export type ClashingAllotment = z.infer<typeof clashingAllotmentSchema>;
 export type BedAllotment = z.infer<typeof bedAllotmentSchema>;
 export type Room = z.infer<typeof roomSchema>;
 export type Pool = z.infer<typeof poolSchema>;
@@ -143,6 +200,16 @@ export interface BedAllotDraft {
   notes?: string | null;
   checkInAt: string;
   checkOutAt: string;
+}
+
+/** Staff PATCH of an existing bed. Omitted fields stay as they are. */
+export interface BedAllotUpdate {
+  roomId?: string | null;
+  notes?: string | null;
+  checkInAt?: string;
+  checkOutAt?: string;
+  amendmentType?: AmendmentType | null;
+  amendmentReason?: string | null;
 }
 
 export interface StayRequestDraft {

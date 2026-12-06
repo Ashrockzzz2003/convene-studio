@@ -13,11 +13,13 @@ import {
   moveRoom,
   requestStay,
   unassignGuest,
+  updateAllotment,
   updatePool,
   updateRoom,
 } from "@/lib/stay/api";
 import type {
   BedAllotDraft,
+  BedAllotUpdate,
   PoolDraft,
   RoomDraft,
   StayRequestDraft,
@@ -168,6 +170,15 @@ export function useAllotGuest(poolId: string, roomId: string) {
   return useMutation({
     mutationFn: (draft: BedAllotDraft) => allotGuest(poolId, roomId, draft),
     onSuccess: () => invalidate(poolId, roomId),
+  });
+}
+
+export function useUpdateAllotment(poolId: string, roomId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ allotmentId, draft }: { allotmentId: string; draft: BedAllotUpdate }) =>
+      updateAllotment(poolId, roomId, allotmentId, draft),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: stayKeys.all }),
   });
 }
 

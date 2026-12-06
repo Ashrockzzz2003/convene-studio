@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "@/lib/api/client";
 import {
   allotmentGuestCategoryLabel,
+  amendmentActorLabel,
+  amendmentTypeLabel,
   deskStats,
   assignCandidateTypes,
   filterAssignCandidates,
   sortAssignCandidates,
   filterPoolRooms,
   filterRooms,
+  readClashingAllotments,
   findStaffForAllotment,
   flattenPoolRooms,
   groupPoolRooms,
@@ -249,6 +253,71 @@ describe("stay sections", () => {
     expect(filterPoolRooms(flat, {}, "ananya").map((i) => i.room.id)).toEqual(["n1"]);
     expect(filterPoolRooms(flat, {}, "example.com").map((i) => i.room.id)).toEqual(["n1"]);
     expect(filterPoolRooms(flat, {}, "n-102").map((i) => i.room.id)).toEqual(["n2"]);
+  });
+
+  it("filters rooms by the latest amendment", () => {
+    const amended = room({
+      id: "moved",
+      number: "F1AC-01",
+      allotments: [
+        {
+          id: "a1",
+          room_id: "moved",
+          guest_name: "Ada Lovelace",
+          guest_email: "ada@example.com",
+          status: "CONFIRMED",
+          source: "PARTNER",
+          registration_transaction_ids: [],
+          check_in_at: "2026-12-03T00:00:00Z",
+          check_out_at: "2026-12-07T00:00:00Z",
+          allotted_at: "2026-12-01T00:00:00Z",
+          latest_amendment: {
+            id: "m1",
+            type: "UPGRADED",
+            message: "Room F1NA-02 -> F1AC-01",
+            actor_type: "PARTNER",
+            actor_name: "Partner API",
+            amount: 1500,
+            transaction_id: "UPG-PAY-123",
+            created_at: "2026-12-06T08:16:30Z",
+          },
+        },
+      ],
+    });
+    const plain = room({ id: "plain", number: "F1NA-02" });
+    expect(filterRooms([amended, plain], { amendment: "upgraded" }).map((item) => item.id)).toEqual([
+      "moved",
+    ]);
+    expect(filterRooms([amended, plain], { amendment: "moved" })).toEqual([]);
+    expect(filterRooms([amended, plain], { amendment: "partner" }).map((item) => item.id)).toEqual([
+      "moved",
+    ]);
+    expect(filterRooms([amended, plain], { amendment: "all" })).toHaveLength(2);
+    expect(amendmentTypeLabel("EXTENDED_AND_UPGRADED")).toBe("Extended & Upgraded");
+    expect(amendmentActorLabel(amended.allotments[0]!.latest_amendment!)).toBe(
+      "via Partner API · ₹1,500.00 · UPG-PAY-123",
+    );
+  });
+
+  it("reads clashing allotments from a 409", () => {
+    const error = new ApiError({
+      failure: "conflict",
+      status: 409,
+      serverMessage: "room is at capacity for the requested dates",
+      data: {
+        clashing_allotments: [
+          {
+            id: "c1",
+            guest_name: "Ada Lovelace",
+            guest_email: "ada@example.com",
+            check_in_at: "2026-12-03T00:00:00Z",
+            check_out_at: "2026-12-07T00:00:00Z",
+          },
+        ],
+      },
+    });
+    expect(readClashingAllotments(error)).toHaveLength(1);
+    expect(readClashingAllotments(new ApiError({ failure: "conflict", status: 409 }))).toEqual([]);
   });
 
   it("summarizes desk stats", () => {
